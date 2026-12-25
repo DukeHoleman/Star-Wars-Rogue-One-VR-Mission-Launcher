@@ -1,11 +1,8 @@
-# Makes your own copy of Battlefront (CUSA00640, update 01.12) start in the X-wing VR mission's menu,
-# and sets how sharp the VR picture is. It changes settings in Patch\initfs_Gen4b and keeps the
-# original beside it. -Undo puts it back. -Choose asks for the picture size, -Scale sets it.
+# Makes your own copy of Battlefront (CUSA00640, update 01.12) start in the X-wing VR mission's menu.
+# It changes settings in Patch\initfs_Gen4b and keeps the original beside it. -Undo puts it back.
 param(
     [string]$Game,
-    [switch]$Undo,
-    [switch]$Choose,
-    [ValidateSet('','1.0','1.1','1.2','1.3','1.4','1.5','1.7','2.0','2.5','3.0')][string]$Scale=''
+    [switch]$Undo
 )
 $ErrorActionPreference='Stop'
 $remember=Join-Path $PSScriptRoot 'game-folder.txt'
@@ -68,7 +65,6 @@ if($Undo){
 $enc=[Text.Encoding]::GetEncoding(28591)
 $points='Game\.StartPoint +(?:FrontEndFlow|HangarScene|LevelStart|Asteroids|ChaseScene|BattleScene|Epilogue)\r\n'
 $sizes='Render\.ResolutionScale \d\.\d\r\n\tRender\.ResolutionScaleMax 1\.4\r\n\tRender\.ResolutionScaleDynamicEnabled (?:true |false)\r\n'
-$was='1.0'
 if($sha -eq $stock){
     $out=New-Object IO.MemoryStream
     $at=0
@@ -83,39 +79,16 @@ if($sha -eq $stock){
     $done=$out.ToArray()
 }else{
     $text=$enc.GetString($now)
-    $m=[regex]::Match($text,$sizes)
-    if($m.Success){$was=$m.Value.Substring(23,3)}
     $text=[regex]::Replace($text,$points,"Game.StartPoint FrontEndFlow`r`n")
     $text=[regex]::Replace($text,$sizes,"Render.ResolutionScale 1.0`r`n`tRender.ResolutionScaleMax 1.4`r`n`tRender.ResolutionScaleDynamicEnabled false`r`n")
     $done=$enc.GetBytes($text)
 }
 if((Get-Sha $done) -ne $ready){throw 'This is not the file of update 01.12 for CUSA00640. Nothing was changed.'}
 
-function Get-Size([string]$s){
-    $v=[double]::Parse($s,[Globalization.CultureInfo]::InvariantCulture)
-    '{0}x{1}' -f (([int][Math]::Floor(960*$v+0.001)+3) -band -4),(([int][Math]::Floor(1080*$v+0.001)+3) -band -4)
-}
-if($Choose -and !$Scale){
-    $list='1.0','1.2','1.4','1.5','1.7','2.0','2.5','3.0'
-    $notes=@{'1.0'='as on the PS4';'1.2'='sharper';'1.4'='the most the game itself uses';'1.5'='about a Samsung Odyssey+ panel';'1.7'='';'2.0'='4 times the work of 1.0';'2.5'='6 times the work; experimental, needs the newest program';'3.0'='9 times the work; experimental, needs the newest program'}
-    Write-Host ''
-    Write-Host "Picture for each eye. Now: $was ($(Get-Size $was))"
-    for($i=0;$i -lt $list.Count;$i++){Write-Host ("  {0}. {1}  {2,-9}  {3}" -f ($i+1),$list[$i],(Get-Size $list[$i]),$notes[$list[$i]])}
-    $pick=Read-Host 'Number'
-    if($pick -notmatch '^\s*[1-8]\s*$'){throw 'No such number. Nothing was changed.'}
-    $Scale=$list[[int]$pick-1]
-}
-if(!$Scale){$Scale=$was}
-$text=$enc.GetString($done)
-$line="Render.ResolutionScale 1.0`r`n`tRender.ResolutionScaleMax 1.4`r`n"
-$at=$text.IndexOf($line)
-if($at -lt 0 -or $text.IndexOf($line,$at+1) -ge 0){throw 'The picture setting was not found. Nothing was changed.'}
-$done=$enc.GetBytes($text.Remove($at+23,3).Insert($at+23,$Scale))
-if($done.Length -ne $text.Length){throw 'Unexpected size. Nothing was changed.'}
 if((Get-Sha $done) -eq $sha){
-    Write-Host "Already done: Battlefront starts at the VR menu, $(Get-Size $Scale) for each eye."
+    Write-Host 'Already done: Battlefront starts at the VR mission menu.'
     return
 }
 if($sha -eq $stock -and !(Test-Path -LiteralPath $keep)){Copy-Item -LiteralPath $file -Destination $keep; Write-Host "Original kept: $keep"}
 [IO.File]::WriteAllBytes($file,$done)
-Write-Host "Done: Battlefront starts at the VR menu, $(Get-Size $Scale) for each eye."
+Write-Host 'Done: Battlefront starts at the VR mission menu.'

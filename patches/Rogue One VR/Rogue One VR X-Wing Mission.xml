@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Tick one size only. A size here goes before the one Resolution.cmd wrote into the game file. -->
+<!-- Tick one size only. With none ticked the game uses 960x1080, as on the PS4. -->
 <Patch>
     <TitleID>
         <ID>CUSA00640</ID>
