@@ -20,7 +20,7 @@ The whole mission has been played from start to finish in a headset, at a steady
 |---|---|
 | Processor | AMD Ryzen 9 5900X |
 | Graphics card | NVIDIA GeForce RTX 3080 Ti |
-| Headset | Samsung Odyssey+, Windows Mixed Reality, set to 60 Hz |
+| Headset | Samsung Odyssey+, Windows Mixed Reality, Meta Quest 2, set to 60 Hz |
 | Game | CUSA00640, update 01.12 |
 
 Other graphics cards, headsets, refresh rates and releases of the game are untested.
