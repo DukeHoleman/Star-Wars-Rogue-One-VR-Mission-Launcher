@@ -67,6 +67,12 @@ Without the launcher: `shadPS4-Battlefront-VR.exe -g "C:\path\to\CUSA00640\eboot
 
 If the game drops below 60 fps, go down a step. Without questions: `Patch-GameFile.cmd -Scale 1.4`.
 
+### From QtLauncher
+
+The same sizes are there as patches. With QtLauncher open, run `Install-Patches.cmd`. Then right click the game, choose **Cheats / Patches**, open the **Patches** tab, pick `Rogue One VR X-Wing Mission.xml`, tick **one** size and press **Save**. It goes before the size set by `Resolution.cmd`; with none ticked, that one is used.
+
+To add them by hand, copy the folder `patches/Rogue One VR` into the `patches` folder of QtLauncher's user folder. The game must have been through `Patch-GameFile.cmd`.
+
 ## Controls
 
 | | |

@@ -15,6 +15,7 @@
 #include <fmt/xchar.h>
 #include <SDL3/SDL_hints.h>
 #include <hwinfo/hwinfo.h>
+#include <pugixml.hpp>
 
 #include "common/debug.h"
 #include "common/logging/log.h"
@@ -295,27 +296,57 @@ std::map<s32, std::string> ExtractTrophies(std::string_view npbind_guest,
 /// The eye pictures and all that goes with them take some 430 MB for each million pixels or so that
 /// the title was made for. At twice its width and height that still fits into the console's memory;
 /// a larger picture needs memory the console never had.
-static void ApplyBattlefrontMemory(std::span<const u8> settings) {
-    const std::string_view text{reinterpret_cast<const char*>(settings.data()), settings.size()};
-    static constexpr std::string_view Name = "Render.ResolutionScale ";
-    const size_t end = text.find("\r\n\tRender.ResolutionScaleMax 1.4\r\n");
-    if (end == std::string_view::npos || end < Name.size() + 3 ||
-        text.substr(end - 3 - Name.size(), Name.size()) != Name) {
-        return;
-    }
-    const char whole = text[end - 3];
-    const char tenth = text[end - 1];
-    if (whole < '0' || whole > '9' || tenth < '0' || tenth > '9') {
-        return;
-    }
-    const double scale = (whole - '0') + (tenth - '0') * 0.1;
-    if (scale <= 2.0) {
+static void ApplyBattlefrontMemory(double scale) {
+    if (scale <= 2.0 || scale > 4.0) {
         return;
     }
     const int extra = static_cast<int>(430.0 * (scale * scale - 4.0) * 1.25) + 256;
     if (EmulatorSettings.GetExtraDmemInMBytes() < extra) {
         EmulatorSettings.SetExtraDmemInMBytes(extra, true);
     }
+}
+
+/// The scale of the picture in the title's settings file, or 0.
+static double BattlefrontScaleInFile(std::span<const u8> settings) {
+    const std::string_view text{reinterpret_cast<const char*>(settings.data()), settings.size()};
+    static constexpr std::string_view Name = "Render.ResolutionScale ";
+    const size_t end = text.find("\r\n\tRender.ResolutionScaleMax 1.4\r\n");
+    if (end == std::string_view::npos || end < Name.size() + 3 ||
+        text.substr(end - 3 - Name.size(), Name.size()) != Name) {
+        return 0.0;
+    }
+    const char whole = text[end - 3];
+    const char tenth = text[end - 1];
+    if (whole < '0' || whole > '9' || tenth < '0' || tenth > '9') {
+        return 0.0;
+    }
+    return (whole - '0') + (tenth - '0') * 0.1;
+}
+
+/// The largest scale ticked among this title's resolution patches, or 0. A launcher only sends its
+/// patches after the memory is set up, so they are looked up in the file.
+static double BattlefrontScaleInPatches() {
+    double scale = 0.0;
+    std::error_code error;
+    const auto dir = Common::FS::GetUserPath(Common::FS::PathType::PatchesDir);
+    for (const auto& repo : std::filesystem::directory_iterator(dir, error)) {
+        const auto path = repo.path() / "Rogue One VR X-Wing Mission.xml";
+        pugi::xml_document doc;
+        if (!std::filesystem::is_regular_file(path, error) || !doc.load_file(path.c_str())) {
+            continue;
+        }
+        for (const auto& patch : doc.child("Patch").children("Metadata")) {
+            // "... Resolution 6 (1920x2160)"
+            const std::string_view name = patch.attribute("Name").value();
+            const size_t open = name.rfind('(');
+            if (std::string_view{patch.attribute("isEnabled").value()} != "true" ||
+                open == std::string_view::npos) {
+                continue;
+            }
+            scale = std::max(scale, std::atoi(name.data() + open + 1) / 960.0);
+        }
+    }
+    return scale;
 }
 
 /// What Star Wars Battlefront's X-wing VR mission needs, so that it can be started from any launcher.
@@ -511,8 +542,9 @@ void Emulator::Run(std::filesystem::path file, std::vector<std::string> args,
     ApplyTitleDefaults(id);
     if (id == "CUSA00640") {
         if (const auto settings = mnt->ReadFile("/app0/Patch/initfs_Gen4b")) {
-            ApplyBattlefrontMemory(*settings);
+            ApplyBattlefrontMemory(BattlefrontScaleInFile(*settings));
         }
+        ApplyBattlefrontMemory(BattlefrontScaleInPatches());
     }
     // Switch to configured log
     Common::Log::Switch((!id.empty() && EmulatorSettings.IsLogSeparate()) ? id + ".log"

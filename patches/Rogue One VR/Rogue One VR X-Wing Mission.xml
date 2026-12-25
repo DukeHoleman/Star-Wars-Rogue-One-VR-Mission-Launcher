@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tick one size only. A size here goes before the one Resolution.cmd wrote into the game file. -->
+<Patch>
+    <TitleID>
+        <ID>CUSA00640</ID>
+    </TitleID>
+    <Metadata Title="STAR WARS Battlefront"
+              Name="Rogue One VR X-Wing Mission Resolution 1 (960x1080)"
+              Note="Tick one size only. As on the PS4."
+              Author="Battlefront VR"
+              PatchVer="1.0"
+              AppVer="01.12"
+              AppElf="eboot.bin"
+              isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x0153632e" Value="0000803f"/>
+            <Line Type="bytes" Address="0x03611bba" Value="1400"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="STAR WARS Battlefront"
+              Name="Rogue One VR X-Wing Mission Resolution 2 (1152x1296)"
+              Note="Tick one size only."
+              Author="Battlefront VR"
+              PatchVer="1.0"
+              AppVer="01.12"
+              AppElf="eboot.bin"
+              isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x0153632e" Value="9a99993f"/>
+            <Line Type="bytes" Address="0x03611bba" Value="1400"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="STAR WARS Battlefront"
+              Name="Rogue One VR X-Wing Mission Resolution 3 (1344x1512)"
+              Note="Tick one size only. The most the game itself uses."
+              Author="Battlefront VR"
+              PatchVer="1.0"
+              AppVer="01.12"
+              AppElf="eboot.bin"
+              isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x0153632e" Value="3333b33f"/>
+            <Line Type="bytes" Address="0x03611bba" Value="1400"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="STAR WARS Battlefront"
+              Name="Rogue One VR X-Wing Mission Resolution 4 (1440x1620)"
+              Note="Tick one size only. About a Samsung Odyssey+ panel."
+              Author="Battlefront VR"
+              PatchVer="1.0"
+              AppVer="01.12"
+              AppElf="eboot.bin"
+              isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x0153632e" Value="0000c03f"/>
+            <Line Type="bytes" Address="0x03611bba" Value="1400"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="STAR WARS Battlefront"
+              Name="Rogue One VR X-Wing Mission Resolution 5 (1632x1836)"
+              Note="Tick one size only."
+              Author="Battlefront VR"
+              PatchVer="1.0"
+              AppVer="01.12"
+              AppElf="eboot.bin"
+              isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x0153632e" Value="9a99d93f"/>
+            <Line Type="bytes" Address="0x03611bba" Value="1400"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="STAR WARS Battlefront"
+              Name="Rogue One VR X-Wing Mission Resolution 6 (1920x2160)"
+              Note="Tick one size only. Four times the work of 1."
+              Author="Battlefront VR"
+              PatchVer="1.0"
+              AppVer="01.12"
+              AppElf="eboot.bin"
+              isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x0153632e" Value="00000040"/>
+            <Line Type="bytes" Address="0x03611bba" Value="1400"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="STAR WARS Battlefront"
+              Name="Rogue One VR X-Wing Mission Resolution 7 (2400x2700)"
+              Note="Tick one size only. Six times the work of 1. Needs the shadPS4 Battlefront VR build, for the memory it takes."
+              Author="Battlefront VR"
+              PatchVer="1.0"
+              AppVer="01.12"
+              AppElf="eboot.bin"
+              isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x0153632e" Value="00002040"/>
+            <Line Type="bytes" Address="0x03611bba" Value="1400"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="STAR WARS Battlefront"
+              Name="Rogue One VR X-Wing Mission Resolution 8 (2880x3240)"
+              Note="Tick one size only. Nine times the work of 1. Needs the shadPS4 Battlefront VR build, for the memory it takes."
+              Author="Battlefront VR"
+              PatchVer="1.0"
+              AppVer="01.12"
+              AppElf="eboot.bin"
+              isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x0153632e" Value="00004040"/>
+            <Line Type="bytes" Address="0x03611bba" Value="1400"/>
+        </PatchList>
+    </Metadata>
+</Patch>
