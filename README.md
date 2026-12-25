@@ -45,13 +45,13 @@ No game files, system modules or keys are included here.
 ## Installing
 
 1. Unzip everything into a folder of its own. Keep the files together.
-2. In QtLauncher open **Version Manager**, choose **Add Custom**, pick `shadPS4-Battlefront-VR.exe` and give it a name. It is then the selected version.
+2. In QtLauncher open **Version Manager**, choose **Add Custom**, pick `shadPS4-Rogue_One_VR_Mission.exe` and give it a name. It is then the selected version.
 3. Run `Patch-GameFile-to-Boot-to-VR-Mission.cmd` (see below). This is needed once.
 4. Run `Install-Resolution-Patches.cmd` (see below) if you want a sharper picture.
 5. For a real headset, start its software first and set it to 60 Hz if it can do that.
 6. Start Battlefront in QtLauncher.
 
-Without the launcher: `shadPS4-Battlefront-VR.exe -g "C:\path\to\CUSA00640\eboot.bin"`
+Without the launcher: `shadPS4-Rogue_One_VR_Mission.exe -g "C:\path\to\CUSA00640\eboot.bin"`
 
 ### Patch-GameFile-to-Boot-to-VR-Mission
 
