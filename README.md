@@ -1,4 +1,4 @@
-# shadPS4 - Battlefront VR
+# shadPS4 - Rogue One VR Mission
 
 A Windows build of [shadPS4](https://github.com/shadps4-emu/shadPS4) that plays **Rogue One: X-wing VR Mission**, the PlayStation VR mission of *Star Wars Battlefront* (2015, CUSA00640), on a PC.
 
