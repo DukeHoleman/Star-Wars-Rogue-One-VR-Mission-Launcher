@@ -157,6 +157,14 @@ struct HmdFrame {
     Core::Vr::Pose render_pose;
     s64 flip_arg;
     s32 display_index; ///< Display buffer the reprojection would scan this frame out from.
+    /// Multi-resolution frames: sharper pictures of the middle of each eye's view.
+    bool has_inset{};
+    std::array<AmdGpu::Image, 2> inset_textures{};
+    std::array<std::array<float, 4>, 2> inset_map{};  ///< inset uv = uv * xy + zw
+    std::array<std::array<float, 4>, 2> inset_oval{}; ///< centre xy, inner half sizes zw, in uv
+    float inset_ring{};                               ///< (outer / inner radius) squared
+    /// Guest label the title waits on: cleared once its pictures have been read.
+    volatile u64* release_label{};
 };
 
 // Internal system functions

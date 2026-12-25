@@ -3,6 +3,8 @@
 
 #include "common/elf_info.h"
 #include "common/logging/log.h"
+#include <algorithm>
+#include "core/vr/display_grid.h"
 #include "core/emulator_settings.h"
 #include "core/libraries/camera/camera.h"
 #include "core/libraries/camera/camera_helpers.h"
@@ -69,24 +71,28 @@ static s32 GetVirtualFrameData(OrbisCameraFrameData* frame_data) {
     // sensor delivers it, or takes the latest frame as it is.
     static constexpr u32 ReadModeWaitNextFrame = 1;
     if ((frame_data->readMode & ReadModeWaitNextFrame) != 0 || g_virtual_frame_count == 0) {
-        const u64 now = Libraries::Kernel::sceKernelGetProcessTime();
-        if (g_virtual_next_frame_time > now) {
-            std::this_thread::sleep_for(
-                std::chrono::microseconds(g_virtual_next_frame_time - now));
+        // Sleep up to shortly before the frame is due, and see the rest through awake: a sleep
+        // that ends late would be a late frame of the title, which waits here for every one.
+        for (u64 now = Libraries::Kernel::sceKernelGetProcessTime();
+             now < g_virtual_next_frame_time;
+             now = Libraries::Kernel::sceKernelGetProcessTime()) {
+            const u64 left = g_virtual_next_frame_time - now;
+            if (left > 2000) {
+                std::this_thread::sleep_for(std::chrono::microseconds(left - 1500));
+            } else {
+                std::this_thread::yield();
+            }
         }
-        // Titles keep what they read in a ring of three entries: one thread reads the camera
-        // into the next entry while the main thread uses the newest complete one, trusting that
-        // it never falls two camera frames behind. A title that is emulated slower than a
-        // console runs it does, and finds the entry it is looking at wiped for reuse. So this
-        // sensor never runs ahead of the title: a frame for every two the title presents. The
-        // time limit keeps the camera alive while the title presents nothing at all.
-        static constexpr auto GuestFrameTimeout = std::chrono::milliseconds{200};
-        g_virtual_guest_frames =
-            Core::GuestCpu::WaitForGuestFrame(g_virtual_guest_frames + 1, GuestFrameTimeout);
-
+        // The Here They Lie build holds the camera back here until the title has presented two
+        // more frames. Battlefront reads the camera once for every frame it draws, before it
+        // draws it, so that wait could only ever end in its 200 ms limit: 5 frames a second.
         g_virtual_frame_time = Libraries::Kernel::sceKernelGetProcessTime();
+        // Keep the sensor's beat when the title is a little late, without saving up frames.
         g_virtual_next_frame_time =
-            std::max(g_virtual_next_frame_time, g_virtual_frame_time) + VirtualFramePeriodUs;
+            std::max(g_virtual_next_frame_time + VirtualFramePeriodUs -
+                         // The headset sets the pace: a second clock must not hold the title up.
+                         (DisplayGrid::Get() ? 400 : 0),
+                     g_virtual_frame_time);
         ++g_virtual_frame_count;
     } else if (Core::Vr::Htl5::LegacyCameraProbe()) {
         // A nonblocking read still sees new frames as the virtual sensor advances.

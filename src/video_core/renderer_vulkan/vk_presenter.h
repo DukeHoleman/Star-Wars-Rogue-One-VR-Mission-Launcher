@@ -18,6 +18,10 @@
 #include "video_core/renderer_vulkan/vk_vr_exporter.h"
 #include "video_core/texture_cache/texture_cache.h"
 
+namespace Libraries::VideoOut {
+struct HmdFrame;
+}
+
 namespace Frontend {
 class WindowSDL;
 }
@@ -120,7 +124,8 @@ public:
     HmdFrames PrepareHmdFrame(std::span<const AmdGpu::Image, 2> eye_textures,
                               const Core::Vr::Fov& fov, std::span<const Core::Vr::EyeUv, 2> eye_uv,
                               u32 packed_stereo_mode, u32 frame_id,
-                              u32& eye_width, u32& eye_height);
+                              u32& eye_width, u32& eye_height,
+                              const Libraries::VideoOut::HmdFrame* source = nullptr);
 
     /// Hands a frame made by PrepareHmdFrame to the VR host. Returns false for a frame that is
     /// not one of the host's, which has to be presented as usual.

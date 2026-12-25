@@ -7,6 +7,7 @@ layout (location = 0) in vec2 uv;
 layout (location = 0) out vec4 color;
 
 layout (binding = 0) uniform sampler2D texSampler;
+layout (binding = 1) uniform sampler2D insetSampler;
 
 layout (push_constant) uniform settings {
     float gamma;
@@ -16,6 +17,10 @@ layout (push_constant) uniform settings {
     float u_max;
     uint stereo_mode;
     bool linear_out;
+    uint padding;
+    vec4 inset_map;  // inset uv = uv * xy + zw; x 0: no middle picture
+    vec4 inset_oval; // centre xy, inner half sizes zw, in uv
+    vec4 inset_ring; // x: (outer / inner radius) squared
 } pp;
 
 const float cutoff = 0.0031308, a = 1.055, b = 0.055, d = 12.92;
@@ -49,6 +54,15 @@ void main() {
         sample_uv.x = clamp(sample_uv.x, pp.u_min + half_texel, pp.u_max - half_texel);
     }
     vec4 color_linear = texture(texSampler, sample_uv);
+    if (pp.inset_map.x > 0.0) {
+        vec2 d = (uv - pp.inset_oval.xy) / pp.inset_oval.zw;
+        float r2 = dot(d, d);
+        float outer = max(pp.inset_ring.x, 1.0001);
+        if (r2 < outer) {
+            vec4 middle = textureLod(insetSampler, uv * pp.inset_map.xy + pp.inset_map.zw, 0.0);
+            color_linear = mix(middle, color_linear, clamp((r2 - 1.0) / (outer - 1.0), 0.0, 1.0));
+        }
+    }
     if (pp.hdr) {
         color = color_linear;
     } else {

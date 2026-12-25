@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2024 shadPS4 Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include <atomic>
 #include <algorithm>
 #include <bit>
 #include <cstdlib>
@@ -245,6 +246,50 @@ std::string Instance::GetDriverVersionName() {
     return GetReadableVersion(version);
 }
 
+void Instance::ReportDeviceFault() const {
+    static std::atomic_flag reported;
+    if (reported.test_and_set()) {
+        return;
+    }
+    if (CanReportMemoryUsage()) {
+        u64 budget{};
+        const u64 usage = GetDeviceMemoryUsage(&budget);
+        LOG_CRITICAL(Render_Vulkan, "GPU lost: {} MB of video memory in use, budget {} MB",
+                     usage >> 20, budget >> 20);
+    }
+    if (!device_fault) {
+        LOG_CRITICAL(Render_Vulkan, "GPU lost: this driver gives no details");
+        return;
+    }
+    VkDevice handle = *device;
+    VkDeviceFaultCountsEXT counts{.sType = VK_STRUCTURE_TYPE_DEVICE_FAULT_COUNTS_EXT};
+    const auto get_info = VULKAN_HPP_DEFAULT_DISPATCHER.vkGetDeviceFaultInfoEXT;
+    if (get_info == nullptr || get_info(handle, &counts, nullptr) < 0) {
+        LOG_CRITICAL(Render_Vulkan, "GPU lost: no fault information to be had");
+        return;
+    }
+    std::vector<VkDeviceFaultAddressInfoEXT> addresses(counts.addressInfoCount);
+    std::vector<VkDeviceFaultVendorInfoEXT> vendor(counts.vendorInfoCount);
+    counts.vendorBinarySize = 0;
+    VkDeviceFaultInfoEXT info{.sType = VK_STRUCTURE_TYPE_DEVICE_FAULT_INFO_EXT};
+    info.pAddressInfos = addresses.data();
+    info.pVendorInfos = vendor.data();
+    const VkResult result = get_info(handle, &counts, &info);
+    LOG_CRITICAL(Render_Vulkan, "GPU lost ({}): {}", static_cast<int>(result), info.description);
+    for (u32 i = 0; i < counts.addressInfoCount; ++i) {
+        LOG_CRITICAL(Render_Vulkan, "  address {:#x}, kind {}, precision {:#x}",
+                     addresses[i].reportedAddress, static_cast<int>(addresses[i].addressType),
+                     addresses[i].addressPrecision);
+        if (address_binding_report) {
+            AddressTrace::Report(addresses[i].reportedAddress);
+        }
+    }
+    for (u32 i = 0; i < counts.vendorInfoCount; ++i) {
+        LOG_CRITICAL(Render_Vulkan, "  {}: code {:#x}, data {:#x}", vendor[i].description,
+                     vendor[i].vendorFaultCode, vendor[i].vendorFaultData);
+    }
+}
+
 bool Instance::CreateDevice() {
     const vk::StructureChain feature_chain = physical_device.getFeatures2<
         vk::PhysicalDeviceFeatures2, vk::PhysicalDeviceVulkan11Features,
@@ -424,6 +469,20 @@ bool Instance::CreateDevice() {
     }
     image_view_min_lod = add_extension(VK_EXT_IMAGE_VIEW_MIN_LOD_EXTENSION_NAME);
     supports_memory_budget = add_extension(VK_EXT_MEMORY_BUDGET_EXTENSION_NAME);
+    device_fault =
+        physical_device
+            .getFeatures2<vk::PhysicalDeviceFeatures2, vk::PhysicalDeviceFaultFeaturesEXT>()
+            .get<vk::PhysicalDeviceFaultFeaturesEXT>()
+            .deviceFault &&
+        add_extension(VK_EXT_DEVICE_FAULT_EXTENSION_NAME);
+    address_binding_report =
+        device_fault &&
+        physical_device
+            .getFeatures2<vk::PhysicalDeviceFeatures2,
+                          vk::PhysicalDeviceAddressBindingReportFeaturesEXT>()
+            .get<vk::PhysicalDeviceAddressBindingReportFeaturesEXT>()
+            .reportAddressBinding &&
+        add_extension(VK_EXT_DEVICE_ADDRESS_BINDING_REPORT_EXTENSION_NAME);
     shader_clock = add_extension(VK_KHR_SHADER_CLOCK_EXTENSION_NAME);
     if (shader_clock) {
         shader_clock_features = feature_chain.get<vk::PhysicalDeviceShaderClockFeaturesKHR>();
@@ -485,6 +544,8 @@ bool Instance::CreateDevice() {
         LOG_WARNING(Render_Vulkan,
                     "bufferDeviceAddress is unavailable, direct memory access cannot be used");
     }
+    vk::PhysicalDeviceFaultFeaturesEXT fault_features{.deviceFault = true};
+    vk::PhysicalDeviceAddressBindingReportFeaturesEXT binding_features{.reportAddressBinding = true};
     vk::StructureChain device_chain = {
         vk::DeviceCreateInfo{
             .queueCreateInfoCount = 1u,
@@ -689,6 +750,17 @@ bool Instance::CreateDevice() {
         device_chain.unlink<vk::PhysicalDeviceShaderClockFeaturesKHR>();
     }
 
+    if (device_fault) {
+        // Put in front of the rest: the chain above lists only what is asked for by name.
+        auto& create_info = device_chain.get<vk::DeviceCreateInfo>();
+        fault_features.pNext = const_cast<void*>(create_info.pNext);
+        create_info.pNext = &fault_features;
+        if (address_binding_report) {
+            binding_features.pNext = const_cast<void*>(create_info.pNext);
+            create_info.pNext = &binding_features;
+            AddressTrace::Install(*instance);
+        }
+    }
     auto [device_result, dev] = physical_device.createDeviceUnique(device_chain.get());
     if (device_result != vk::Result::eSuccess) {
         LOG_CRITICAL(Render_Vulkan, "Failed to create device: {}", vk::to_string(device_result));

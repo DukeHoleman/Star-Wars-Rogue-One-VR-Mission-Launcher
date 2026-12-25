@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include <algorithm>
+#include <cstdlib>
 #include <ctime>
 #include <filesystem>
 #include <fstream>
@@ -10,6 +11,7 @@
 #include <sstream>
 #include <fmt/core.h>
 #include <fmt/xchar.h>
+#include <SDL3/SDL_hints.h>
 #include <hwinfo/hwinfo.h>
 
 #include "common/debug.h"
@@ -288,6 +290,39 @@ std::map<s32, std::string> ExtractTrophies(std::string_view npbind_guest,
     return trophy_index_map;
 }
 
+/// What Star Wars Battlefront's X-wing VR mission needs, so that it can be started from any launcher.
+/// A variable that is already set in the environment is left alone.
+static void ApplyTitleDefaults(const std::string& id) {
+    if (id != "CUSA00640") {
+        return;
+    }
+    const auto set_default = [](const char* name, const char* value) {
+        if (std::getenv(name) != nullptr) {
+            return;
+        }
+#ifdef _WIN32
+        _putenv_s(name, value);
+#else
+        setenv(name, value, 0);
+#endif
+    };
+    // PSVR is always there: a real headset if OpenXR has one, a simulated one on the window if not.
+    set_default("SHADPS4_VR", "1");
+    set_default("SHADPS4_VR_DEMO", "0");
+    set_default("SHADPS4_VR_FOLLOW_DISPLAY", "0");
+    set_default("SHADPS4_MIRROR_WIDTH", "3072");
+    SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_PS4, "1");
+    SDL_SetHint(SDL_HINT_JOYSTICK_ENHANCED_REPORTS, "1");
+
+    if (EmulatorSettings.GetReadbacksMode() == GpuReadbacksMode::Disabled) {
+        EmulatorSettings.SetReadbacksMode(GpuReadbacksMode::Precise, true);
+    }
+    // Its sound otherwise writes hundreds of thousands of harmless lines.
+    if (EmulatorSettings.GetLogFilter().empty()) {
+        EmulatorSettings.SetLogFilter("Lib.Audio3d:critical Lib.NpParty:critical", true);
+    }
+}
+
 void Emulator::Run(std::filesystem::path file, std::vector<std::string> args,
                    std::optional<std::filesystem::path> p_game_folder,
                    std::vector<std::pair<std::filesystem::path, std::string>> mounts,
@@ -445,6 +480,7 @@ void Emulator::Run(std::filesystem::path file, std::vector<std::string> args,
     }
 
     EmulatorSettings.Load(id);
+    ApplyTitleDefaults(id);
     // Switch to configured log
     Common::Log::Switch((!id.empty() && EmulatorSettings.IsLogSeparate()) ? id + ".log"
                                                                           : "shad_log.txt",

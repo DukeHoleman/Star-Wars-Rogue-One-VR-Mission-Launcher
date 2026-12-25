@@ -3,9 +3,11 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cmath>
 #include <cstring>
 #include <memory>
 #include <thread>
+#include <vector>
 #include <SDL3/SDL_audio.h>
 #include <SDL3/SDL_hints.h>
 
@@ -84,8 +86,11 @@ public:
         UpdateVolumeIfChanged();
         const u64 current_time = Kernel::sceKernelGetProcessTime();
         convert(ptr, internal_buffer, buffer_frames, nullptr);
-        HandleTiming(current_time);
+        if (!at_once) {
+            HandleTiming(current_time);
+        }
 
+        KeepCushion();
         if ((output_count++ & 0xF) == 0) { // Check every 16 outputs
             ManageAudioQueue();
         }
@@ -95,6 +100,22 @@ public:
         }
 
         last_output_time.store(current_time, std::memory_order_release);
+    }
+
+    bool OutputAtOnce(void* ptr) override {
+        if (!stream || internal_buffer_size == 0) {
+            return false;
+        }
+        // Somebody has to set a pace: with 80 ms waiting it is not the title.
+        const u32 frame_bytes = internal_buffer_size / buffer_frames;
+        const int queued = SDL_GetAudioStreamQueued(stream);
+        if (queued < 0 || static_cast<u32>(queued) / frame_bytes > sample_rate * 80 / 1000) {
+            return false;
+        }
+        at_once = true;
+        Output(ptr);
+        at_once = false;
+        return true;
     }
 
     void SetVolume(const std::array<int, 8>& ch_volumes) override {
@@ -241,6 +262,35 @@ private:
         } else {
             // Slightly behind or on time - just advance
             next_output_time += period_us;
+        }
+    }
+
+    /// The device plays by its own clock, and the title is late now and then. Without anything in
+    /// reserve either makes the sound break up until it happens to have fallen far enough behind.
+    /// So keep about 30 ms, by playing up to 0.5% faster or slower: too little to be heard.
+    void KeepCushion() {
+        const int frame_bytes = static_cast<int>(internal_buffer_size / buffer_frames);
+        const float target = 0.030f * static_cast<float>(sample_rate);
+        const int queued = SDL_GetAudioStreamQueued(stream);
+        if (queued < 0 || frame_bytes == 0) {
+            return;
+        }
+        const float level = static_cast<float>(queued / frame_bytes);
+        if (queued == 0) {
+            const std::vector<u8> silence(static_cast<size_t>(target) * frame_bytes, 0);
+            SDL_PutAudioStreamData(stream, silence.data(), static_cast<int>(silence.size()));
+            cushion = target;
+            if (output_count > 0 && ++ran_dry <= 200) {
+                LOG_INFO(Lib_AudioOut, "Sound of {} channels ran dry ({} times so far)", num_channels,
+                         ran_dry);
+            }
+            return;
+        }
+        cushion += (level - cushion) * 0.01f;
+        const float ratio = 1.0f + std::clamp((cushion - target) / target, -1.0f, 1.0f) * 0.005f;
+        if (std::abs(ratio - ratio_set) > 0.0002f &&
+            SDL_SetAudioStreamFrequencyRatio(stream, ratio)) {
+            ratio_set = ratio;
         }
     }
 
@@ -494,7 +544,11 @@ private:
         }
 
         const u32 sdl_buffer_size = sdl_buffer_frames * sizeof(float) * num_channels;
-        queue_threshold = std::max(guest_buffer_size, sdl_buffer_size) * QUEUE_MULTIPLIER;
+        // Never less than three cushions: clearing the queue is a gap of its own.
+        const u32 cushion_bytes =
+            internal_buffer_size / buffer_frames * static_cast<u32>(0.030f * sample_rate);
+        queue_threshold = std::max(std::max(guest_buffer_size, sdl_buffer_size) * QUEUE_MULTIPLIER,
+                                   cushion_bytes * 3 + sdl_buffer_size);
 
         LOG_DEBUG(Lib_AudioOut, "Audio queue threshold: {} bytes (SDL buffer: {} frames)",
                   queue_threshold, sdl_buffer_frames);
@@ -654,6 +708,10 @@ private:
     // SDL audio stream
     SDL_AudioStream* stream{nullptr};
     u32 queue_threshold{0};
+    float cushion{0.0f};
+    float ratio_set{1.0f};
+    u32 ran_dry{0};
+    bool at_once{false};
 };
 
 std::unique_ptr<PortBackend> SDLAudioOut::Open(PortOut& port) {

@@ -128,6 +128,7 @@ private:
 
     void ResetBindings(bool is_compute);
 
+    void ClearDepthFromVrHtileShader(const Shader::Info& info);
     bool IsComputeMetaClear(const Pipeline* pipeline);
     bool IsComputeImageCopy(const Pipeline* pipeline);
     bool IsComputeImageClear(const Pipeline* pipeline);

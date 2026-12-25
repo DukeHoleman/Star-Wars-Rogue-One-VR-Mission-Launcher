@@ -57,6 +57,9 @@ public:
 
     void CopyColorAndDepth(VideoCore::Image* src, VideoCore::Image* dst);
 
+    /// Copies the area two single-sampled images of the same format have in common.
+    void CopyCommonArea(VideoCore::Image* src, VideoCore::Image* dst);
+
     void CopyDepthStencil(VideoCore::Image* src, VideoCore::Image* dst,
                           const VideoCore::SubresourceRange& sub_range);
 

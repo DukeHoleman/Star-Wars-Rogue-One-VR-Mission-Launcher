@@ -102,6 +102,8 @@ struct ObjectState {
     std::deque<AudioData> pcm_queue;
     std::unordered_map<u32, std::vector<u8>> persistent_attributes;
     bool unreserved{false};
+    float last_gain{-1.0f}; ///< Gain at the end of the last entry; below 0 before the first.
+    bool playing{false};
 };
 
 // An AudioOut port opened by the game through sceAudio3dAudioOutOpen
@@ -128,6 +130,13 @@ struct Port {
     std::deque<AudioData> bed_queue;
     // Mixed stereo frames ready to be consumed by sceAudio3dPortPush.
     std::deque<AudioData> mixed_queue;
+    // For the log.
+    u32 stat_entries{0};
+    u32 stat_refused{0};
+    u32 stat_holes{0};
+    u32 stat_waits{0};
+    u32 stat_objects{0};
+    float stat_peak{0.0f};
 };
 
 struct Audio3dState {

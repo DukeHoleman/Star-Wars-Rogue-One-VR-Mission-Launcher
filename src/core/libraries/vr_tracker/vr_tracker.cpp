@@ -162,6 +162,28 @@ s32 PS4_SYSV_ABI sceVrTrackerInit(const OrbisVrTrackerInitParam* param) {
     }
     if (!param) return ORBIS_VR_TRACKER_ERROR_ARGUMENT_INVALID;
 
+    // SDK 4.00 titles (Battlefront 1.11, eboot 0x1766860) hand in a 0x90-byte parameter that has
+    // the calibration settings at 0x20, the three memory blocks at 0x40 and the queue at 0x70.
+    OrbisVrTrackerInitParam converted{};
+    if (param->size == 0x90) {
+        const auto* bytes = reinterpret_cast<const u8*>(param);
+        converted.size = sizeof(OrbisVrTrackerInitParam);
+        converted.profile = param->profile;
+        std::memcpy(&converted.calibration_settings, bytes + 0x20,
+                    sizeof(converted.calibration_settings));
+        std::memcpy(&converted.direct_memory_onion, bytes + 0x40, 0x38);
+        param = &converted;
+        LOG_INFO(Lib_VrTracker,
+                 "SDK 4.00 parameter: onion {:#x}, garlic {:#x}, work {:#x}, pipe {} queue {}, "
+                 "calibration hmd {} pad {} move {} gun {}",
+                 param->direct_memory_onion_size, param->direct_memory_garlic_size,
+                 param->work_memory_size, param->gpu_pipe_id, param->gpu_queue_id,
+                 static_cast<u32>(param->calibration_settings.hmd_position),
+                 static_cast<u32>(param->calibration_settings.pad_position),
+                 static_cast<u32>(param->calibration_settings.move_position),
+                 static_cast<u32>(param->calibration_settings.gun_position));
+    }
+
     // Calculate correct onion size for parameter checks
     u32 required_onion_size = ORBIS_VR_TRACKER_BASE_ONION_SIZE;
     if (param->calibration_settings.move_position == ORBIS_VR_TRACKER_CALIBRATION_AUTO) {
@@ -194,6 +216,7 @@ s32 PS4_SYSV_ABI sceVrTrackerInit(const OrbisVrTrackerInitParam* param) {
             OrbisVrTrackerCalibrationMode::ORBIS_VR_TRACKER_CALIBRATION_AUTO ||
         param->calibration_settings.gun_position >
             OrbisVrTrackerCalibrationMode::ORBIS_VR_TRACKER_CALIBRATION_AUTO) {
+        LOG_ERROR(Lib_VrTracker, "parameter refused, size {:#x}", param->size);
         if (Core::Vr::Htl5::Enabled()) {
             LOG_INFO(Lib_VrTracker, "HTL5 Init rejected size={} expected={} garlic={}/{} onion={}/{} work={}/{} pipe={} queue={} cal={}/{}/{}/{}",
                      param->size, sizeof(OrbisVrTrackerInitParam), param->direct_memory_garlic_size,
@@ -365,7 +388,16 @@ s32 PS4_SYSV_ABI sceVrTrackerCpuProcess(const OrbisVrTrackerCpuProcessParam* par
 }
 
 s32 PS4_SYSV_ABI sceVrTrackerGetPlayAreaWarningInfo(OrbisVrTrackerPlayAreaWarningInfo* info) {
-    LOG_ERROR(Lib_VrTracker, "(STUBBED) called");
+    LOG_DEBUG(Lib_VrTracker, "called");
+    if (info == nullptr) {
+        return ORBIS_VR_TRACKER_ERROR_ARGUMENT_INVALID;
+    }
+    // Nobody can walk out of view of a simulated camera: say so, instead of the distance 0 a
+    // title otherwise reads out of the structure it cleared.
+    info->is_out_of_play_area = false;
+    info->is_distance_data_valid = true;
+    info->distance_from_vertical_boundary = 1.0f;
+    info->distance_from_horizontal_boundary = 1.0f;
     return ORBIS_OK;
 }
 
@@ -568,7 +600,8 @@ s32 PS4_SYSV_ABI sceVrTrackerGpuSubmit(const OrbisVrTrackerGpuSubmitParam* param
         // Impossible to submit valid data here since sceCameraGetFrameData returns an error.
         return ORBIS_VR_TRACKER_ERROR_ARGUMENT_INVALID;
     }
-    if (param == nullptr || param->size != sizeof(OrbisVrTrackerGpuSubmitParam)) {
+    if (param == nullptr || (param->size != sizeof(OrbisVrTrackerGpuSubmitParam) &&
+                             param->size != 0x228 /* SDK 4.00 */)) {
         return ORBIS_VR_TRACKER_ERROR_ARGUMENT_INVALID;
     }
 
@@ -715,7 +748,7 @@ s32 PS4_SYSV_ABI sceVrTrackerSetRestingMode() {
 
 s32 PS4_SYSV_ABI
 sceVrTrackerUpdateMotionSensorData(const OrbisVrTrackerUpdateMotionSensorDataParam* param) {
-    LOG_ERROR(Lib_VrTracker, "(STUBBED) called");
+    LOG_TRACE(Lib_VrTracker, "called");
     return ORBIS_OK;
 }
 

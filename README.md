@@ -1,211 +1,114 @@
-<!--
-SPDX-FileCopyrightText: 2026 shadPS4 Emulator Project
-SPDX-License-Identifier: GPL-2.0-or-later
--->
+# shadPS4 - Battlefront VR
 
-<h1 align="center">
-  <br>
-  <a href="https://shadps4.net/"><img src="https://github.com/shadps4-emu/shadPS4/blob/main/.github/shadps4.png" width="220"></a>
-  <br>
-  <b>shadPS4</b>
-  <br>
-</h1>
+A Windows build of [shadPS4](https://github.com/shadps4-emu/shadPS4) that plays **Rogue One: X-wing VR Mission**, the PlayStation VR mission of *Star Wars Battlefront* (2015, CUSA00640), on a PC.
 
-<h1 align="center">
- <a href="https://discord.gg/bFJxfftGW6">
-        <img src="https://img.shields.io/discord/1080089157554155590?color=5865F2&label=shadPS4%20Discord&logo=Discord&logoColor=white" width="275">
- <a href="https://github.com/shadps4-emu/shadPS4/releases/latest">
-        <img src="https://img.shields.io/github/downloads/shadps4-emu/shadPS4/total.svg" width="140">
- <a href="https://shadps4.net/">
-        <img src="https://img.shields.io/badge/shadPS4-website-8A2BE2" width="150">
- <a href="https://x.com/shadps4">
-        <img src="https://img.shields.io/badge/-Join%20us-black?logo=X&logoColor=white" width="100">
- <a href="https://github.com/shadps4-emu/shadPS4/stargazers">
-        <img src="https://img.shields.io/github/stars/shadps4-emu/shadPS4" width="120">
-</h1>
+- Plays in a real headset through OpenXR.
+- Plays on the monitor with a simulated headset if there is none.
+- Works as a custom version in shadPS4 QtLauncher. What the mission needs is built in.
+- Can start the game directly at the VR menu.
 
-|               Bloodborne by From Software                   |                     Hatsune Miku Project DIVA Future Tone by SEGA                         |
-| :-----------------------------------------------------------: | :--------------------------------------------------------------------------------------------: |
-| ![Bloodborne screenshot](./documents/Screenshots/1.png) | ![Project DIVA screenshot](./documents/Screenshots/2.png) |
+This is an unofficial fork. It is not connected to the shadPS4 team, Sony, EA, DICE or Lucasfilm. Please don't report its problems to shadPS4.
 
-|                  Yakuza 0 by SEGA                     |                 DRIVECLUB™ by Evolution Studios                    |
-| :------------------------------------------------------------------------: | :------------------------------------------------------------------: |
-| ![Yakuza screenshot](./documents/Screenshots/3.png) | ![DRIVECLUB screenshot](./documents/Screenshots/4.png) |
+## State
 
-# General information
+The whole mission has been played from start to finish in a headset, at a steady 60 fps, on one PC:
 
-**shadPS4** is an early **PlayStation 4** emulator for **Windows**, **Linux** and **macOS** written in C++.
+| | |
+|---|---|
+| Processor | AMD Ryzen 9 5900X |
+| Graphics card | NVIDIA GeForce RTX 3080 Ti |
+| Headset | Samsung Odyssey+, Windows Mixed Reality, set to 60 Hz |
+| Game | CUSA00640, update 01.12 |
 
-> [!IMPORTANT]
-> This is the emulator core, which does not include a GUI. If you just want to use the emulator as an end user, download the [**QtLauncher**](https://github.com/shadps4-emu/shadps4-qtlauncher/releases) instead.
+Other graphics cards, headsets, refresh rates and releases of the game are untested.
 
-If you encounter problems or have doubts, do not hesitate to look at the [**Quickstart**](https://github.com/shadps4-emu/shadPS4/wiki/I.-Quick-start-%5BUsers%5D).\
-To verify that a game works, you can look at [**shadPS4 Game Compatibility**](https://github.com/shadps4-compatibility/shadps4-game-compatibility).\
-To discuss shadPS4 development, suggest ideas or to ask for help, join our [**Discord server**](https://discord.gg/bFJxfftGW6).\
-To get the latest news, go to our [**X (Twitter)**](https://x.com/shadps4) or our [**website**](https://shadps4.net/).\
-You can donate to the project via our [**Kofi page**](https://ko-fi.com/shadps4).
+**Known problems**
 
-# Status
+- Voices and effects can break up or fade for some seconds in busy fights.
+- Some sounds are cut short.
+- Every sound comes from the middle: direction is not worked out yet.
+- The headset is kept in step with the game only near 60 Hz (57 to 63).
 
-> [!IMPORTANT]
-> shadPS4 is early in development, don't expect a flawless experience.
+## What you need
 
-Currently, the emulator can successfully run games like [**Bloodborne**](https://www.youtube.com/watch?v=5sZgWyVflFM), [**Dark Souls Remastered**](https://www.youtube.com/watch?v=-3PA-Xwszts), [**Red Dead Redemption**](https://www.youtube.com/watch?v=Al7yz_5nLag), and many other games.
+- Windows 10 or 11, 64-bit, and the [Visual C++ runtime](https://aka.ms/vs/17/release/vc_redist.x64.exe)
+- [shadPS4 QtLauncher](https://github.com/shadps4-emu/shadps4-qtlauncher/releases), set up with your console's system modules
+- Your own copy of *Star Wars Battlefront* (CUSA00640) with update 01.12
+- The *Rogue One: X-wing VR Mission* add-on, in the launcher's add-on folder under `CUSA00640`
+- A controller
 
-# Why
+No game files, system modules or keys are included here.
 
-This project began for fun. Given our limited free time, it may take some time before shadPS4 can run more complex games, but we're committed to making small, regular updates.
+## Setting it up
 
-# Building
+1. Put `shadPS4-Battlefront-VR.exe` in a folder of its own.
+2. In QtLauncher open **Version Manager**, choose **Add Custom**, pick the exe and give it a name. It is then the selected version.
+3. Run `Patch-GameFile.cmd` and give it the game's folder. Battlefront then starts at the VR menu instead of its normal one. `Patch-GameFile.cmd -Undo` puts the original back.
+4. For a real headset, start its software first and set it to 60 Hz if it can do that.
+5. Start Battlefront in QtLauncher.
 
-## Docker
+Without the launcher: `shadPS4-Battlefront-VR.exe -g "C:\path\to\CUSA00640\eboot.bin"`
 
-For building shadPS4 in a containerized environment using Docker and VSCode, check the instructions here:  
-[**Docker Build Instructions**](https://github.com/shadps4-emu/shadPS4/blob/main/documents/building-docker.md)
+## Controls
 
-## Windows
+| | |
+|---|---|
+| Hold OPTIONS, or press Home | Reset the view |
+| Right mouse button and drag, or swipe the touchpad | Look around (simulated headset) |
+| F8 | Both eyes or one (monitor) |
+| F9 / F10 | Zoom out / in (monitor) |
 
-Check the build instructions for [**Windows**](https://github.com/shadps4-emu/shadPS4/blob/main/documents/building-windows.md).
+## Built-in settings
 
-## Linux
+These apply only to CUSA00640. Set the variable yourself to choose something else.
 
-Check the build instructions for [**Linux**](https://github.com/shadps4-emu/shadPS4/blob/main/documents/building-linux.md).
+| Setting | Value | Meaning |
+|---|---|---|
+| `SHADPS4_VR` | `1` | PlayStation VR is connected |
+| `SHADPS4_OPENXR` | `1` | Look for a real headset; `0` always uses the monitor |
+| `SHADPS4_VR_FOLLOW_DISPLAY` | `0` | The simulated headset keeps its own time |
+| `SHADPS4_MIRROR_WIDTH` | `3072` | Width of the picture on the monitor |
+| Readbacks | Precise | Used if they are off in the launcher's settings |
 
-## macOS
+## The change to the game file
 
-Check the build instructions for [**macOS**](https://github.com/shadps4-emu/shadPS4/blob/main/documents/building-macos.md).
+The patch tool contains only the changes, not the file. It checks that it has the original first, and changes five places in `Patch\initfs_Gen4b`:
 
-> [!IMPORTANT]
-> macOS users need at least macOS 26.0 to run shadPS4. Intel Macs are not supported.
+- the start level, from the front end to `XP_VR/Levels/Space/Space_VR/Space_VR`, with its start point `FrontEndFlow`
+- the difficulty the mission's own menu would set
+- changing picture size, off: it made the picture shake from side to side
+- the two lengths in the file that follow from that
 
-# Usage examples
+`FrontEndFlow` can be replaced by one of the mission's other start points: `HangarScene`, `LevelStart`, `Asteroids`, `ChaseScene`, `BattleScene` or `Epilogue`. `BattleScene` is tested.
 
-> [!IMPORTANT]
-> For a user-friendly GUI, download the [**QtLauncher**](https://github.com/shadps4-emu/shadps4-qtlauncher/releases).
+## Building
 
-To get the list of all available commands and also a more detailed description of what each command does, please refer to the `--help` flag's output.
+You need Visual Studio 2022 with the C++ and Clang tools.
 
-Below is a list of commonly used command patterns:
-```sh
-shadPS4 CUSA00001 # Searches for a game folder called CUSA00001 in the list of game install folders, and boots it.
-shadPS4 --fullscreen true --config-clean CUSA00001    # the game argument is always the last one,
-shadPS4 -g CUSA00001 --fullscreen true --config-clean # ...unless manually specified otherwise.
-shadPS4 /path/to/game.elf # Boots a PS4 ELF file directly. Useful if you want to boot an executable that is not named eboot.bin.
-shadPS4 CUSA00001 -- -flag1 -flag2 # Passes '-flag1' and '-flag2' to the game executable in argv.
+```
+git clone --recursive <this repository>
+cd <its folder>
+cmake -S . -B build -G Ninja -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl -DCMAKE_BUILD_TYPE=Release -DENABLE_OPENXR=ON
+cmake --build build --target shadps4
 ```
 
-# Debugging and reporting issues
+Run these in an *x64 Native Tools Command Prompt*. GitHub can also build it: **Actions > Windows build > Run workflow**.
 
-For more information on how to test, debug and report issues with the emulator or games, read the [**Debugging documentation**](https://github.com/shadps4-emu/shadPS4/blob/main/documents/Debugging/Debugging.md).
+## What was changed
 
-# Keyboard and Mouse Mappings
+The repository starts from the official tag `v.0.21.0` and keeps its history. Two commits follow:
 
-> [!NOTE]
-> Some keyboards may also require you to hold the Fn key to use the F\* keys. Mac users should use the Command key instead of Control, and need to use Command+F11 for full screen to avoid conflicting with system key bindings.
+1. **PlayStation VR support:** headset, tracking, camera and social screen, and the OpenXR host.
+2. **The Battlefront mission:** the simulated headset, a fix for black flicker, bounds on copies between pictures of different sizes, keeping the game, the display and the headset to the same 60 Hz, 3D sound that plays, and the settings above.
 
-| Button | Function |
-|-------------|-------------|
-F10 | FPS Counter
-Ctrl+F10 | Video Debug Info
-F11 | Fullscreen
-F12 | Trigger RenderDoc Capture (or game-only screenshot if RenderDoc is unavailable)
-Alt+F12 | Capture screenshot including HUD/dialog overlays
+Some of the fixes are made for this one game, so they are not meant for the official project. AI tools wrote much of this code. It was tested by playing.
 
-> [!NOTE]
-> Xbox and DualShock controllers work out of the box.
+## Credits and licence
 
-| Controller button | Keyboard equivalent |
-|-------------|-------------|
-LEFT AXIS UP | W |
-LEFT AXIS DOWN | S |
-LEFT AXIS LEFT | A |
-LEFT AXIS RIGHT | D |
-RIGHT AXIS UP | I |
-RIGHT AXIS DOWN | K |
-RIGHT AXIS LEFT | J |
-RIGHT AXIS RIGHT | L |
-TRIANGLE | Numpad 8 or C |
-CIRCLE | Numpad 6 or B |
-CROSS | Numpad 2 or N |
-SQUARE | Numpad 4 or V |
-PAD UP | UP |
-PAD DOWN | DOWN |
-PAD LEFT | LEFT |
-PAD RIGHT | RIGHT |
-OPTIONS | RETURN |
-BACK BUTTON / TOUCH PAD | SPACE |
-L1 | Q |
-R1 | U |
-L2 | E |
-R2 | O |
-L3 | X |
-R3 | M |
+- [shadPS4](https://github.com/shadps4-emu/shadPS4) and its contributors, who made the emulator
+- The `zenithblue-oss/shadps4-arm64` and AstroQuest forks, where parts of the PlayStation VR support come from
+- [OpenXR SDK](https://github.com/KhronosGroup/OpenXR-SDK) by the Khronos Group (Apache 2.0)
 
-Keyboard and mouse inputs can be customized in the settings menu by clicking the Controller button, and further details and help on controls are  also found there. Custom bindings are saved per-game. Inputs support up to three keys per binding, mouse buttons, mouse movement mapped to joystick input, and more.
+GPL-2.0-or-later, like shadPS4: see [LICENSE](LICENSE). If you pass on the exe, you have to offer this source with it.
 
-
-# Firmware files
-
-shadPS4 can load some PlayStation 4 firmware files.
-The following firmware modules are supported and must be placed in shadPS4's `sys_modules` folder.
-
-<div align="center">
-
-| Modules                        | Modules                        | Modules                        | Modules                        |
-|--------------------------------|--------------------------------|--------------------------------|--------------------------------|
-| libSceAt9Enc.sprx              | libSceAudiodec.sprx            | libSceAudiodecCpu.sprx         | libSceAudiodecCpuDdp.sprx      |
-| libSceAudiodecCpuDtsHdLbr.sprx | libSceAudiodecCpuHevag.sprx    | libSceAudiodecCpuM4aac.sprx    | libSceAvPlayer.sprx            |
-| libSceAvPlayerStreaming.sprx   | libSceBeisobmf.sprx            | libSceBemp2sys.sprx            | libSceCesCs.sprx               |
-| libSceFont.sprx                | libSceFontFt.sprx              | libSceFreeTypeOl.sprx          | libSceFreeTypeOptOl.sprx       |
-| libSceFreeTypeOt.sprx          | libSceJpegDec.sprx             | libSceJpegEnc.sprx             | libSceJson.sprx                |
-| libSceJson2.sprx               | libSceLibcInternal.sprx        | libSceNgs2.sprx                | libScePngEnc.sprx              |
-| libScePsmKitSystem.sprx        | libSceRtc.sprx                 | libSceRudp.sprx                | libSceSystemGesture.sprx       |
-| libSceUlt.sprx                 | libSceWkFontConfig.sprx        | libSceXml.sprx                 | libSceDepth.sprx               |
-| libScePadTracker.sprx          | libSceMoveTracker.sprx         |
-</div>
-
-> [!Caution]
-> The above modules are required to run the games properly and must be dumped from your legally owned PlayStation 4 console.
-
-
-
-# Main team
-
-- [**georgemoralis**](https://github.com/georgemoralis)
-- [**psucien**](https://github.com/psucien)
-- [**viniciuslrangel**](https://github.com/viniciuslrangel)
-- [**roamic**](https://github.com/roamic)
-- [**squidbus**](https://github.com/squidbus)
-- [**frodo**](https://github.com/baggins183)
-- [**Stephen Miller**](https://github.com/StevenMiller123)
-- [**kalaposfos13**](https://github.com/kalaposfos13)
-
-Logo is done by [**Xphalnos**](https://github.com/Xphalnos)
-
-<a href="https://github.com/shadps4-emu/shadPS4/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=shadps4-emu/shadPS4&max=24">
-</a>
-
-# Contributing
-
-If you want to contribute, please read the [**CONTRIBUTING.md**](https://github.com/shadps4-emu/shadPS4/blob/main/CONTRIBUTING.md) file.\
-Open a PR and we'll check it :)
-
-
-# Special Thanks
-
-A few noteworthy teams/projects who've helped us along the way are:
-
-- [**Panda3DS**](https://github.com/wheremyfoodat/Panda3DS): A multiplatform 3DS emulator from our co-author wheremyfoodat. They have been incredibly helpful in understanding and solving problems that came up from natively executing the x64 code of PS4 binaries
-
-- [**fpPS4**](https://github.com/red-prig/fpPS4): The fpPS4 team has assisted massively with understanding some of the more complex parts of the PS4 operating system and libraries, by helping with reverse engineering work and research.
-
-- **yuzu**: Our shader compiler has been designed with yuzu's Hades compiler as a blueprint. This allowed us to focus on the challenges of emulating a modern AMD GPU while having a high-quality optimizing shader compiler implementation as a base.
-
-- [**felix86**](https://github.com/OFFTKP/felix86): A new x86-64 → RISC-V Linux userspace emulator
-
-- [**emudev.org**](https://emudev.org/): A network of people interested in the documentation, emulation, simulation and re-implementation of hardware near extinction . Belongs to my friend skmp and me (shadow) also a member of it
-
-# License
-
-- [**GPL-2.0 license**](https://github.com/shadps4-emu/shadPS4/blob/main/LICENSE)
+*Star Wars* and *Battlefront* belong to their owners.

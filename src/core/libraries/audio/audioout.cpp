@@ -531,6 +531,27 @@ s32 PS4_SYSV_ABI sceAudioOutGetPortState(s32 handle, OrbisAudioOutPortState* sta
     return ORBIS_OK;
 }
 
+bool OutputAtOnce(s32 handle, void* ptr) {
+    const int port_id = GetPortId(handle);
+    if (port_id < 0) {
+        return false;
+    }
+    std::shared_ptr<PortOut> port;
+    {
+        std::shared_lock read_lock{port_table_mutex};
+        port = port_table[port_id];
+    }
+    if (!port) {
+        return false;
+    }
+    std::unique_lock lock{port->mutex};
+    if (!port->impl || port->closing || port->output_ready || !port->impl->OutputAtOnce(ptr)) {
+        return false;
+    }
+    port->last_output_time = Kernel::sceKernelGetProcessTime();
+    return true;
+}
+
 s32 PS4_SYSV_ABI sceAudioOutOutput(s32 handle, void* ptr) {
     LOG_TRACE(Lib_AudioOut, "(STUBBED) called, handle={:#x}, ptr={}", handle, fmt::ptr(ptr));
 

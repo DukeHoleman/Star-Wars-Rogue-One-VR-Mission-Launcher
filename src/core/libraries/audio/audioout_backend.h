@@ -16,6 +16,12 @@ public:
     virtual void Output(void* ptr) = 0;
 
     virtual void SetVolume(const std::array<int, 8>& ch_volumes) = 0;
+
+    /// Hands over one buffer without waiting for its turn. Returns false if there is too much
+    /// waiting already, or if this backend only does it the other way.
+    virtual bool OutputAtOnce(void* ptr) {
+        return false;
+    }
 };
 
 class AudioOutBackend {

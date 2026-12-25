@@ -16,6 +16,7 @@
 #include "core/libraries/hmd/hmd_error.h"
 #include "core/libraries/libs.h"
 #include "core/libraries/videoout/video_out.h"
+#include "core/vr/frame_pace60.h"
 #include "core/vr/vr_runtime.h"
 #include "core/vr/htl_pose_telemetry.h"
 
@@ -64,6 +65,22 @@ Core::Vr::Fov FovFromUv(const OrbisHmdReprojectionEyeUv& left_eye) {
     };
 }
 
+/// How fast the title delivers frames, now and then.
+void ReportFrameRate(u32 frame_number) {
+    using Clock = std::chrono::steady_clock;
+    static Clock::time_point report_time = Clock::now();
+    static u32 report_frame = 0;
+    const auto now = Clock::now();
+    if (now - report_time < std::chrono::seconds{10}) {
+        return;
+    }
+    const float seconds = std::chrono::duration<float>(now - report_time).count();
+    LOG_INFO(Lib_Hmd, "{} headset frames so far, {:.1f} per second", frame_number,
+             static_cast<float>(frame_number - report_frame) / seconds);
+    report_time = now;
+    report_frame = frame_number;
+}
+
 } // namespace
 
 void OnVblank() {
@@ -81,8 +98,141 @@ void OnVblank() {
     end_event.Trigger();
 }
 
-s32 PS4_SYSV_ABI sceHmdReprojectionStartMultilayer() {
-    LOG_ERROR(Lib_Hmd, "(STUBBED) called");
+s32 PS4_SYSV_ABI sceHmdReprojectionStartMultilayer(
+    const OrbisHmdReprojectionLayer* layers, u32 num_layers,
+    const OrbisHmdReprojectionMultilayerFrame* frame_info,
+    const OrbisHmdReprojectionTrackerState* tracker_state, s64 flip_arg, s32 option) {
+    volatile u64* const label = frame_info != nullptr ? frame_info->frame_label : nullptr;
+    // Whatever becomes of the frame, a title left waiting for its label never draws again.
+    const auto release = [label] {
+        if (label != nullptr) {
+            *label = 0;
+        }
+    };
+    if (layers == nullptr || num_layers == 0 || layers[0].texture[0] == nullptr ||
+        layers[0].texture[1] == nullptr) {
+        release();
+        return ORBIS_HMD_ERROR_PARAMETER_NULL;
+    }
+    const auto& layer = layers[0];
+
+    Libraries::VideoOut::HmdFrame frame{};
+    std::memcpy(&frame.eye_textures[0], layer.texture[0], sizeof(AmdGpu::Image));
+    std::memcpy(&frame.eye_textures[1], layer.texture[1], sizeof(AmdGpu::Image));
+    if (frame.eye_textures[0].Address() == 0 || frame.eye_textures[1].Address() == 0) {
+        static std::atomic<u32> skipped{};
+        if (skipped.fetch_add(1) < 8) {
+            LOG_WARNING(Lib_Hmd, "headset frame without pictures left out, flip_arg = {}", flip_arg);
+        }
+        release();
+        return ORBIS_OK;
+    }
+    frame.fov = FovFromUv(layer.uv[0]);
+    for (u32 eye = 0; eye < 2; ++eye) {
+        const auto& uv = layer.uv[eye];
+        frame.eye_uv[eye] = {uv.scale_x, uv.scale_y, uv.offset_x, uv.offset_y};
+    }
+
+    // With t the direction of a pixel in tangents, the eye picture is read at uv.scale * t +
+    // uv.offset and the middle picture at inset_uv.scale * t + inset_uv.offset.
+    if (layer.type == 1 && layer.texture[2] != nullptr && layer.texture[3] != nullptr &&
+        layer.inset_inner > 0.0f && layer.inset_outer >= layer.inset_inner) {
+        std::memcpy(&frame.inset_textures[0], layer.texture[2], sizeof(AmdGpu::Image));
+        std::memcpy(&frame.inset_textures[1], layer.texture[3], sizeof(AmdGpu::Image));
+        bool valid = frame.inset_textures[0].Address() != 0 && frame.inset_textures[1].Address() != 0;
+        for (u32 eye = 0; eye < 2 && valid; ++eye) {
+            const auto& eu = layer.uv[eye];
+            const auto& in = layer.inset_uv[eye];
+            valid = eu.scale_x > 0.0f && eu.scale_y > 0.0f && in.scale_x > 0.0f && in.scale_y > 0.0f;
+            if (valid) {
+                const float ax = in.scale_x / eu.scale_x;
+                const float ay = in.scale_y / eu.scale_y;
+                frame.inset_map[eye] = {ax, ay, in.offset_x - eu.offset_x * ax,
+                                        in.offset_y - eu.offset_y * ay};
+                frame.inset_oval[eye] = {eu.offset_x, eu.offset_y, layer.inset_inner * eu.scale_x,
+                                         layer.inset_inner * eu.scale_y};
+            }
+        }
+        const float ratio = layer.inset_outer / layer.inset_inner;
+        frame.inset_ring = ratio * ratio;
+        frame.has_inset = valid;
+    }
+
+    // The pose the title rendered with, if it is one; else where the head is now.
+    const auto* pose = tracker_state;
+    float norm = 0.0f;
+    if (pose != nullptr) {
+        for (const float q : pose->orientation) {
+            norm += q * q;
+        }
+    }
+    if (norm > 0.9f && norm < 1.1f) {
+        frame.render_pose = {
+            .position{pose->position[0], pose->position[1], pose->position[2]},
+            .orientation{pose->orientation[0], pose->orientation[1], pose->orientation[2],
+                         pose->orientation[3]},
+        };
+    } else {
+        frame.render_pose = Core::Vr::Runtime::Instance().GetHead().pose;
+    }
+    frame.flip_arg = flip_arg;
+    frame.release_label = label;
+
+    s32 video_out_handle;
+    u32 frame_number;
+    {
+        std::scoped_lock lock{g_reprojection.mutex};
+        if (!g_reprojection.initialized || g_reprojection.video_out_handle < 0) {
+            LOG_ERROR(Lib_Hmd, "called before the reprojection was ready");
+            release();
+            return ORBIS_HMD_ERROR_NOT_INITIALIZED;
+        }
+        video_out_handle = g_reprojection.video_out_handle;
+        frame_number = g_reprojection.submitted_frames++;
+        frame.display_index = g_reprojection.display_index[frame_number & 1];
+    }
+
+    static std::atomic<u64> last_shape{~0ULL};
+    const auto& left = frame.eye_textures[0];
+    const u64 shape = (static_cast<u64>(left.width) << 32) | (static_cast<u64>(left.height) << 8) |
+                      (num_layers << 4) | layer.type;
+    // (The title adapts its picture size to the load, so sizes alone change all the time.)
+    static std::atomic<u32> shapes_logged{};
+    if (frame_number < 3 || (last_shape.exchange(shape) != shape &&
+                             shapes_logged.fetch_add(1) < 40)) {
+        const auto& right = frame.eye_textures[1];
+        LOG_INFO(Lib_Hmd,
+                 "multilayer frame {}: {} layer(s), type {}, eyes {}x{} at {:#x} / {:#x}, format "
+                 "{}/{}, slices {} / {}, tan out/in/top/bottom {:.4f}/{:.4f}/{:.4f}/{:.4f}, inset {} "
+                 "({:.3f}..{:.3f}), pose norm {:.3f}, flags {:#x}, option {}",
+                 frame_number, num_layers, layer.type, left.width + 1, left.height + 1,
+                 left.Address(), right.Address(), static_cast<u32>(left.data_format),
+                 static_cast<u32>(left.num_format), static_cast<u32>(left.base_array),
+                 static_cast<u32>(right.base_array), frame.fov.tan_out, frame.fov.tan_in,
+                 frame.fov.tan_top, frame.fov.tan_bottom, frame.has_inset, layer.inset_inner,
+                 layer.inset_outer, norm, frame_info != nullptr ? frame_info->flags : 0, option);
+        if (frame.has_inset) {
+            LOG_INFO(Lib_Hmd, "  middle pictures {}x{} at {:#x} / {:#x}",
+                     frame.inset_textures[0].width + 1, frame.inset_textures[0].height + 1,
+                     frame.inset_textures[0].Address(), frame.inset_textures[1].Address());
+        }
+    }
+    if (num_layers > 1) {
+        static std::atomic<bool> warned{false};
+        if (!warned.exchange(true)) {
+            LOG_WARNING(Lib_Hmd, "only the first of {} layers is shown", num_layers);
+        }
+    }
+
+    Core::GuestCpu::NoteGuestProgress();
+    FramePace60::pace();
+    ReportFrameRate(frame_number);
+
+    const s32 result = Libraries::VideoOut::SubmitHmdFrame(video_out_handle, frame);
+    if (result != ORBIS_OK) {
+        LOG_ERROR(Lib_Hmd, "Could not queue headset frame: {:#x}", static_cast<u32>(result));
+        release();
+    }
     return ORBIS_OK;
 }
 
@@ -347,24 +497,41 @@ s32 PS4_SYSV_ABI sceHmdReprojectionStart(const OrbisHmdReprojectionParam* param,
 
 s32 PS4_SYSV_ABI sceHmdReprojectionStart2dVr(const OrbisHmdReprojection2dParam* param,
                                              s64 flip_arg, s32 option) {
-    if (!param || !param->texture) {
+    if (!param) {
+        return ORBIS_HMD_ERROR_PARAMETER_NULL;
+    }
+    // Battlefront (eboot 0x1765bc0) waits for this label as it does for the multilayer one.
+    volatile u64* const label = param->frame_label;
+    const auto release = [label] {
+        if (label != nullptr) {
+            *label = 0;
+        }
+    };
+    if (!param->texture) {
+        release();
         return ORBIS_HMD_ERROR_PARAMETER_NULL;
     }
 
     Libraries::VideoOut::HmdFrame frame{};
     std::memcpy(&frame.eye_textures[0], param->texture, sizeof(AmdGpu::Image));
+    if (frame.eye_textures[0].Address() == 0) {
+        release();
+        return ORBIS_OK;
+    }
     frame.eye_textures[1] = frame.eye_textures[0];
     frame.eye_uv[0] = {param->uv.scale_x, param->uv.scale_y, param->uv.offset_x,
                        param->uv.offset_y};
     frame.eye_uv[1] = frame.eye_uv[0];
     frame.is_2d = true;
     frame.flip_arg = flip_arg;
+    frame.release_label = label;
 
     s32 video_out_handle;
     u32 frame_number;
     {
         std::scoped_lock lock{g_reprojection.mutex};
         if (!g_reprojection.initialized || g_reprojection.video_out_handle < 0) {
+            release();
             return ORBIS_HMD_ERROR_NOT_INITIALIZED;
         }
         video_out_handle = g_reprojection.video_out_handle;
@@ -384,9 +551,11 @@ s32 PS4_SYSV_ABI sceHmdReprojectionStart2dVr(const OrbisHmdReprojection2dParam* 
         if (!warned.exchange(true)) LOG_WARNING(Lib_Hmd, "2D non-identity UV is not applied");
     }
     Core::GuestCpu::NoteGuestProgress();
+    FramePace60::pace();
     const s32 result = Libraries::VideoOut::SubmitHmdFrame(video_out_handle, frame);
     if (result != ORBIS_OK) {
         LOG_ERROR(Lib_Hmd, "Could not queue 2D headset frame: {:#x}", static_cast<u32>(result));
+        release();
     }
     return ORBIS_OK;
 }

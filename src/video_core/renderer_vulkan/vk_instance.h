@@ -529,6 +529,9 @@ public:
     /// process have of the same heaps now.
     [[nodiscard]] u64 GetDeviceMemoryUsage(u64* budget = nullptr) const;
 
+    /// Logs what the driver reports about a lost device. For right before giving up.
+    void ReportDeviceFault() const;
+
     /// Returns the total memory budget available to the device.
     [[nodiscard]] u64 GetTotalMemoryBudget() const {
         return total_memory_budget;
@@ -617,6 +620,8 @@ private:
     u32 foveation_texel{};
     std::vector<vk::Extent2D> foveation_rates;
     bool image_2d_view_of_3d{};
+    bool device_fault{};
+    bool address_binding_report{};
     bool image_view_min_lod{};
     bool shader_clock{};
     bool supports_memory_budget{};

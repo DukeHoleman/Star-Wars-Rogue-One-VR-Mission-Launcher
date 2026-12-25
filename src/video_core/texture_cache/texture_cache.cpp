@@ -5,6 +5,7 @@
 #include <limits>
 #include <xxhash.h>
 
+#include "video_core/depth_recorder.h"
 #include "video_core/amdgpu/htl_pm4_stats.h"
 #include "common/assert.h"
 #include "common/debug.h"
@@ -231,6 +232,10 @@ void TextureCache::InvalidateMemoryFromGPU(VAddr address, size_t max_size) {
         if (image.info.guest_address != address) {
             return;
         }
+        if (DepthRecorder::On() && image.info.props.is_depth) {
+            DepthRecorder::Log("GPU WRITE over image {:#x} uid {} size {:#x}",
+                               image.info.guest_address, image.image_uid, max_size);
+        }
         // Ensure image is reuploaded when accessed again.
         image.flags |= ImageFlagBits::GpuDirty;
     });
@@ -349,6 +354,40 @@ std::tuple<ImageId, int, int> TextureCache::ResolveOverlap(const ImageInfo& imag
                 FreeImage(cache_image_id);
             }
             return {merged_image_id, -1, -1};
+        }
+
+        // A title that changes its resolution all the time (Battlefront VR) asks for 1044 pixels
+        // where 1048 were drawn before. Both take the same memory, and drawing into the old image
+        // leaves a picture that is read back stretched sideways. Give it one of the right size.
+        // Reads too: whatever drew it, the part they ask for is what was drawn.
+        const auto& cached = cache_image.info;
+        if (!merged_image_id && image_info.size != cached.size && image_info.size.depth == 1 &&
+            cached.size.depth == 1 && image_info.guest_size == cached.guest_size &&
+            image_info.pitch == cached.pitch && image_info.type == cached.type &&
+            image_info.type == AmdGpu::ImageType::Color2D &&
+            image_info.pixel_format != vk::Format::eUndefined &&
+            cached.pixel_format != vk::Format::eUndefined && !image_info.props.is_block &&
+            !cached.props.is_block && image_info.num_samples == 1 && cached.num_samples == 1 &&
+            image_info.resources == cached.resources && image_info.resources.levels == 1 &&
+            !cache_image.binding.is_bound && !cache_image.binding.is_target) {
+            static u32 total = 0;
+            ++total;
+            const bool large = image_info.size.width >= 900 && image_info.size.width <= 1300;
+            static u32 reported = 0;
+            if ((large && reported < 40 && ++reported != 0) || total % 5000 == 0) {
+                LOG_INFO(Render_Vulkan,
+                         "Image {:#x} resized from {}x{} to {}x{}, use {}, format {} for {} "
+                         "({} so far)",
+                         image_info.guest_address, cached.size.width, cached.size.height,
+                         image_info.size.width, image_info.size.height, static_cast<u32>(binding),
+                         vk::to_string(cached.pixel_format), vk::to_string(image_info.pixel_format),
+                         total);
+            }
+            // Same image, other size. Whether it suits otherwise is settled as for any other.
+            auto new_info = cached;
+            new_info.size = image_info.size;
+            return ResolveOverlap(image_info, binding, ResizeImage(new_info, cache_image_id),
+                                  merged_image_id);
         }
 
         if (const auto depth_image_id = ResolveDepthOverlap(image_info, binding, cache_image_id)) {
@@ -567,6 +606,33 @@ std::tuple<ImageId, int, int> TextureCache::ResolveOverlap(const ImageInfo& imag
     return {merged_image_id, -1, -1};
 }
 
+ImageId TextureCache::ResizeImage(const ImageInfo& info, ImageId image_id) {
+    const auto new_image_id = slot_images.Insert(instance, runtime, slot_image_views, info);
+    RegisterImage(new_image_id);
+
+    auto& src_image = slot_images[image_id];
+    auto& new_image = slot_images[new_image_id];
+    new_image.usage = src_image.usage;
+    if (src_image.HasGpuValidData()) {
+        // What was drawn stays, so it must not count as cleared either.
+        new_image.info.meta_info.htile_clear_mask = 0;
+        runtime.CopyCommonArea(&src_image, &new_image);
+    }
+    // A clear the title has asked for and not drawn over yet moves along.
+    const auto& old_meta = src_image.info.meta_info;
+    for (const VAddr address : {VAddr(old_meta.cmask_addr), VAddr(old_meta.fmask_addr),
+                                VAddr(old_meta.htile_addr)}) {
+        const auto it = surface_metas.find(address);
+        if (address != 0 && it != surface_metas.end() &&
+            it->second.owner_uid == src_image.image_uid) {
+            it->second.owner_id = new_image_id;
+            it->second.owner_uid = new_image.image_uid;
+        }
+    }
+    FreeImage(image_id);
+    return new_image_id;
+}
+
 ImageId TextureCache::ExpandImage(const ImageInfo& info, ImageId image_id) {
     const auto new_image_id = slot_images.Insert(instance, runtime, slot_image_views, info);
     RegisterImage(new_image_id);
@@ -664,6 +730,12 @@ ImageId TextureCache::FindImage(ImageDesc& desc, bool exact_fmt) {
     if (!image_id) {
         image_id = slot_images.Insert(instance, runtime, slot_image_views, info);
         RegisterImage(image_id);
+        if (DepthRecorder::On() && info.props.is_depth) {
+            DepthRecorder::Log("NEW image {:#x} uid {} {}x{} layers {} (of {} overlapping)",
+                               info.guest_address, slot_images[image_id].image_uid,
+                               info.size.width, info.size.height, info.resources.layers,
+                               image_ids.size());
+        }
     }
 
     Image& image = slot_images[image_id];
@@ -877,6 +949,12 @@ void TextureCache::RefreshImage(Image& image) {
         image.cpu_hash = hash;
     }
 
+    if (DepthRecorder::On() && image.info.props.is_depth) {
+        DepthRecorder::Log("UPLOAD over image {:#x} uid {} {}x{} layers {} flags {:#x}",
+                           image.info.guest_address, image.image_uid, image.info.size.width,
+                           image.info.size.height, image.info.resources.layers,
+                           static_cast<u32>(image.flags));
+    }
     image.gpu_hash = 0;
 
     const u32 num_layers = image.info.resources.layers;

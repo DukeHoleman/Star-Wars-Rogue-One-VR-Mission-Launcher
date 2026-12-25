@@ -17,6 +17,9 @@
 #include "core/vr/headset_fov_cache.h"
 #include "core/vr/vr_host_link.h"
 #include "core/vr/vr_runtime.h"
+#include <algorithm>
+#include "core/vr/desktop_sim.h"
+#include "core/vr/display_grid.h"
 #ifdef ENABLE_OPENXR_HOST
 #include "core/vr/openxr_host.h"
 #endif
@@ -247,6 +250,8 @@ void Runtime::Configure(bool psvr_supported, bool psvr_required) {
         config.headset_connected = true;
     }
 #endif
+    // The desktop simulator has no OpenXR session that would enable the gestures.
+    EnableViewGestures(config.headset_connected);
     LOG_INFO(Core_Vr,
              "Virtual headset {} (title supports PSVR: {}, requires PSVR: {}), refresh {} Hz, "
              "ipd {:.1f} mm, demo motion {}",
@@ -386,6 +391,8 @@ void Runtime::TurnView(int steps) {
 }
 
 void Runtime::RequestRecenter() {
+    DesktopSim01::stopSwipe(true);
+    LOG_INFO(Core_Vr, "VR simulator: view reset");
     RecenterSeat();
     // What the console sends a title when the player asks for the view to be reset: the
     // title then counts positions from where the head is now.
@@ -583,7 +590,7 @@ void Runtime::EnableViewGestures(bool enabled) {
     std::scoped_lock lock{gesture_mutex};
     if (enabled && !view_gestures.load(std::memory_order_relaxed)) {
         // A headset that has just come up: the player still has to settle.
-        gesture_seat_taken = false;
+        gesture_seat_taken = true; // Keep the first Cross press ordinary in desktop mode.
     }
     view_gestures.store(enabled, std::memory_order_relaxed);
 }
@@ -879,6 +886,12 @@ Fov Runtime::TitleFov() {
 }
 
 void Runtime::NoteDisplayRefresh(float rate, u64 time) {
+    if (const auto now = DisplayGrid::Clock::now(); time != 0) {
+        const DisplayGrid::Clock::time_point woke{std::chrono::nanoseconds{static_cast<s64>(time)}};
+        if (woke <= now && now - woke < std::chrono::milliseconds{100}) {
+            DisplayGrid::Note(rate, woke);
+        }
+    }
     // SHADPS4_VR_FOLLOW_DISPLAY=0: the emulated headset keeps to its own clock.
     static const bool follow = [] {
         const char* value = std::getenv("SHADPS4_VR_FOLLOW_DISPLAY");
@@ -913,21 +926,13 @@ float Runtime::HeadsetRefreshRate() const {
 }
 
 DeviceState Runtime::DemoHead() const {
-    using namespace std::chrono;
-    static const auto start = steady_clock::now();
-    const float t = duration<float>(steady_clock::now() - start).count();
-
-    DeviceState state;
-    const float yaw = config.demo_motion ? 0.45f * std::sin(t * 0.50f) : 0.0f;
-    const float pitch = config.demo_motion ? 0.20f * std::sin(t * 0.31f) : 0.0f;
-    state.pose.orientation = FromYawPitch(yaw, pitch);
+    DeviceState state{};
+    const auto sim = DesktopSim01::read();
+    state.pose.orientation = FromYawPitch(sim.yaw, sim.pitch);
     state.pose.position = config.origin_offset;
-    if (config.demo_motion) {
-        state.pose.position.x += 0.10f * std::sin(t * 0.23f);
-        state.angular_velocity = {0.20f * 0.31f * std::cos(t * 0.31f),
-                                  0.45f * 0.50f * std::cos(t * 0.50f), 0.0f};
-        state.linear_velocity = {0.10f * 0.23f * std::cos(t * 0.23f), 0.0f, 0.0f};
-    }
+    state.pose.position.x += sim.x;
+    state.pose.position.y += sim.y;
+    state.pose.position.z += sim.z;
     state.tracked = true;
     return state;
 }

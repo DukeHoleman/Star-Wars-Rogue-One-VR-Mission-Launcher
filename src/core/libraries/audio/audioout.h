@@ -218,5 +218,8 @@ s32 PS4_SYSV_ABI sceAudioOutSparkControlSetEqCoef();
 s32 PS4_SYSV_ABI sceAudioOutSetSystemDebugState();
 
 void AdjustVol();
+/// For another library's output that is paced by the title's main one: never waits. False if the
+/// buffer was not taken.
+bool OutputAtOnce(s32 handle, void* ptr);
 void RegisterLib(Core::Loader::SymbolsResolver* sym);
 } // namespace Libraries::AudioOut

@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: Copyright 2025 shadPS4 Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include <algorithm>
+#include <tuple>
 #include "video_core/amdgpu/htl_pm4_stats.h"
 #include "common/alignment.h"
 #include "video_core/buffer_cache/buffer.h"
@@ -29,6 +31,34 @@ static vk::ImageType ConvertImageType(AmdGpu::ImageType type) noexcept {
     default:
         UNREACHABLE_MSG("Unexpected image type {}", u32(type));
     }
+}
+
+/// The size, in texels of `src`, that a copy between one mip of both images may have. Memory a title
+/// uses again for a smaller picture brings pairs where the source does not fit the destination, and
+/// a copy past its end is written over whatever lies behind it, or loses the device.
+static std::pair<u32, u32> CommonCopySize(const VideoCore::ImageInfo& src,
+                                          const VideoCore::ImageInfo& dst, u32 mip) {
+    const u32 src_w = std::max(src.size.width >> mip, 1u);
+    const u32 src_h = std::max(src.size.height >> mip, 1u);
+    const u32 src_block = src.props.is_block ? 4 : 1;
+    const u32 dst_block = dst.props.is_block ? 4 : 1;
+    const auto fit = [&](u32 size) {
+        return (std::max(size >> mip, 1u) + dst_block - 1) / dst_block * src_block;
+    };
+    const u32 width = std::min(src_w, fit(dst.size.width));
+    const u32 height = std::min(src_h, fit(dst.size.height));
+    if (width != src_w || height != src_h) {
+        static u32 reported = 0;
+        if (reported < 60) {
+            ++reported;
+            LOG_WARNING(Render_Vulkan,
+                        "Copy of mip {} from {:#x} {}x{} {} to {:#x} {}x{} {} cut to {}x{}", mip,
+                        src.guest_address, src.size.width, src.size.height,
+                        vk::to_string(src.pixel_format), dst.guest_address, dst.size.width,
+                        dst.size.height, vk::to_string(dst.pixel_format), width, height);
+        }
+    }
+    return {width, height};
 }
 
 static std::pair<u32, u32> SanitizeCopyLayers(const VideoCore::ImageInfo& src_info,
@@ -236,8 +266,6 @@ void Runtime::CopyImage(VideoCore::Image* src, VideoCore::Image* dst) {
                   vk::to_string(src->info.pixel_format), vk::to_string(dst->info.pixel_format));
     }
 
-    const u32 base_width = src->info.size.width;
-    const u32 base_height = src->info.size.height;
     const u32 base_depth =
         dst->info.type == AmdGpu::ImageType::Color3D ? dst->info.size.depth : src->info.size.depth;
 
@@ -261,8 +289,7 @@ void Runtime::CopyImage(VideoCore::Image* src, VideoCore::Image* dst) {
     const bool is_same_type = !is_2d_to_3d && !is_3d_to_2d;
 
     for (u32 mip = 0; mip < num_mips; ++mip) {
-        const u32 mip_w = std::max(base_width >> mip, 1u);
-        const u32 mip_h = std::max(base_height >> mip, 1u);
+        const auto [mip_w, mip_h] = CommonCopySize(src->info, dst->info, mip);
         const u32 mip_d = std::max(base_depth >> mip, 1u);
 
         const auto [src_layers, dst_layers] = SanitizeCopyLayers(src->info, dst->info, mip_d);
@@ -342,8 +369,10 @@ void Runtime::CopyImageWithBuffer(VideoCore::Image* src, VideoCore::Image* dst,
             .layerCount = num_layers,
         },
         .imageOffset = {0, 0, 0},
-        .imageExtent = {src->info.size.width, src->info.size.height, src->info.size.depth},
+        .imageExtent = {0, 0, std::min(src->info.size.depth, dst->info.size.depth)},
     };
+    std::tie(buffer_copy.imageExtent.width, buffer_copy.imageExtent.height) =
+        CommonCopySize(src->info, dst->info, 0);
     u64 copy_size = BufferImageCopySize(buffer_copy, src->info.pixel_format);
     SmallVector<vk::BufferImageCopy, 8> buffer_copies;
     buffer_copies.push_back(buffer_copy);
@@ -351,9 +380,9 @@ void Runtime::CopyImageWithBuffer(VideoCore::Image* src, VideoCore::Image* dst,
         auto mip_copy = buffer_copy;
         mip_copy.bufferOffset = Common::AlignUp(offset + copy_size, 16);
         mip_copy.imageSubresource.mipLevel = mip;
-        mip_copy.imageExtent = vk::Extent3D{std::max(src->info.size.width >> mip, 1u),
-                                            std::max(src->info.size.height >> mip, 1u),
-                                            std::max(src->info.size.depth >> mip, 1u)};
+        const auto [mip_w, mip_h] = CommonCopySize(src->info, dst->info, mip);
+        mip_copy.imageExtent =
+            vk::Extent3D{mip_w, mip_h, std::max(buffer_copy.imageExtent.depth >> mip, 1u)};
         copy_size =
             mip_copy.bufferOffset - offset + BufferImageCopySize(mip_copy, src->info.pixel_format);
         buffer_copies.push_back(mip_copy);
@@ -449,6 +478,38 @@ void Runtime::CopyMip(VideoCore::Image* src, VideoCore::Image* dst, u32 mip, u32
     dst->flags &= ~VideoCore::ImageFlagBits::Dirty;
 }
 
+void Runtime::CopyCommonArea(VideoCore::Image* src, VideoCore::Image* dst) {
+    scheduler.EndRendering();
+    bool needs_flush =
+        Transit(src, vk::ImageLayout::eTransferSrcOptimal, vk::PipelineStageFlagBits2::eCopy,
+                vk::AccessFlagBits2::eTransferRead);
+    needs_flush |= Transit(dst, vk::ImageLayout::eTransferDstOptimal,
+                           vk::PipelineStageFlagBits2::eCopy, vk::AccessFlagBits2::eTransferWrite);
+    if (needs_flush) {
+        FlushBarriers();
+    }
+    const vk::ImageSubresourceLayers layers = {
+        .aspectMask = src->aspect_mask & dst->aspect_mask,
+        .mipLevel = 0,
+        .baseArrayLayer = 0,
+        .layerCount = static_cast<u32>(
+            std::min(src->info.resources.layers, dst->info.resources.layers)),
+    };
+    const vk::ImageCopy region = {
+        .srcSubresource = layers,
+        .srcOffset = {0, 0, 0},
+        .dstSubresource = layers,
+        .dstOffset = {0, 0, 0},
+        .extent = {std::min(src->info.size.width, dst->info.size.width),
+                   std::min(src->info.size.height, dst->info.size.height), 1},
+    };
+    scheduler.CommandBuffer().copyImage(src->GetImage(), vk::ImageLayout::eTransferSrcOptimal,
+                                        dst->GetImage(), vk::ImageLayout::eTransferDstOptimal,
+                                        region);
+    dst->flags |= VideoCore::ImageFlagBits::GpuModified;
+    dst->flags &= ~VideoCore::ImageFlagBits::Dirty;
+}
+
 void Runtime::CopyColorAndDepth(VideoCore::Image* src, VideoCore::Image* dst) {
     if (src->info.num_samples == 1 && dst->info.num_samples == 1) {
         if ((instance.IsMaintenance8Supported() ||
@@ -514,7 +575,8 @@ void Runtime::CopyDepthStencil(VideoCore::Image* src, VideoCore::Image* dst,
             .layerCount = sub_range.extent.layers,
         },
         .dstOffset = {0, 0, 0},
-        .extent = {dst->info.size.width, dst->info.size.height, 1},
+        .extent = {std::min(src->info.size.width, dst->info.size.width),
+                   std::min(src->info.size.height, dst->info.size.height), 1},
     };
 
     const auto cmdbuf = scheduler.CommandBuffer();
@@ -544,7 +606,11 @@ void Runtime::ResolveImage(VideoCore::Image* src, VideoCore::Image* dst,
     }
 
     const auto cmdbuf = scheduler.CommandBuffer();
-    const auto [src_layers, dst_layers] = SanitizeCopyLayers(src->info, dst->info, 1);
+    const auto [copy_width, copy_height] = CommonCopySize(src->info, dst->info, 0);
+    auto [src_layers, dst_layers] = SanitizeCopyLayers(src->info, dst->info, 1);
+    src_layers = dst_layers =
+        std::min({src_layers, dst_layers, u32(src->info.resources.layers - src_range.base.layer),
+                  u32(dst->info.resources.layers - dst_range.base.layer)});
     if (!needs_resolve) {
         const vk::ImageCopy region = {
             .srcSubresource{
@@ -561,7 +627,7 @@ void Runtime::ResolveImage(VideoCore::Image* src, VideoCore::Image* dst,
                 .layerCount = dst_layers,
             },
             .dstOffset = {0, 0, 0},
-            .extent = {src->info.size.width, src->info.size.height, 1},
+            .extent = {copy_width, copy_height, 1},
         };
         cmdbuf.copyImage(src->GetImage(), vk::ImageLayout::eTransferSrcOptimal, dst->GetImage(),
                          vk::ImageLayout::eTransferDstOptimal, region);
@@ -581,7 +647,7 @@ void Runtime::ResolveImage(VideoCore::Image* src, VideoCore::Image* dst,
                 .layerCount = dst_layers,
             },
             .dstOffset = {0, 0, 0},
-            .extent = {src->info.size.width, src->info.size.height, 1},
+            .extent = {copy_width, copy_height, 1},
         };
         cmdbuf.resolveImage(src->GetImage(), vk::ImageLayout::eTransferSrcOptimal, dst->GetImage(),
                             vk::ImageLayout::eTransferDstOptimal, region);
@@ -602,16 +668,23 @@ void Runtime::ClearImage(VideoCore::Image* dst, const VideoCore::SubresourceRang
         FlushBarriers();
     }
 
+    const bool is_depth = dst->info.props.is_depth;
     const vk::ImageSubresourceRange vk_range = {
-        .aspectMask = vk::ImageAspectFlagBits::eColor,
+        .aspectMask = is_depth ? vk::ImageAspectFlagBits::eDepth : vk::ImageAspectFlagBits::eColor,
         .baseMipLevel = range.base.level,
         .levelCount = range.extent.levels,
         .baseArrayLayer = range.base.layer,
         .layerCount = range.extent.layers,
     };
     const auto cmdbuf = scheduler.CommandBuffer();
-    cmdbuf.clearColorImage(dst->GetImage(), vk::ImageLayout::eTransferDstOptimal, clear_value.color,
-                           vk_range);
+    if (is_depth) {
+        // Depth only: stencil is not part of these clears.
+        cmdbuf.clearDepthStencilImage(dst->GetImage(), vk::ImageLayout::eTransferDstOptimal,
+                                      clear_value.depthStencil, vk_range);
+    } else {
+        cmdbuf.clearColorImage(dst->GetImage(), vk::ImageLayout::eTransferDstOptimal,
+                               clear_value.color, vk_range);
+    }
 
     dst->flags |= VideoCore::ImageFlagBits::GpuModified;
     dst->flags &= ~VideoCore::ImageFlagBits::Dirty;

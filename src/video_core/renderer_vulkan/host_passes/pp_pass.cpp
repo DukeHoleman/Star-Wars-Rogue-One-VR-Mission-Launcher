@@ -23,6 +23,12 @@ void PostProcessingPass::Create(vk::Device device, const vk::Format surface_form
             .descriptorCount = 1,
             .stageFlags = vk::ShaderStageFlagBits::eFragment,
         },
+        {
+            .binding = 1, // middle picture of a multi-resolution headset frame
+            .descriptorType = vk::DescriptorType::eCombinedImageSampler,
+            .descriptorCount = 1,
+            .stageFlags = vk::ShaderStageFlagBits::eFragment,
+        },
     };
 
     const vk::DescriptorSetLayoutCreateInfo desc_layout_ci{
@@ -229,6 +235,14 @@ void PostProcessingPass::Render(vk::CommandBuffer cmdbuf, vk::ImageView input,
             .descriptorType = vk::DescriptorType::eCombinedImageSampler,
             .pImageInfo = &image_info,
         },
+        vk::WriteDescriptorSet{
+            .dstSet = VK_NULL_HANDLE,
+            .dstBinding = 1,
+            .dstArrayElement = 0,
+            .descriptorCount = 1,
+            .descriptorType = vk::DescriptorType::eCombinedImageSampler,
+            .pImageInfo = &image_info,
+        },
     };
 
     cmdbuf.bindPipeline(vk::PipelineBindPoint::eGraphics, *pipeline);
@@ -281,7 +295,8 @@ void PostProcessingPass::Render(vk::CommandBuffer cmdbuf, vk::ImageView input,
 
 void PostProcessingPass::RenderEyes(vk::CommandBuffer cmdbuf,
                                      const std::array<vk::ImageView, 2>& inputs, Frame& frame,
-                                     Settings settings, u32 packed_stereo_mode) {
+                                     Settings settings, u32 packed_stereo_mode,
+                                     const Inset* inset) {
     const vk::RenderingAttachmentInfo attachment{
         .imageView = frame.image_view,
         .imageLayout = vk::ImageLayout::eColorAttachmentOptimal,
@@ -300,8 +315,17 @@ void PostProcessingPass::RenderEyes(vk::CommandBuffer cmdbuf,
     for (u32 eye = 0; eye < 2; ++eye) {
         const vk::DescriptorImageInfo image_info{.sampler = *sampler,
             .imageView = inputs[eye], .imageLayout = vk::ImageLayout::eShaderReadOnlyOptimal};
-        const vk::WriteDescriptorSet write{.dstBinding = 0, .descriptorCount = 1,
-            .descriptorType = vk::DescriptorType::eCombinedImageSampler, .pImageInfo = &image_info};
+        const vk::DescriptorImageInfo inset_info{.sampler = *sampler,
+            .imageView = inset ? inset->views[eye] : inputs[eye],
+            .imageLayout = vk::ImageLayout::eShaderReadOnlyOptimal};
+        const std::array writes{
+            vk::WriteDescriptorSet{.dstBinding = 0, .descriptorCount = 1,
+                .descriptorType = vk::DescriptorType::eCombinedImageSampler,
+                .pImageInfo = &image_info},
+            vk::WriteDescriptorSet{.dstBinding = 1, .descriptorCount = 1,
+                .descriptorType = vk::DescriptorType::eCombinedImageSampler,
+                .pImageInfo = &inset_info},
+        };
         const vk::Viewport viewport{.x = static_cast<float>(eye * half_width),
             .width = static_cast<float>(half_width), .height = static_cast<float>(frame.height),
             .minDepth = 0.0f, .maxDepth = 1.0f};
@@ -310,9 +334,12 @@ void PostProcessingPass::RenderEyes(vk::CommandBuffer cmdbuf,
         settings.u_min = eye == 0 ? 0.0f : 0.5f;
         settings.u_max = eye == 0 ? 0.5f : 1.0f;
         settings.stereo_mode = packed_stereo_mode;
+        settings.inset_map = inset ? inset->map[eye] : std::array<float, 4>{};
+        settings.inset_oval = inset ? inset->oval[eye] : std::array<float, 4>{};
+        settings.inset_ring = {inset ? inset->ring : 0.0f, 0.0f, 0.0f, 0.0f};
         cmdbuf.setViewport(0, viewport);
         cmdbuf.setScissor(0, scissor);
-        cmdbuf.pushDescriptorSetKHR(vk::PipelineBindPoint::eGraphics, *pipeline_layout, 0, write);
+        cmdbuf.pushDescriptorSetKHR(vk::PipelineBindPoint::eGraphics, *pipeline_layout, 0, writes);
         cmdbuf.pushConstants(*pipeline_layout, vk::ShaderStageFlagBits::eFragment, 0,
                              sizeof(Settings), &settings);
         cmdbuf.draw(3, 1, 0, 0);

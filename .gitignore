@@ -421,3 +421,10 @@ cmake-build-*
 
 # Nix Result symlink
 result
+
+# Never add files of the game or the console
+*initfs_Gen4b*
+eboot.bin
+*.sprx
+*.pkg
+keys.json

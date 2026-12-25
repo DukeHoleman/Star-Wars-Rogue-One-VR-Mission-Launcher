@@ -171,6 +171,9 @@ public:
     /// Creates a new image with provided image info and copies subresources from image_id
     [[nodiscard]] ImageId ExpandImage(const ImageInfo& info, ImageId image_id);
 
+    /// Replaces an image by one of another size in the same memory, keeping its contents.
+    [[nodiscard]] ImageId ResizeImage(const ImageInfo& info, ImageId image_id);
+
     /// Reuploads image contents.
     void RefreshImage(Image& image);
 

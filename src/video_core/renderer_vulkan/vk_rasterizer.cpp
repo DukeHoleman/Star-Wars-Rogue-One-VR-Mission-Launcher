@@ -1,6 +1,10 @@
 // SPDX-FileCopyrightText: Copyright 2024-2026 shadPS4 Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include <cstring>
+#include <set>
+#include <tuple>
+#include "video_core/depth_recorder.h"
 #include "common/debug.h"
 #include "core/debug_state.h"
 #include "core/emulator_settings.h"
@@ -135,8 +139,15 @@ void Rasterizer::PrepareRenderState(const GraphicsPipeline* pipeline) {
         const auto htile_address = regs.depth_htile_data_base.GetAddress();
         const auto& hint = liverpool->last_db_extent;
         auto& [image_id, desc] = db_desc;
-        std::construct_at(&desc, regs.depth_buffer, regs.depth_view, regs.depth_control,
-                          htile_address, hint);
+        // A stencil-only target (the mask of what a headset's lenses hide) can leave a depth
+        // format set with no address behind it. The pipeline key counts that as no depth, and so
+        // must the image, or address 0 is looked up.
+        auto depth_buffer = regs.depth_buffer;
+        if (!depth_buffer.DepthValid()) {
+            depth_buffer.z_info.format = AmdGpu::DepthBuffer::ZFormat::Invalid;
+        }
+        std::construct_at(&desc, depth_buffer, regs.depth_view, regs.depth_control, htile_address,
+                          hint);
         image_id = bound_images.emplace_back(texture_cache.FindImage(desc));
         auto& image = texture_cache.GetImage(image_id);
         image.binding.is_target = 1u;
@@ -386,6 +397,10 @@ void Rasterizer::DispatchDirect() {
     }
 
     const auto& cs = pipeline->GetStage(Shader::SwStage::Compute);
+    if (DepthRecorder::On()) {
+        DepthRecorder::Log("CS {:#x} {}x{}x{}", cs.pgm_hash, static_cast<u32>(cs_program.dim_x),
+                           static_cast<u32>(cs_program.dim_y), static_cast<u32>(cs_program.dim_z));
+    }
     if (ExecuteShaderHLE(cs, liverpool->regs, cs_program, *this)) {
         return;
     }
@@ -655,6 +670,60 @@ void Rasterizer::ResetBindings(bool is_compute) {
     needs_barrier = false;
 }
 
+void Rasterizer::ClearDepthFromVrHtileShader(const Shader::Info& info) {
+    // STAR WARS Battlefront, Gen4b/VRHTileClearMaskCS with clearMode=1: without a lens mask (shadow
+    // maps) and with one (eye depth). They compute tile addresses with an xor, so the heuristic
+    // below takes them for HTILE encoders, and the depth image kept what the last frame drew.
+    static constexpr u64 ClearNoMask = 0xf47b84f8;
+    static constexpr u64 ClearLensMask = 0x353d1302;
+    if (info.pgm_hash != ClearNoMask && info.pgm_hash != ClearLensMask) {
+        return;
+    }
+    VAddr htile{};
+    u32 tile_value = ~0u;
+    for (const auto& desc : info.buffers) {
+        if (desc.IsSpecial()) {
+            continue;
+        }
+        const AmdGpu::Buffer buffer = desc.GetSharp(info);
+        if (desc.is_written) {
+            htile = buffer.base_address;
+        } else if (buffer.base_address != 0 && buffer.GetSize() >= 5 * sizeof(u32)) {
+            // The fifth constant is the value stored to every tile (inside the lens mask).
+            std::memcpy(&tile_value, std::bit_cast<const void*>(buffer.base_address + 16),
+                        sizeof(tile_value));
+        }
+    }
+    const auto meta = texture_cache.GetMetaInfo(htile);
+    // ZMASK 0 means the whole tile holds the clear value.
+    const bool is_clear = meta && meta->type == VideoCore::TextureCache::MetaType::HTile &&
+                          (tile_value & 0xF) == 0;
+    static std::set<std::tuple<u64, VAddr, bool>> reported;
+    if (reported.size() < 32 && reported.emplace(info.pgm_hash, htile, is_clear).second) {
+        LOG_INFO(Render_Vulkan, "VR depth clear {:#x}: htile {:#x} value {:#x} known {} cleared {}",
+                 info.pgm_hash, htile, tile_value, meta.has_value(), is_clear);
+    }
+    if (!is_clear) {
+        return;
+    }
+    VideoCore::Image& image = texture_cache.GetImage(meta->owner_id);
+    if (!image.info.props.is_depth) {
+        return;
+    }
+    const VideoCore::SubresourceRange range = {
+        .base = {.level = 0, .layer = 0},
+        .extent = image.info.resources,
+    };
+    const vk::ClearValue clear = {
+        .depthStencil = {.depth = liverpool->regs.depth_clear, .stencil = 0},
+    };
+    runtime.ClearImage(&image, range, clear);
+    if (DepthRecorder::On()) {
+        DepthRecorder::Log("VR CLEAR image {:#x} uid {} by {:#x}", image.info.guest_address,
+                           image.image_uid, info.pgm_hash);
+    }
+}
+
 bool Rasterizer::IsComputeMetaClear(const Pipeline* pipeline) {
     if (!pipeline->IsCompute()) {
         return false;
@@ -665,6 +734,7 @@ bool Rasterizer::IsComputeMetaClear(const Pipeline* pipeline) {
     // intended to be consumed and in such rare cases (e.g. HTile introspection, CRAA) we
     // will need its full emulation anyways.
     const auto& info = pipeline->GetStage(Shader::SwStage::Compute);
+    ClearDepthFromVrHtileShader(info);
 
     // Assume if a shader reads metadata, it is a copy shader.
     for (const auto& desc : info.buffers) {
@@ -683,6 +753,10 @@ bool Rasterizer::IsComputeMetaClear(const Pipeline* pipeline) {
         for (const auto& desc : info.buffers) {
             const VAddr address = desc.GetSharp(info).base_address;
             if (!desc.IsSpecial() && desc.is_written && texture_cache.ClearMeta(address)) {
+                if (DepthRecorder::On()) {
+                    DepthRecorder::Log("META clear by shader {:#x} at {:#x} size {:#x}",
+                                       info.pgm_hash, address, desc.GetSharp(info).GetSize());
+                }
                 // Assume all slices were updates
                 LOG_TRACE(Render_Vulkan, "Metadata update skipped");
                 return true;
@@ -960,6 +1034,26 @@ void Rasterizer::BindTextures(const Shader::Info& stage, Shader::Backend::Bindin
 
             image_id = texture_cache.FindImage(desc);
             auto* image = &texture_cache.GetImage(image_id);
+            if (DepthRecorder::On() && image->info.resources.levels == 1 &&
+                (image->info.size.width != tsharp.width + 1u ||
+                 image->info.size.height != tsharp.height + 1u)) {
+                DepthRecorder::Log("SIZE shader {:#x} asks {:#x} {}x{} format {}, image {:#x} "
+                                   "{}x{} {}, written {}",
+                                   stage.pgm_hash, tsharp.Address(), tsharp.width + 1,
+                                   tsharp.height + 1, vk::to_string(desc.info.pixel_format),
+                                   image->info.guest_address, image->info.size.width,
+                                   image->info.size.height,
+                                   vk::to_string(image->info.pixel_format), image_desc.is_written);
+            }
+            if (DepthRecorder::On() && (image->info.props.is_depth || image_desc.is_depth)) {
+                DepthRecorder::Log(
+                    "TEX shader {:#x} reads {:#x} image {:#x} uid {} base slice {} layers {} {}x{} "
+                    "depth {} written {} flags {:#x}",
+                    stage.pgm_hash, tsharp.Address(), image->info.guest_address, image->image_uid,
+                    static_cast<u32>(tsharp.base_array), tsharp.NumLayers(), tsharp.width + 1,
+                    tsharp.height + 1, static_cast<bool>(image->info.props.is_depth),
+                    image_desc.is_written, static_cast<u32>(image->flags));
+            }
             if (auto depth_image_id = texture_cache.GetAssociatedDepth(*image)) {
                 // If this image has an associated depth image, it's a stencil attachment.
                 // Redirect the access to the actual depth-stencil buffer.
@@ -1163,6 +1257,21 @@ RenderState Rasterizer::BeginRendering(const GraphicsPipeline* pipeline) {
              regs.depth_control.depth_write_enable) ||
             texture_cache.IsMetaCleared(htile_address, slice);
         const bool is_stencil_clear = regs.depth_render_control.stencil_clear_enable;
+        if (DepthRecorder::On()) {
+            DepthRecorder::Log(
+                "DB {:#x}/{:#x} image {:#x} uid {} slice {} of {} {}x{} fmt {} htile {:#x} on {} | "
+                "enable {} write {} func {} clear_reg {} meta_clear {} value {}",
+                regs.depth_buffer.DepthAddress(), regs.depth_buffer.DepthWriteAddress(),
+                image.info.guest_address, image.image_uid, slice, image.info.resources.layers,
+                image.info.size.width, image.info.size.height,
+                static_cast<u32>(image.info.pixel_format), htile_address,
+                static_cast<u32>(regs.depth_buffer.z_info.tile_surface_enable),
+                static_cast<u32>(regs.depth_control.depth_enable),
+                static_cast<u32>(regs.depth_control.depth_write_enable),
+                static_cast<u32>(regs.depth_control.depth_func),
+                static_cast<u32>(regs.depth_render_control.depth_clear_enable),
+                texture_cache.IsMetaCleared(htile_address, slice), regs.depth_clear);
+        }
         texture_cache.TouchMeta(htile_address, slice, false);
         ASSERT(desc.view_info.range.extent.levels == 1 && !image.binding.needs_rebind);
 
@@ -1225,6 +1334,11 @@ RenderState Rasterizer::BeginRendering(const GraphicsPipeline* pipeline) {
 }
 
 void Rasterizer::Resolve() {
+    if (liverpool->regs.color_buffers[0].Address() == 0 ||
+        liverpool->regs.color_buffers[1].Address() == 0) {
+        LOG_WARNING(Render_Vulkan, "Resolve without a source or destination left out");
+        return;
+    }
     const auto& mrt0_hint = liverpool->last_cb_extent[0];
     const auto& mrt1_hint = liverpool->last_cb_extent[1];
     VideoCore::TextureCache::ImageDesc mrt0_desc{liverpool->regs.color_buffers[0], mrt0_hint};
@@ -1242,6 +1356,11 @@ void Rasterizer::Resolve() {
 
 void Rasterizer::DepthStencilCopy(bool is_depth, bool is_stencil) {
     auto& regs = liverpool->regs;
+    if (DepthRecorder::On()) {
+        DepthRecorder::Log("COPY {:#x} to {:#x} depth {} stencil {}",
+                           regs.depth_buffer.DepthAddress(), regs.depth_buffer.DepthWriteAddress(),
+                           is_depth, is_stencil);
+    }
 
     auto read_desc = VideoCore::TextureCache::ImageDesc(
         regs.depth_buffer, regs.depth_view, regs.depth_control,
@@ -1274,7 +1393,10 @@ void Rasterizer::FillBuffer(VAddr address, u32 num_bytes, u32 value, bool is_gds
     ASSERT_MSG(address % 4 == 0 && num_bytes % 4 == 0,
                "FillBuffer address and size must be a multiple of 4 bytes");
     if (!is_gds) {
-        texture_cache.ClearMeta(address);
+        if (texture_cache.ClearMeta(address) && DepthRecorder::On()) {
+            DepthRecorder::Log("META clear by fill at {:#x} size {:#x} value {:#x}", address,
+                               num_bytes, value);
+        }
         if (!buffer_cache.IsRegionGpuModified(address, num_bytes)) {
             u32* buffer = std::bit_cast<u32*>(address);
             std::fill(buffer, buffer + (num_bytes / sizeof(u32)), value);

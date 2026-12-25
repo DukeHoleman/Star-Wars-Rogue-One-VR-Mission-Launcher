@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include <algorithm>
+#include <cmath>
 #include <vector>
 #include <fmt/format.h>
 #include <magic_enum/magic_enum.hpp>
@@ -518,6 +519,7 @@ s32 PS4_SYSV_ABI sceAudio3dObjectSetAttributes(const OrbisAudio3dPortId port_id,
                     ConvertAndEnqueue(obj.pcm_queue, *pcm, 1, port.parameters.granularity,
                                       port.parameters.queue_depth);
                 ret != ORBIS_OK) {
+                ++port.stat_refused;
                 return ret;
             }
             break;
@@ -580,12 +582,13 @@ static u32 ProcessMixQueue(Port& port) {
     if (!mix_float)
         return ORBIS_AUDIO3D_ERROR_OUT_OF_MEMORY;
 
-    auto mix_in = [&](std::deque<AudioData>& queue, const float gain) {
+    // The gain moves to its new value over the entry: a step 187 times a second is a buzz.
+    auto mix_in = [&](std::deque<AudioData>& queue, const float from_gain, const float gain) {
         if (queue.empty())
             return;
 
         // default gain is 0.0 — objects with no GAIN set are silent.
-        if (gain == 0.0f) {
+        if (gain == 0.0f && from_gain == 0.0f) {
             AudioData data = queue.front();
             queue.pop_front();
             std::free(data.sample_buffer);
@@ -637,8 +640,9 @@ static u32 ProcessMixQueue(Port& port) {
                     }
                 }
 
-                mix_float[i * 2 + 0] += left * gain;
-                mix_float[i * 2 + 1] += right * gain;
+                const float at = from_gain + (gain - from_gain) * (float(i + 1) / float(frames));
+                mix_float[i * 2 + 0] += left * at;
+                mix_float[i * 2 + 1] += right * at;
             }
         } else { // FLOAT input
             const float* src = reinterpret_cast<const float*>(data.sample_buffer);
@@ -677,15 +681,16 @@ static u32 ProcessMixQueue(Port& port) {
                     }
                 }
 
-                mix_float[i * 2 + 0] += left * gain;
-                mix_float[i * 2 + 1] += right * gain;
+                const float at = from_gain + (gain - from_gain) * (float(i + 1) / float(frames));
+                mix_float[i * 2 + 0] += left * at;
+                mix_float[i * 2 + 1] += right * at;
             }
         }
 
         std::free(data.sample_buffer);
     };
 
-    mix_in(port.bed_queue, 1.0f);
+    mix_in(port.bed_queue, 1.0f, 1.0f);
 
     for (auto& [obj_id, obj] : port.objects) {
         float gain = 0.0f;
@@ -697,7 +702,14 @@ static u32 ProcessMixQueue(Port& port) {
                 std::memcpy(&gain, blob.data(), sizeof(float));
             }
         }
-        mix_in(obj.pcm_queue, gain);
+        const bool has_data = !obj.pcm_queue.empty();
+        port.stat_objects = std::max<u32>(port.stat_objects, static_cast<u32>(port.objects.size()));
+        if (obj.playing && !has_data && !obj.unreserved && gain != 0.0f) {
+            ++port.stat_holes;
+        }
+        obj.playing = has_data;
+        mix_in(obj.pcm_queue, obj.last_gain < 0.0f ? gain : obj.last_gain, gain);
+        obj.last_gain = gain;
     }
 
     s16* mix_s16 = static_cast<s16*>(std::malloc(out_samples * sizeof(s16)));
@@ -705,6 +717,20 @@ static u32 ProcessMixQueue(Port& port) {
     if (!mix_s16) {
         std::free(mix_float);
         return ORBIS_AUDIO3D_ERROR_OUT_OF_MEMORY;
+    }
+
+    for (u32 i = 0; i < out_samples; i++) {
+        port.stat_peak = std::max(port.stat_peak, std::abs(mix_float[i]));
+    }
+    if (++port.stat_entries >= 5625) { // 30 seconds
+        LOG_INFO(Lib_AudioOut,
+                 "3D sound: {} objects at most, {} entries refused, {} holes, {} waits, peak "
+                 "{:.2f}",
+                 port.stat_objects, port.stat_refused, port.stat_holes, port.stat_waits,
+                 port.stat_peak);
+        port.stat_entries = port.stat_refused = port.stat_holes = port.stat_waits = 0;
+        port.stat_objects = 0;
+        port.stat_peak = 0.0f;
     }
 
     for (u32 i = 0; i < out_samples; i++) {
@@ -735,6 +761,8 @@ s32 PS4_SYSV_ABI sceAudio3dPortAdvance(const OrbisAudio3dPortId port_id) {
     }
 
     auto& port = state->ports[port_id];
+    // Other threads of the title feed the objects that get mixed here.
+    std::scoped_lock lock{port.mutex};
 
     if (port.parameters.buffer_mode == OrbisAudio3dBufferMode::ORBIS_AUDIO3D_BUFFER_NO_ADVANCE) {
         LOG_ERROR(Lib_Audio3d, "port doesn't have advance capability");
@@ -1161,7 +1189,15 @@ s32 PS4_SYSV_ABI sceAudio3dPortPush(const OrbisAudio3dPortId port_id,
             port.mixed_queue.pop_front();
         }
 
-        const s32 ret = AudioOut::sceAudioOutOutput(port.audio_out_handle, frame.sample_buffer);
+        // An asynchronous push comes back at once on a console, where this output and the title's
+        // main one run off the same clock. Waiting here instead holds up the thread that mixes for
+        // both, and the main output plays blocks of silence whenever this one is a little slower.
+        s32 ret = ORBIS_OK;
+        if (blocking != OrbisAudio3dBlocking::ORBIS_AUDIO3D_BLOCKING_ASYNC ||
+            !AudioOut::OutputAtOnce(port.audio_out_handle, frame.sample_buffer)) {
+            ++port.stat_waits;
+            ret = AudioOut::sceAudioOutOutput(port.audio_out_handle, frame.sample_buffer);
+        }
 
         std::free(frame.sample_buffer);
 
@@ -1171,6 +1207,21 @@ s32 PS4_SYSV_ABI sceAudio3dPortPush(const OrbisAudio3dPortId port_id,
         submitted = true;
         return ORBIS_OK;
     };
+
+    if (blocking == OrbisAudio3dBlocking::ORBIS_AUDIO3D_BLOCKING_ASYNC) {
+        // Battlefront (eboot 0x65e1b8) mixes one entry, pushes it, and mixes the next only once
+        // the whole queue is free again. Holding entries back until the queue is full, as below,
+        // leaves the two waiting for each other, and the title silent, from the first entry on.
+        while (true) {
+            bool played = false;
+            if (const s32 ret = submit_one_frame(played); ret < 0) {
+                return ret;
+            }
+            if (!played) {
+                return ORBIS_OK;
+            }
+        }
+    }
 
     {
         std::scoped_lock lock{port.mutex};

@@ -8,6 +8,8 @@
 #include "core/emulator_settings.h"
 #include "core/libraries/kernel/time.h"
 #include "core/libraries/videoout/driver.h"
+#include <algorithm>
+#include "core/vr/display_grid.h"
 #include "core/vr/htl_perf_stats.h"
 #include "core/libraries/hmd/hmd.h"
 #include "core/libraries/videoout/videoout_error.h"
@@ -382,10 +384,15 @@ void VideoOutDriver::SubmitHmdFrameInternal(VideoOutPort* port, const HmdFrame& 
     u32 eye_height = 0;
     const auto frames = presenter->PrepareHmdFrame(frame.eye_textures, frame.fov, frame.eye_uv,
                                                     frame.packed_stereo_mode, frame_id,
-                                                    eye_width, eye_height);
+                                                    eye_width, eye_height, &frame);
     if (!frames) {
         liverpool->SendCommand([=, this] { SubmitHmdFrameInternal(port, frame, frame_id); });
         return;
+    }
+    // The commands that read the title's pictures are submitted, and everything the title draws
+    // from now on is submitted after them: it may have its pictures back.
+    if (frame.release_label != nullptr) {
+        *frame.release_label = 0;
     }
     std::scoped_lock lock{mutex};
     requests.push({
@@ -433,12 +440,30 @@ void VideoOutDriver::PresentThread(std::stop_token token) {
         return {};
     };
 
+    auto last_tick = DisplayGrid::Clock::now();
     while (!token.stop_requested()) {
-        timer.Start();
+        const auto grid = vr.IsHeadsetConnected() ? DisplayGrid::Get() : std::nullopt;
+        if (grid) {
+            // Keep the emulated refreshes at a fixed distance from those of the headset.
+            const auto step =
+                grid->period / std::max<s64>(1, (grid->period + vblank_period / 2) / vblank_period);
+            auto tick = grid->Next(last_tick + step / 2, step - DisplayGrid::HandOverLead, step);
+            const auto now = DisplayGrid::Clock::now();
+            if (tick > now + 2 * step || now > tick + 5 * step) {
+                tick = grid->Next(now, step - DisplayGrid::HandOverLead, step);
+            }
+            DisplayGrid::WaitUntil(tick);
+            last_tick = tick;
+            timer = Common::AccurateTimer{vblank_period};
+        } else {
+            timer.Start();
+        }
 
         if (DebugState.IsGuestThreadsPaused()) {
             DrawLastFrame();
-            timer.End();
+            if (!grid) {
+                timer.End();
+            }
             continue;
         }
 
@@ -447,7 +472,7 @@ void VideoOutDriver::PresentThread(std::stop_token token) {
         if (vblank_status.count % (main_port.flip_rate + 1) == 0) {
             const auto request = receive_request();
             if (!request) {
-                if (timer.GetTotalWait().count() < 0) { // Dont draw too fast
+                if (grid || timer.GetTotalWait().count() < 0) { // Dont draw too fast
                     if (!main_port.is_open) {
                         DrawBlankFrame();
                     } else if (ImGui::Core::MustKeepDrawing()) {
@@ -486,7 +511,9 @@ void VideoOutDriver::PresentThread(std::stop_token token) {
         }
         Libraries::Hmd::OnVblank();
 
-        timer.End();
+        if (!grid) {
+            timer.End();
+        }
     }
 }
 

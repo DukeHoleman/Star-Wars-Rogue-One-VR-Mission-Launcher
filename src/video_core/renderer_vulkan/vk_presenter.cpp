@@ -1,6 +1,11 @@
 // SPDX-FileCopyrightText: Copyright 2024-2026 shadPS4 Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include <algorithm>
+#include <cstdlib>
+
+#include "core/vr/desktop_sim.h"
+#include "video_core/depth_recorder.h"
 #include "common/debug.h"
 #include "common/elf_info.h"
 #include "common/io_file.h"
@@ -10,6 +15,7 @@
 #include "core/devtools/layer.h"
 #include "core/emulator_settings.h"
 #include "core/libraries/system/systemservice.h"
+#include "core/libraries/videoout/video_out.h"
 #ifdef ENABLE_OPENXR_HOST
 #include "core/vr/openxr_host.h"
 #endif
@@ -628,6 +634,9 @@ Frame* Presenter::PrepareLastFrame() {
         if (result == vk::Result::eTimeout) {
             continue;
         }
+        if (result == vk::Result::eErrorDeviceLost) {
+            instance.ReportDeviceFault();
+        }
         ASSERT_MSG(result != vk::Result::eErrorDeviceLost,
                    "Device lost during waiting for a frame");
     }
@@ -793,7 +802,9 @@ HmdFrames Presenter::PrepareHmdFrame(std::span<const AmdGpu::Image, 2> eye_textu
                                      const Core::Vr::Fov& fov,
                                      std::span<const Core::Vr::EyeUv, 2> eye_uv,
                                      u32 packed_stereo_mode, u32 frame_id,
-                                     u32& eye_width, u32& eye_height) {
+                                     u32& eye_width, u32& eye_height,
+                                     const Libraries::VideoOut::HmdFrame* source) {
+    DepthRecorder::Frame(frame_id);
     std::array<VideoCore::TextureCache::ImageDesc, 2> descs;
     std::array<VideoCore::ImageId, 2> image_ids;
     for (u32 eye = 0; eye < 2; ++eye) {
@@ -801,8 +812,31 @@ HmdFrames Presenter::PrepareHmdFrame(std::span<const AmdGpu::Image, 2> eye_textu
         image_ids[eye] = texture_cache.FindImage(descs[eye]);
         texture_cache.UpdateImage(image_ids[eye]);
     }
+    const bool has_inset = source != nullptr && source->has_inset;
+    std::array<VideoCore::TextureCache::ImageDesc, 2> inset_descs;
+    std::array<VideoCore::ImageId, 2> inset_ids;
+    if (has_inset) {
+        for (u32 eye = 0; eye < 2; ++eye) {
+            inset_descs[eye] = VideoCore::TextureCache::ImageDesc{source->inset_textures[eye],
+                                                                 Shader::ImageResource{}};
+            inset_ids[eye] = texture_cache.FindImage(inset_descs[eye]);
+            texture_cache.UpdateImage(inset_ids[eye]);
+        }
+        // Finding one picture can replace another that shares its memory.
+        for (u32 eye = 0; eye < 2; ++eye) {
+            image_ids[eye] = texture_cache.FindImage(descs[eye]);
+        }
+    }
     const auto& image_info = texture_cache.GetImage(image_ids[0]).info;
     eye_width = image_info.size.width;
+    if (eye_width != eye_textures[0].width + 1u) {
+        static u32 reported = 0;
+        if (reported++ < 40) {
+            LOG_WARNING(Render_Vulkan, "Headset picture {}x{} is in an image of {}x{}",
+                        eye_textures[0].width + 1u, eye_textures[0].height + 1u, eye_width,
+                        image_info.size.height);
+        }
+    }
     eye_height = image_info.size.height;
     Frame* frame = vr_exporter->Acquire(swapchain.GetSurfaceFormat().format);
     const bool exported = frame != nullptr;
@@ -837,15 +871,34 @@ HmdFrames Presenter::PrepareHmdFrame(std::span<const AmdGpu::Image, 2> eye_textu
                         vk::PipelineStageFlagBits2::eFragmentShader,
                         vk::AccessFlagBits2::eShaderRead);
     }
+    HostPasses::PostProcessingPass::Inset pass_inset{};
+    if (has_inset) {
+        for (u32 eye = 0; eye < 2; ++eye) {
+            auto view_info = inset_descs[eye].view_info;
+            view_info.mapping.a = AmdGpu::CompSwizzle::One;
+            auto& image = texture_cache.GetImage(inset_ids[eye]);
+            pass_inset.views[eye] = *image.FindView(view_info).image_view;
+            runtime.Transit(&image, vk::ImageLayout::eShaderReadOnlyOptimal,
+                            vk::PipelineStageFlagBits2::eFragmentShader,
+                            vk::AccessFlagBits2::eShaderRead);
+        }
+        pass_inset.map = source->inset_map;
+        pass_inset.oval = source->inset_oval;
+        pass_inset.ring = source->inset_ring;
+    }
+    const auto* inset = has_inset ? &pass_inset : nullptr;
     runtime.FlushBarriers();
     auto settings = pp_settings;
-    settings.srgb_input = 0;
+    // A title that hands in plain 8-bit pictures has encoded them for the display itself. Read as
+    // they are and encoded once more they come out washed out, with a grey for black.
+    settings.srgb_input = eye_textures[0].GetDataFmt() == AmdGpu::DataFormat::Format8_8_8_8 &&
+                          eye_textures[0].GetNumberFmt() == AmdGpu::NumberFormat::Unorm;
     draw_scheduler.InvalidateGraphicsPipeline();
-    pp_pass.RenderEyes(cmdbuf, views, *frame, settings, packed_stereo_mode);
+    pp_pass.RenderEyes(cmdbuf, views, *frame, settings, packed_stereo_mode, inset);
     if (exported) vr_exporter->Finalize(frame, cmdbuf);
     if (local) {
         settings.linear_out = 1;
-        hmd_pp_pass.RenderEyes(cmdbuf, views, *local, settings, packed_stereo_mode);
+        hmd_pp_pass.RenderEyes(cmdbuf, views, *local, settings, packed_stereo_mode, inset);
     }
     for (Frame* target : {frame, local}) {
         if (!target) continue;
@@ -1071,10 +1124,46 @@ void Presenter::Present(Frame* frame, bool is_reusing_frame, bool is_game_frame)
                 }
 
                 ImVec2 contentArea = ImGui::GetContentRegionAvail();
-                SetExpectedGameSize((s32)contentArea.x, (s32)contentArea.y);
+                // Desktop headset simulator (VRSim04): a composition size of its own, and the view.
+                const bool vr_sim = Core::Vr::Runtime::Instance().IsHeadsetConnected();
+                static const s32 mirror_width = []() -> s32 {
+                    const char* arg = std::getenv("SHADPS4_MIRROR_WIDTH");
+                    const int w = arg ? std::atoi(arg) : 0;
+                    return (w == 1920 || w == 3072 || w == 4096 || w == 5120) ? w : 0;
+                }();
+                if (vr_sim && mirror_width != 0) {
+                    SetExpectedGameSize(mirror_width, mirror_width * 9 / 16);
+                } else {
+                    SetExpectedGameSize((s32)contentArea.x, (s32)contentArea.y);
+                }
+
+                static int eye_mode = 0;
+                const auto& sim_io = ImGui::GetIO();
+                if (vr_sim && !sim_io.WantTextInput && !sim_io.AppFocusLost) {
+                    const bool dragging = ImGui::IsMouseDown(ImGuiMouseButton_Right);
+                    const auto held = [](ImGuiKey key) { return int(ImGui::IsKeyDown(key)); };
+                    DesktopSim01::update(ImGui::IsKeyPressed(ImGuiKey_Home, false),
+                                         dragging ? sim_io.MouseDelta.x : 0.f,
+                                         dragging ? sim_io.MouseDelta.y : 0.f, sim_io.DeltaTime,
+                                         held(ImGuiKey_J) - held(ImGuiKey_L),
+                                         held(ImGuiKey_I) - held(ImGuiKey_K),
+                                         held(ImGuiKey_D) - held(ImGuiKey_A),
+                                         held(ImGuiKey_E) - held(ImGuiKey_Q),
+                                         held(ImGuiKey_S) - held(ImGuiKey_W));
+                }
+                if (vr_sim && ImGui::IsKeyPressed(ImGuiKey_F8, false)) {
+                    eye_mode = (eye_mode + 1) % 3;
+                }
+                if (vr_sim && ImGui::IsKeyPressed(ImGuiKey_Insert, false)) {
+                    DepthRecorder::Start();
+                }
+                const bool crop_eye = vr_sim && eye_mode != 0 && game_width > 0 &&
+                                      game_height > 0 &&
+                                      !Libraries::SystemService::IsSplashVisible();
 
                 const auto imgRect =
-                    FitImage(game_width, game_height, (s32)contentArea.x, (s32)contentArea.y);
+                    FitImage(crop_eye ? 16 : game_width, crop_eye ? 9 : game_height,
+                             (s32)contentArea.x, (s32)contentArea.y);
                 ImVec2 offset{
                     static_cast<float>(imgRect.offset.x),
                     static_cast<float>(imgRect.offset.y),
@@ -1085,7 +1174,36 @@ void Presenter::Present(Frame* frame, bool is_reusing_frame, bool is_game_frame)
                 };
 
                 ImGui::SetCursorPos(ImGui::GetCursorStartPos() + offset);
-                ImGui::Image(game_texture, size);
+                if (crop_eye) {
+                    const float aspect = static_cast<float>(game_width) / game_height;
+                    const float limit = 0.34f * (16.0f / 9.0f) / aspect;
+                    static int zoom = []() {
+                        const char* arg = std::getenv("SHADPS4_MIRROR_ZOOM");
+                        const int z = arg ? std::atoi(arg) : 60;
+                        return z >= 60 && z <= 200 ? z : 60;
+                    }();
+                    if (ImGui::IsKeyPressed(ImGuiKey_F9, false)) {
+                        zoom = zoom <= 65 ? 60 : zoom - 5;
+                    }
+                    if (ImGui::IsKeyPressed(ImGuiKey_F10, false)) {
+                        zoom = zoom >= 195 ? 200 : zoom + 5;
+                    }
+                    const float centre = eye_mode == 2 ? 0.75f : 0.25f;
+                    const float wanted = std::min(limit, 0.19f) * 100.0f / zoom;
+                    const float bound = std::min(0.499f * (16.0f / 9.0f) / aspect, 0.2495f);
+                    const float dx = std::min(wanted, bound);
+                    const float fraction = dx / wanted;
+                    if (fraction < 1.0f) {
+                        const auto origin = ImGui::GetCursorPos();
+                        ImGui::SetCursorPos(ImVec2(origin.x + size.x * (1 - fraction) * 0.5f,
+                                                   origin.y + size.y * (1 - fraction) * 0.5f));
+                    }
+                    const float dy = dx * aspect * (9.0f / 16.0f);
+                    ImGui::Image(game_texture, ImVec2(size.x * fraction, size.y * fraction),
+                                 ImVec2(centre - dx, 0.5f - dy), ImVec2(centre + dx, 0.5f + dy));
+                } else {
+                    ImGui::Image(game_texture, size);
+                }
 
                 if (EmulatorSettings.IsNullGPU()) {
                     Core::Devtools::Layer::DrawNullGpuNotice();
@@ -1216,6 +1334,9 @@ Frame* Presenter::GetRenderFrame() {
 
     // Wait for the presentation to be finished so all frame resources are free
     while (wait() != vk::Result::eSuccess) {
+        if (result == vk::Result::eErrorDeviceLost) {
+            instance.ReportDeviceFault();
+        }
         ASSERT_MSG(result != vk::Result::eErrorDeviceLost,
                    "Device lost during waiting for a frame");
         // Retry if the waiting times out

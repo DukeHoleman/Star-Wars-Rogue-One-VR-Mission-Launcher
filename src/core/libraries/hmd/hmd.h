@@ -108,16 +108,47 @@ struct OrbisHmdReprojection2dParam {
     const void* texture;
     const void* sampler;
     OrbisHmdReprojectionEyeUv uv;
-    void* unknown_20;
+    u64* frame_label; ///< The title sets it to -1 and waits for it to become 0.
     u32 unknown_28;
     u32 padding;
 };
 static_assert(offsetof(OrbisHmdReprojection2dParam, texture) == 0x00);
 static_assert(offsetof(OrbisHmdReprojection2dParam, sampler) == 0x08);
 static_assert(offsetof(OrbisHmdReprojection2dParam, uv) == 0x10);
-static_assert(offsetof(OrbisHmdReprojection2dParam, unknown_20) == 0x20);
+static_assert(offsetof(OrbisHmdReprojection2dParam, frame_label) == 0x20);
 static_assert(offsetof(OrbisHmdReprojection2dParam, unknown_28) == 0x28);
 static_assert(sizeof(OrbisHmdReprojection2dParam) == 0x30);
+
+/// One layer of sceHmdReprojectionStartMultilayer, as Battlefront (eboot 0x1764fe0) fills it in.
+struct OrbisHmdReprojectionLayer {
+    const void* texture[4]; ///< Left and right eye; then, for type 1, the middle of each view.
+    const void* sampler;
+    OrbisHmdReprojectionEyeUv uv[2];
+    OrbisHmdReprojectionEyeUv inset_uv[2];
+    float inset_inner; ///< Tangent up to which only the middle picture shows.
+    float inset_outer; ///< Tangent from which only the eye picture shows.
+    const void* unknown_70;
+    u32 type; ///< 0: eye pictures only, 1: with middle pictures.
+    u32 unknown_7c;
+    const void* unknown_80;
+    u8 unknown_88[0x20];
+};
+static_assert(offsetof(OrbisHmdReprojectionLayer, uv) == 0x28);
+static_assert(offsetof(OrbisHmdReprojectionLayer, inset_uv) == 0x48);
+static_assert(offsetof(OrbisHmdReprojectionLayer, inset_inner) == 0x68);
+static_assert(offsetof(OrbisHmdReprojectionLayer, type) == 0x78);
+static_assert(sizeof(OrbisHmdReprojectionLayer) == 0xa8);
+
+struct OrbisHmdReprojectionMultilayerFrame {
+    u64* frame_label; ///< The title sets it to -1 and waits for it to become 0.
+    u32 unknown_08;
+    u32 padding0;
+    u64 unknown_10;
+    u32 unknown_18;
+    u32 padding1;
+    u64 flags;
+};
+static_assert(offsetof(OrbisHmdReprojectionMultilayerFrame, flags) == 0x20);
 
 /// Head pose the frame was rendered with, copied by the title from its tracker result.
 struct OrbisHmdReprojectionTrackerState {
@@ -131,7 +162,10 @@ struct OrbisHmdReprojectionTrackerState {
 };
 
 // Reprojection
-s32 PS4_SYSV_ABI sceHmdReprojectionStartMultilayer();
+s32 PS4_SYSV_ABI sceHmdReprojectionStartMultilayer(
+    const OrbisHmdReprojectionLayer* layers, u32 num_layers,
+    const OrbisHmdReprojectionMultilayerFrame* frame_info,
+    const OrbisHmdReprojectionTrackerState* tracker_state, s64 flip_arg, s32 option);
 s32 PS4_SYSV_ABI sceHmdReprojectionAddDisplayBuffer();
 s32 PS4_SYSV_ABI sceHmdReprojectionClearUserEventEnd();
 s32 PS4_SYSV_ABI sceHmdReprojectionClearUserEventStart();

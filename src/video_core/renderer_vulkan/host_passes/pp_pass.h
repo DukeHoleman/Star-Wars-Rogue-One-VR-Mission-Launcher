@@ -23,6 +23,19 @@ public:
         float u_max = 1.0f;
         u32 stereo_mode = 0;
         u32 linear_out = 0;
+        u32 padding = 0;
+        std::array<float, 4> inset_map{};
+        std::array<float, 4> inset_oval{};
+        std::array<float, 4> inset_ring{};
+    };
+    static_assert(sizeof(Settings) == 80);
+
+    /// Sharper pictures of the middle of each eye's view (multi-resolution frames).
+    struct Inset {
+        std::array<vk::ImageView, 2> views;
+        std::array<std::array<float, 4>, 2> map;
+        std::array<std::array<float, 4>, 2> oval;
+        float ring;
     };
 
     void Create(vk::Device device, vk::Format surface_format);
@@ -31,7 +44,8 @@ public:
                 Frame& output, Settings settings);
 
     void RenderEyes(vk::CommandBuffer cmdbuf, const std::array<vk::ImageView, 2>& inputs,
-                    Frame& output, Settings settings, u32 packed_stereo_mode);
+                    Frame& output, Settings settings, u32 packed_stereo_mode,
+                    const Inset* inset = nullptr);
 
 private:
     vk::UniquePipeline pipeline{};

@@ -18,6 +18,7 @@
 #include "core/debug_state.h"
 #include "core/devtools/layer.h"
 #include "core/emulator_settings.h"
+#include "core/vr/desktop_sim.h"
 #include "core/vr/vr_runtime.h"
 #include "input/pad_source.h"
 #include "input/scripted_input.h"
@@ -212,10 +213,23 @@ void WindowSDL::WaitEvent() {
         return;
     }
 
+    if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat &&
+        event.key.scancode == SDL_SCANCODE_HOME && SDL_GetKeyboardFocus() == window) {
+        auto& vr_runtime = Core::Vr::Runtime::Instance();
+        vr_runtime.RequestRecenter();
+        vr_runtime.ResetPadYaw();
+    }
     if (Libraries::Mouse::PushSDLEvent(event) || Libraries::Keyboard::PushSDLEvent(event)) {
         return;
     }
 
+    if (event.type == SDL_EVENT_GAMEPAD_REMOVED ||
+        event.type == SDL_EVENT_WINDOW_FOCUS_LOST ||
+        (event.type == SDL_EVENT_GAMEPAD_TOUCHPAD_UP && event.gtouchpad.finger == 0 &&
+         event.gtouchpad.touchpad == 0 && controllers[0]->m_sdl_gamepad &&
+         SDL_GetGamepadFromID(event.gtouchpad.which) == controllers[0]->m_sdl_gamepad)) {
+        DesktopSim01::stopSwipe();
+    }
     if (ImGui::Core::ProcessEvent(&event)) {
         return;
     }
@@ -465,6 +479,11 @@ void WindowSDL::OnGamepadEvent(const SDL_Event* event) {
                 used = false;
             } else {
                 if (held && !used) {
+                    if (controllers[0]->m_sdl_gamepad &&
+                        SDL_GetGamepadFromID(event->gbutton.which) ==
+                            controllers[0]->m_sdl_gamepad) {
+                        DesktopSim01::stopSwipe(true);
+                    }
                     runtime.NotePadButton(Core::Vr::Runtime::PadButton::Home, true);
                     runtime.NotePadButton(Core::Vr::Runtime::PadButton::Home, false);
                 }
@@ -558,6 +577,14 @@ void WindowSDL::OnGamepadEvent(const SDL_Event* event) {
     case SDL_EVENT_GAMEPAD_TOUCHPAD_DOWN:
     case SDL_EVENT_GAMEPAD_TOUCHPAD_UP:
     case SDL_EVENT_GAMEPAD_TOUCHPAD_MOTION:
+        if (event->gtouchpad.touchpad == 0 && event->gtouchpad.finger == 0 &&
+            controllers[0]->m_sdl_gamepad &&
+            SDL_GetGamepadFromID(event->gtouchpad.which) == controllers[0]->m_sdl_gamepad &&
+            SDL_GetKeyboardFocus() == window) {
+            DesktopSim01::touch(event->type == SDL_EVENT_GAMEPAD_TOUCHPAD_DOWN,
+                                event->type == SDL_EVENT_GAMEPAD_TOUCHPAD_UP, event->gtouchpad.x,
+                                event->gtouchpad.y);
+        }
         controllers[controllers.GetGamepadIndexFromJoystickId(event->gtouchpad.which)]
             ->SetTouchpadState(event->gtouchpad.finger,
                                event->type != SDL_EVENT_GAMEPAD_TOUCHPAD_UP, event->gtouchpad.x,
