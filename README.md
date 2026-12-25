@@ -59,9 +59,11 @@ Without the launcher: `shadPS4-Battlefront-VR.exe -g "C:\path\to\CUSA00640\eboot
 | 1.0 | 960x1080 | As on the PS4 |
 | 1.2 | 1152x1296 | |
 | 1.4 | 1344x1512 | The most the game itself uses |
-| 1.5 | 1440x1620 | Experimental. About a Samsung Odyssey+ panel |
-| 1.7 | 1632x1836 | Experimental |
-| 2.0 | 1920x2160 | Experimental. Four times the work of 1.0 |
+| 1.5 | 1440x1620 | About a Samsung Odyssey+ panel |
+| 1.7 | 1632x1836 | |
+| 2.0 | 1920x2160 | Four times the work of 1.0. The whole mission was played at this size |
+| 2.5 | 2400x2700 | Experimental. Six times the work, and about 1.5 GB more memory |
+| 3.0 | 2880x3240 | Experimental. Nine times the work, and about 3 GB more memory |
 
 If the game drops below 60 fps, go down a step. Without questions: `Patch-GameFile.cmd -Scale 1.4`.
 

@@ -8,7 +8,9 @@
 #include <fstream>
 #include <iostream>
 #include <set>
+#include <span>
 #include <sstream>
+#include <string_view>
 #include <fmt/core.h>
 #include <fmt/xchar.h>
 #include <SDL3/SDL_hints.h>
@@ -290,6 +292,32 @@ std::map<s32, std::string> ExtractTrophies(std::string_view npbind_guest,
     return trophy_index_map;
 }
 
+/// The eye pictures and all that goes with them take some 430 MB for each million pixels or so that
+/// the title was made for. At twice its width and height that still fits into the console's memory;
+/// a larger picture needs memory the console never had.
+static void ApplyBattlefrontMemory(std::span<const u8> settings) {
+    const std::string_view text{reinterpret_cast<const char*>(settings.data()), settings.size()};
+    static constexpr std::string_view Name = "Render.ResolutionScale ";
+    const size_t end = text.find("\r\n\tRender.ResolutionScaleMax 1.4\r\n");
+    if (end == std::string_view::npos || end < Name.size() + 3 ||
+        text.substr(end - 3 - Name.size(), Name.size()) != Name) {
+        return;
+    }
+    const char whole = text[end - 3];
+    const char tenth = text[end - 1];
+    if (whole < '0' || whole > '9' || tenth < '0' || tenth > '9') {
+        return;
+    }
+    const double scale = (whole - '0') + (tenth - '0') * 0.1;
+    if (scale <= 2.0) {
+        return;
+    }
+    const int extra = static_cast<int>(430.0 * (scale * scale - 4.0) * 1.25) + 256;
+    if (EmulatorSettings.GetExtraDmemInMBytes() < extra) {
+        EmulatorSettings.SetExtraDmemInMBytes(extra, true);
+    }
+}
+
 /// What Star Wars Battlefront's X-wing VR mission needs, so that it can be started from any launcher.
 /// A variable that is already set in the environment is left alone.
 static void ApplyTitleDefaults(const std::string& id) {
@@ -481,6 +509,11 @@ void Emulator::Run(std::filesystem::path file, std::vector<std::string> args,
 
     EmulatorSettings.Load(id);
     ApplyTitleDefaults(id);
+    if (id == "CUSA00640") {
+        if (const auto settings = mnt->ReadFile("/app0/Patch/initfs_Gen4b")) {
+            ApplyBattlefrontMemory(*settings);
+        }
+    }
     // Switch to configured log
     Common::Log::Switch((!id.empty() && EmulatorSettings.IsLogSeparate()) ? id + ".log"
                                                                           : "shad_log.txt",

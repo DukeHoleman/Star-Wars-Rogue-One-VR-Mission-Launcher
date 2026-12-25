@@ -5,7 +5,7 @@ param(
     [string]$Game,
     [switch]$Undo,
     [switch]$Choose,
-    [ValidateSet('','1.0','1.1','1.2','1.3','1.4','1.5','1.7','2.0')][string]$Scale=''
+    [ValidateSet('','1.0','1.1','1.2','1.3','1.4','1.5','1.7','2.0','2.5','3.0')][string]$Scale=''
 )
 $ErrorActionPreference='Stop'
 $remember=Join-Path $PSScriptRoot 'game-folder.txt'
@@ -96,13 +96,13 @@ function Get-Size([string]$s){
     '{0}x{1}' -f (([int][Math]::Floor(960*$v+0.001)+3) -band -4),(([int][Math]::Floor(1080*$v+0.001)+3) -band -4)
 }
 if($Choose -and !$Scale){
-    $list='1.0','1.2','1.4','1.5','1.7','2.0'
-    $notes=@{'1.0'='as on the PS4';'1.2'='sharper';'1.4'='much sharper; the most the game itself uses';'1.5'='about a Samsung Odyssey+ panel; experimental';'1.7'='experimental';'2.0'='experimental, four times the work of 1.0'}
+    $list='1.0','1.2','1.4','1.5','1.7','2.0','2.5','3.0'
+    $notes=@{'1.0'='as on the PS4';'1.2'='sharper';'1.4'='the most the game itself uses';'1.5'='about a Samsung Odyssey+ panel';'1.7'='';'2.0'='4 times the work of 1.0';'2.5'='6 times the work; experimental, needs the newest program';'3.0'='9 times the work; experimental, needs the newest program'}
     Write-Host ''
     Write-Host "Picture for each eye. Now: $was ($(Get-Size $was))"
     for($i=0;$i -lt $list.Count;$i++){Write-Host ("  {0}. {1}  {2,-9}  {3}" -f ($i+1),$list[$i],(Get-Size $list[$i]),$notes[$list[$i]])}
     $pick=Read-Host 'Number'
-    if($pick -notmatch '^\s*[1-6]\s*$'){throw 'No such number. Nothing was changed.'}
+    if($pick -notmatch '^\s*[1-8]\s*$'){throw 'No such number. Nothing was changed.'}
     $Scale=$list[[int]$pick-1]
 }
 if(!$Scale){$Scale=$was}
