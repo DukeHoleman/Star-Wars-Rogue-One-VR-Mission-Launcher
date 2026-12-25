@@ -1,6 +1,7 @@
 //  SPDX-FileCopyrightText: Copyright 2024-2026 shadPS4 Emulator Project
 //  SPDX-License-Identifier: GPL-2.0-or-later
 
+#include "video_core/renderer_vulkan/gpu_marks.h"
 #include "video_core/renderer_vulkan/host_passes/pp_pass.h"
 
 #include "common/assert.h"
@@ -269,6 +270,7 @@ void PostProcessingPass::Render(vk::CommandBuffer cmdbuf, vk::ImageView input,
                          &settings);
 
     cmdbuf.beginRendering(rendering_info);
+    Vulkan::GpuMarks::Set(cmdbuf, "helper draw (line)", __LINE__);
     cmdbuf.draw(3, 1, 0, 0);
     cmdbuf.endRendering();
 
@@ -342,6 +344,7 @@ void PostProcessingPass::RenderEyes(vk::CommandBuffer cmdbuf,
         cmdbuf.pushDescriptorSetKHR(vk::PipelineBindPoint::eGraphics, *pipeline_layout, 0, writes);
         cmdbuf.pushConstants(*pipeline_layout, vk::ShaderStageFlagBits::eFragment, 0,
                              sizeof(Settings), &settings);
+        Vulkan::GpuMarks::Set(cmdbuf, "helper draw (line)", __LINE__);
         cmdbuf.draw(3, 1, 0, 0);
     }
     cmdbuf.endRendering();

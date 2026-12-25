@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2025 shadPS4 Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include "video_core/renderer_vulkan/gpu_marks.h"
 #include "video_core/renderer_vulkan/vk_instance.h"
 #include "video_core/renderer_vulkan/vk_scheduler.h"
 #include "video_core/renderer_vulkan/vk_shader_util.h"
@@ -142,6 +143,7 @@ void BlitHelper::ReinterpretColorAsMsDepth(u32 width, u32 height, u32 num_sample
     };
     cmdbuf.setScissorWithCount(scissor);
 
+    Vulkan::GpuMarks::Set(cmdbuf, "helper draw (line)", __LINE__);
     cmdbuf.draw(3, 1, 0, 0);
 
     scheduler.EndRendering();
@@ -244,6 +246,7 @@ void BlitHelper::CopyBetweenMsImages(u32 width, u32 height, u32 num_samples,
     };
     cmdbuf.setScissorWithCount(scissor);
 
+    Vulkan::GpuMarks::Set(cmdbuf, "helper draw (line)", __LINE__);
     cmdbuf.draw(3, 1, 0, 0);
 
     scheduler.EndRendering();

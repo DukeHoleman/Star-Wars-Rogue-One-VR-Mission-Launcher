@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <tuple>
+#include "video_core/renderer_vulkan/gpu_marks.h"
 #include "video_core/amdgpu/htl_pm4_stats.h"
 #include "common/alignment.h"
 #include "video_core/buffer_cache/buffer.h"
@@ -109,12 +110,23 @@ static std::pair<u32, u32> SanitizeCopyLayers(const VideoCore::ImageInfo& src_in
     return std::make_pair(src_layers, dst_layers);
 }
 
+/// Bytes a texel takes in a buffer. Depth and stencil are copied one at a time, each tightly packed.
+static u32 CopyBlockSize(vk::ImageAspectFlags aspect, vk::Format format) {
+    if (aspect == vk::ImageAspectFlagBits::eStencil) {
+        return 1;
+    }
+    if (aspect == vk::ImageAspectFlagBits::eDepth) {
+        return format == vk::Format::eD16Unorm || format == vk::Format::eD16UnormS8Uint ? 2 : 4;
+    }
+    return vk::blockSize(format);
+}
+
 static u32 BufferImageCopySize(const vk::BufferImageCopy& copy, const vk::Format pixel_format) {
     const u32 row_length = copy.bufferRowLength ? copy.bufferRowLength : copy.imageExtent.width;
     const u32 height = copy.bufferImageHeight ? copy.bufferImageHeight : copy.imageExtent.height;
 
     const auto block = vk::blockExtent(pixel_format);
-    const u32 block_size = vk::blockSize(pixel_format);
+    const u32 block_size = CopyBlockSize(copy.imageSubresource.aspectMask, pixel_format);
     const u32 row_pitch = (row_length / block[0]) * block_size;
     const u32 slice_pitch = (height / block[1]) * row_pitch;
 
@@ -126,6 +138,99 @@ static u32 BufferImageCopySize(const vk::BufferImageCopy& copy, const vk::Format
            width_in_blocks * block_size;
 }
 
+/// Checks what is about to be copied against what the GPU objects really hold. A copy past the end of
+/// one is written over whatever lies behind it, or loses the device.
+template <typename... Args>
+static void ReportCut(const char* what, const VideoCore::Image* image,
+                      fmt::format_string<Args...> format, Args&&... args) {
+    static u32 reported = 0;
+    if (reported >= 60) {
+        return;
+    }
+    ++reported;
+    const auto& extent = image->backing->image.image_ci.extent;
+    LOG_WARNING(Render_Vulkan, "{} does not fit image {:#x} {}x{}x{} (known as {}x{}) {}: {}", what,
+                image->info.guest_address, extent.width, extent.height, extent.depth,
+                image->info.size.width, image->info.size.height,
+                vk::to_string(image->info.pixel_format),
+                fmt::format(format, std::forward<Args>(args)...));
+}
+
+/// Cuts a region to one side's mip and layers. False if nothing is left.
+static bool CutToImage(const char* what, const VideoCore::Image* image,
+                       vk::ImageSubresourceLayers& layers, const vk::Offset3D& offset,
+                       vk::Extent3D& extent, bool other_texels = false) {
+    const auto& ci = image->backing->image.image_ci;
+    if (layers.mipLevel >= ci.mipLevels || layers.baseArrayLayer >= ci.arrayLayers) {
+        ReportCut(what, image, "mip {} of {}, layer {} of {}", u32(layers.mipLevel),
+                  u32(ci.mipLevels), u32(layers.baseArrayLayer), u32(ci.arrayLayers));
+        return false;
+    }
+    const u32 num_layers = std::min(layers.layerCount, ci.arrayLayers - layers.baseArrayLayer);
+    vk::Extent3D cut = extent;
+    if (!other_texels) {
+        const auto left = [&](u32 size, s32 at) {
+            const u32 whole = std::max(size >> layers.mipLevel, 1u);
+            return at < 0 || static_cast<u32>(at) >= whole ? 0u : whole - static_cast<u32>(at);
+        };
+        cut.width = std::min(cut.width, left(ci.extent.width, offset.x));
+        cut.height = std::min(cut.height, left(ci.extent.height, offset.y));
+        if (ci.imageType == vk::ImageType::e3D) {
+            cut.depth = std::min(cut.depth, left(ci.extent.depth, offset.z));
+        }
+    }
+    if (cut != extent || num_layers != layers.layerCount) {
+        ReportCut(what, image, "mip {} area {}x{}x{} layers {}+{}, left {}x{}x{} and {}",
+                  u32(layers.mipLevel), u32(extent.width), u32(extent.height), u32(extent.depth),
+                  u32(layers.baseArrayLayer), u32(layers.layerCount), u32(cut.width),
+                  u32(cut.height), u32(cut.depth), u32(num_layers));
+    }
+    extent = cut;
+    layers.layerCount = num_layers;
+    return cut.width != 0 && cut.height != 0 && cut.depth != 0;
+}
+
+static std::vector<vk::ImageCopy> CutCopies(const VideoCore::Image* src,
+                                            const VideoCore::Image* dst,
+                                            std::span<const vk::ImageCopy> regions) {
+    // Block formats count their texels otherwise, so sizes are only checked against their like.
+    const bool other_texels = src->info.props.is_block != dst->info.props.is_block;
+    std::vector<vk::ImageCopy> result;
+    for (vk::ImageCopy region : regions) {
+        if (CutToImage("Copy source", src, region.srcSubresource, region.srcOffset,
+                       region.extent) &&
+            CutToImage("Copy target", dst, region.dstSubresource, region.dstOffset, region.extent,
+                       other_texels)) {
+            result.push_back(region);
+        }
+    }
+    return result;
+}
+
+static std::vector<vk::BufferImageCopy> CutBufferCopies(
+    const char* what, const VideoCore::Image* image, const VideoCore::Buffer* buffer,
+    std::span<const vk::BufferImageCopy> regions) {
+    std::vector<vk::BufferImageCopy> result;
+    for (vk::BufferImageCopy region : regions) {
+        if (!CutToImage(what, image, region.imageSubresource, region.imageOffset,
+                        region.imageExtent)) {
+            continue;
+        }
+        const u64 size = BufferImageCopySize(region, image->info.pixel_format);
+        if (region.bufferOffset + size > buffer->SizeBytes()) {
+            ReportCut(what, image, "buffer of {:#x} for {:#x} at {:#x}", u64(buffer->SizeBytes()),
+                      u64(size), u64(region.bufferOffset));
+            continue;
+        }
+        result.push_back(region);
+    }
+    return result;
+}
+
+static u64 Dims(const VideoCore::Image* image) {
+    return u64(image->info.size.width) << 32 | image->info.size.height;
+}
+
 Runtime::Runtime(const Instance& instance_, Scheduler& scheduler_)
     : instance{instance_}, scheduler{scheduler_}, staging_pool{instance_, scheduler_} {
     blit_helper = std::make_unique<VideoCore::BlitHelper>(instance, scheduler);
@@ -133,6 +238,20 @@ Runtime::Runtime(const Instance& instance_, Scheduler& scheduler_)
     memory_barrier.dstStageMask = vk::PipelineStageFlagBits2::eAllCommands;
     memory_barrier.dstAccessMask =
         vk::AccessFlagBits2::eMemoryRead | vk::AccessFlagBits2::eMemoryWrite;
+}
+
+bool Runtime::FitsGuestMemory(const VideoCore::Image* image,
+                              std::span<const vk::BufferImageCopy> copies) {
+    for (const auto& copy : copies) {
+        const u64 size = BufferImageCopySize(copy, image->info.pixel_format);
+        if (copy.bufferOffset + size > image->info.guest_size) {
+            // A 16-bit depth buffer or a lone stencil is kept in a larger format than the title's.
+            ReportCut("Write back", image, "{:#x} bytes at {:#x} into {:#x}", size,
+                      u64(copy.bufferOffset), u64(image->info.guest_size));
+            return false;
+        }
+    }
+    return true;
 }
 
 void Runtime::TickFrame() {
@@ -153,7 +272,24 @@ void Runtime::CopyBuffer(const VideoCore::Buffer* src, const VideoCore::Buffer* 
     }
 
     const auto cmdbuf = scheduler.CommandBuffer();
-    cmdbuf.copyBuffer(src->Handle(), dst->Handle(), copies);
+    std::vector<vk::BufferCopy> fitting;
+    for (const auto& copy : copies) {
+        if (copy.size != 0 && copy.srcOffset + copy.size <= src->SizeBytes() &&
+            copy.dstOffset + copy.size <= dst->SizeBytes()) {
+            fitting.push_back(copy);
+            continue;
+        }
+        LOG_WARNING(Render_Vulkan, "Buffer copy of {:#x} left out: {:#x} of {:#x} to {:#x} of {:#x}",
+                    u64(copy.size), u64(copy.srcOffset), u64(src->SizeBytes()),
+                    u64(copy.dstOffset), u64(dst->SizeBytes()));
+    }
+    if (fitting.empty()) {
+        return;
+    }
+    GpuMarks::Set(cmdbuf, "copy buffer (src, dst, offsets, size, count)", src->CpuAddr(),
+                  dst->CpuAddr(), fitting[0].srcOffset, fitting[0].dstOffset, fitting[0].size,
+                  fitting.size());
+    cmdbuf.copyBuffer(src->Handle(), dst->Handle(), fitting);
 
     for (const auto& copy : copies) {
         AccessBuffer(src, copy.srcOffset, copy.size, vk::PipelineStageFlagBits2::eCopy,
@@ -171,6 +307,13 @@ void Runtime::FillBuffer(const VideoCore::Buffer* dst, u64 offset, u64 size, u32
     }
 
     const auto cmdbuf = scheduler.CommandBuffer();
+    if (offset + size > dst->SizeBytes()) {
+        LOG_WARNING(Render_Vulkan, "Buffer fill of {:#x} at {:#x} of {:#x} left out", size, offset,
+                    u64(dst->SizeBytes()));
+        return;
+    }
+    GpuMarks::Set(cmdbuf, "fill buffer (buffer, offset, size, value)", dst->CpuAddr(), offset, size,
+                  value);
     cmdbuf.fillBuffer(dst->Handle(), offset, size, value);
 
     AccessBuffer(dst, offset, size, vk::PipelineStageFlagBits2::eClear,
@@ -216,8 +359,13 @@ void Runtime::UploadImage(VideoCore::Image* dst, const VideoCore::Buffer* src,
     }
 
     const auto cmdbuf = scheduler.CommandBuffer();
-    cmdbuf.copyBufferToImage(src->Handle(), dst->GetImage(), vk::ImageLayout::eTransferDstOptimal,
-                             upload_copies);
+    const auto regions = CutBufferCopies("Upload", dst, src, upload_copies);
+    GpuMarks::Set(cmdbuf, "upload (image, size, format, regions)", dst->info.guest_address,
+                  Dims(dst), dst->info.pixel_format, regions.size());
+    if (!regions.empty()) {
+        cmdbuf.copyBufferToImage(src->Handle(), dst->GetImage(),
+                                 vk::ImageLayout::eTransferDstOptimal, regions);
+    }
 
     for (const auto& copy : upload_copies) {
         const auto copy_size = BufferImageCopySize(copy, dst->info.pixel_format);
@@ -245,8 +393,14 @@ void Runtime::DownloadImage(VideoCore::Image* src, const VideoCore::Buffer* dst,
     }
 
     auto cmdbuf = scheduler.CommandBuffer();
-    cmdbuf.copyImageToBuffer(src->GetImage(), vk::ImageLayout::eTransferSrcOptimal, dst->Handle(),
-                             download_copies);
+    const auto regions = CutBufferCopies("Download", src, dst, download_copies);
+    GpuMarks::Set(cmdbuf, "download (image, size, format, regions, buffer, offset)",
+                  src->info.guest_address, Dims(src), src->info.pixel_format, regions.size(),
+                  dst->CpuAddr(), regions.empty() ? 0 : regions[0].bufferOffset);
+    if (!regions.empty()) {
+        cmdbuf.copyImageToBuffer(src->GetImage(), vk::ImageLayout::eTransferSrcOptimal,
+                                 dst->Handle(), regions);
+    }
 
     for (const auto& copy : download_copies) {
         const auto copy_size = BufferImageCopySize(copy, src->info.pixel_format);
@@ -343,8 +497,16 @@ void Runtime::CopyImage(VideoCore::Image* src, VideoCore::Image* dst) {
     }
 
     auto cmdbuf = scheduler.CommandBuffer();
-    cmdbuf.copyImage(src->GetImage(), vk::ImageLayout::eTransferSrcOptimal, dst->GetImage(),
-                     vk::ImageLayout::eTransferDstOptimal, regions);
+    {
+        const auto cut = CutCopies(src, dst, regions);
+        GpuMarks::Set(cmdbuf, "copy image (from, size, format, to, size, format)",
+                      src->info.guest_address, Dims(src), src->info.pixel_format,
+                      dst->info.guest_address, Dims(dst), dst->info.pixel_format);
+        if (!cut.empty()) {
+            cmdbuf.copyImage(src->GetImage(), vk::ImageLayout::eTransferSrcOptimal,
+                             dst->GetImage(), vk::ImageLayout::eTransferDstOptimal, cut);
+        }
+    }
 
     dst->flags |= (src->flags & VideoCore::ImageFlagBits::GpuModified);
     dst->flags &= ~VideoCore::ImageFlagBits::Dirty;
@@ -401,8 +563,15 @@ void Runtime::CopyImageWithBuffer(VideoCore::Image* src, VideoCore::Image* dst,
     }
 
     auto cmdbuf = scheduler.CommandBuffer();
+    const auto to_buffer = CutBufferCopies("Copy source", src, buffer, buffer_copies);
+    GpuMarks::Set(cmdbuf, "copy by buffer (from, size, format, to, size, format)",
+                  src->info.guest_address, Dims(src), src->info.pixel_format,
+                  dst->info.guest_address, Dims(dst), dst->info.pixel_format);
+    if (to_buffer.empty()) {
+        return;
+    }
     cmdbuf.copyImageToBuffer(src->GetImage(), vk::ImageLayout::eTransferSrcOptimal,
-                             buffer->Handle(), buffer_copies);
+                             buffer->Handle(), to_buffer);
 
     const vk::MemoryBarrier2 post_copy_barrier = {
         .srcStageMask = vk::PipelineStageFlagBits2::eCopy,
@@ -419,8 +588,11 @@ void Runtime::CopyImageWithBuffer(VideoCore::Image* src, VideoCore::Image* dst,
     for (auto& copy : buffer_copies) {
         copy.imageSubresource.aspectMask = dst->aspect_mask & ~vk::ImageAspectFlagBits::eStencil;
     }
-    cmdbuf.copyBufferToImage(buffer->Handle(), dst->GetImage(),
-                             vk::ImageLayout::eTransferDstOptimal, buffer_copies);
+    const auto from_buffer = CutBufferCopies("Copy target", dst, buffer, buffer_copies);
+    if (!from_buffer.empty()) {
+        cmdbuf.copyBufferToImage(buffer->Handle(), dst->GetImage(),
+                                 vk::ImageLayout::eTransferDstOptimal, from_buffer);
+    }
 
     dst->flags |= (src->flags & VideoCore::ImageFlagBits::GpuModified);
     dst->flags &= ~VideoCore::ImageFlagBits::Dirty;
@@ -471,8 +643,16 @@ void Runtime::CopyMip(VideoCore::Image* src, VideoCore::Image* dst, u32 mip, u32
     }
 
     const auto cmdbuf = scheduler.CommandBuffer();
-    cmdbuf.copyImage(src->GetImage(), vk::ImageLayout::eTransferSrcOptimal, dst->GetImage(),
-                     vk::ImageLayout::eTransferDstOptimal, image_copy);
+    {
+        const auto cut = CutCopies(src, dst, {&image_copy, 1});
+        GpuMarks::Set(cmdbuf, "copy image (from, size, format, to, size, format)",
+                      src->info.guest_address, Dims(src), src->info.pixel_format,
+                      dst->info.guest_address, Dims(dst), dst->info.pixel_format);
+        if (!cut.empty()) {
+            cmdbuf.copyImage(src->GetImage(), vk::ImageLayout::eTransferSrcOptimal,
+                             dst->GetImage(), vk::ImageLayout::eTransferDstOptimal, cut);
+        }
+    }
 
     dst->flags |= (src->flags & VideoCore::ImageFlagBits::GpuModified);
     dst->flags &= ~VideoCore::ImageFlagBits::Dirty;
@@ -503,6 +683,8 @@ void Runtime::CopyCommonArea(VideoCore::Image* src, VideoCore::Image* dst) {
         .extent = {std::min(src->info.size.width, dst->info.size.width),
                    std::min(src->info.size.height, dst->info.size.height), 1},
     };
+    GpuMarks::Set(scheduler.CommandBuffer(), "resize (from, size, to, size)",
+                  src->info.guest_address, Dims(src), dst->info.guest_address, Dims(dst));
     scheduler.CommandBuffer().copyImage(src->GetImage(), vk::ImageLayout::eTransferSrcOptimal,
                                         dst->GetImage(), vk::ImageLayout::eTransferDstOptimal,
                                         region);
@@ -580,8 +762,16 @@ void Runtime::CopyDepthStencil(VideoCore::Image* src, VideoCore::Image* dst,
     };
 
     const auto cmdbuf = scheduler.CommandBuffer();
-    cmdbuf.copyImage(src->GetImage(), vk::ImageLayout::eTransferSrcOptimal, dst->GetImage(),
-                     vk::ImageLayout::eTransferDstOptimal, region);
+    {
+        const auto cut = CutCopies(src, dst, {&region, 1});
+        GpuMarks::Set(cmdbuf, "copy image (from, size, format, to, size, format)",
+                      src->info.guest_address, Dims(src), src->info.pixel_format,
+                      dst->info.guest_address, Dims(dst), dst->info.pixel_format);
+        if (!cut.empty()) {
+            cmdbuf.copyImage(src->GetImage(), vk::ImageLayout::eTransferSrcOptimal,
+                             dst->GetImage(), vk::ImageLayout::eTransferDstOptimal, cut);
+        }
+    }
 
     dst->flags |= VideoCore::ImageFlagBits::GpuModified;
     dst->flags &= ~VideoCore::ImageFlagBits::Dirty;
@@ -629,8 +819,16 @@ void Runtime::ResolveImage(VideoCore::Image* src, VideoCore::Image* dst,
             .dstOffset = {0, 0, 0},
             .extent = {copy_width, copy_height, 1},
         };
-        cmdbuf.copyImage(src->GetImage(), vk::ImageLayout::eTransferSrcOptimal, dst->GetImage(),
-                         vk::ImageLayout::eTransferDstOptimal, region);
+        {
+            const auto cut = CutCopies(src, dst, {&region, 1});
+            GpuMarks::Set(cmdbuf, "copy image (from, size, format, to, size, format)",
+                          src->info.guest_address, Dims(src), src->info.pixel_format,
+                          dst->info.guest_address, Dims(dst), dst->info.pixel_format);
+            if (!cut.empty()) {
+                cmdbuf.copyImage(src->GetImage(), vk::ImageLayout::eTransferSrcOptimal,
+                                 dst->GetImage(), vk::ImageLayout::eTransferDstOptimal, cut);
+            }
+        }
     } else {
         const vk::ImageResolve region = {
             .srcSubresource{
@@ -649,6 +847,8 @@ void Runtime::ResolveImage(VideoCore::Image* src, VideoCore::Image* dst,
             .dstOffset = {0, 0, 0},
             .extent = {copy_width, copy_height, 1},
         };
+        GpuMarks::Set(cmdbuf, "resolve (from, size, to, size)", src->info.guest_address, Dims(src),
+                      dst->info.guest_address, Dims(dst));
         cmdbuf.resolveImage(src->GetImage(), vk::ImageLayout::eTransferSrcOptimal, dst->GetImage(),
                             vk::ImageLayout::eTransferDstOptimal, region);
     }
@@ -669,7 +869,7 @@ void Runtime::ClearImage(VideoCore::Image* dst, const VideoCore::SubresourceRang
     }
 
     const bool is_depth = dst->info.props.is_depth;
-    const vk::ImageSubresourceRange vk_range = {
+    vk::ImageSubresourceRange vk_range = {
         .aspectMask = is_depth ? vk::ImageAspectFlagBits::eDepth : vk::ImageAspectFlagBits::eColor,
         .baseMipLevel = range.base.level,
         .levelCount = range.extent.levels,
@@ -677,6 +877,18 @@ void Runtime::ClearImage(VideoCore::Image* dst, const VideoCore::SubresourceRang
         .layerCount = range.extent.layers,
     };
     const auto cmdbuf = scheduler.CommandBuffer();
+    const auto& ci = dst->backing->image.image_ci;
+    if (vk_range.baseMipLevel >= ci.mipLevels || vk_range.baseArrayLayer >= ci.arrayLayers) {
+        ReportCut("Clear", dst, "mip {} of {}, layer {} of {}", u32(vk_range.baseMipLevel),
+                  u32(ci.mipLevels), u32(vk_range.baseArrayLayer), u32(ci.arrayLayers));
+        return;
+    }
+    vk_range.levelCount = std::min(vk_range.levelCount, ci.mipLevels - vk_range.baseMipLevel);
+    vk_range.layerCount = std::min(vk_range.layerCount, ci.arrayLayers - vk_range.baseArrayLayer);
+    GpuMarks::Set(cmdbuf, "clear (image, size, format, mips, layers)", dst->info.guest_address,
+                  Dims(dst), dst->info.pixel_format,
+                  vk_range.baseMipLevel << 16 | vk_range.levelCount,
+                  vk_range.baseArrayLayer << 16 | vk_range.layerCount);
     if (is_depth) {
         // Depth only: stencil is not part of these clears.
         cmdbuf.clearDepthStencilImage(dst->GetImage(), vk::ImageLayout::eTransferDstOptimal,

@@ -105,6 +105,8 @@ public:
 private:
     void PrepareRenderState(const GraphicsPipeline* pipeline);
     RenderState BeginRendering(const GraphicsPipeline* pipeline);
+    void MarkDraw(const char* what, const GraphicsPipeline* pipeline, const RenderState& state,
+                  u32 count);
     void Resolve();
     void DepthStencilCopy(bool is_depth, bool is_stencil);
     void EliminateFastClear();

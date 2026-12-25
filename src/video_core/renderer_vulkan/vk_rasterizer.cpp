@@ -4,6 +4,7 @@
 #include <cstring>
 #include <set>
 #include <tuple>
+#include "video_core/renderer_vulkan/gpu_marks.h"
 #include "video_core/depth_recorder.h"
 #include "common/debug.h"
 #include "core/debug_state.h"
@@ -291,6 +292,7 @@ void Rasterizer::Draw(bool is_indexed, u32 index_offset) {
     const auto cmdbuf = scheduler.CommandBuffer();
     scheduler.BindGraphicsPipeline(pipeline->Handle());
 
+    MarkDraw("draw (vs, ps, area, color, depth, count, layers)", pipeline, state, regs.num_indices);
     if (is_indexed) {
         cmdbuf.drawIndexed(regs.num_indices, regs.num_instances.NumInstances(), 0,
                            s32(vertex_offset), instance_offset);
@@ -360,6 +362,8 @@ void Rasterizer::DrawIndirect(bool is_indexed, VAddr arg_address, u32 offset, u3
     const auto cmdbuf = scheduler.CommandBuffer();
     scheduler.BindGraphicsPipeline(pipeline->Handle());
 
+    MarkDraw("draw indirect (vs, ps, area, color, depth, count, layers)", pipeline, state,
+             max_count);
     if (is_indexed) {
         ASSERT(sizeof(VkDrawIndexedIndirectCommand) == stride);
 
@@ -418,6 +422,23 @@ void Rasterizer::DispatchDirect() {
 
     const auto cmdbuf = scheduler.CommandBuffer();
     cmdbuf.bindPipeline(vk::PipelineBindPoint::eCompute, pipeline->Handle());
+    if (GpuMarks::available) {
+        u64 written[4]{};
+        u32 count = 0;
+        for (const auto& desc : cs.images) {
+            if (desc.is_written && count < 4) {
+                written[count++] = desc.GetSharp(cs).Address();
+            }
+        }
+        for (const auto& desc : cs.buffers) {
+            if (desc.is_written && !desc.IsSpecial() && count < 4) {
+                written[count++] = desc.GetSharp(cs).base_address;
+            }
+        }
+        GpuMarks::Set(cmdbuf, "dispatch (cs, x, y, z, writes...)", cs.pgm_hash,
+                      u32(cs_program.dim_x), u32(cs_program.dim_y), u32(cs_program.dim_z),
+                      written[0], written[1], written[2], written[3]);
+    }
     cmdbuf.dispatch(cs_program.dim_x, cs_program.dim_y, cs_program.dim_z);
     DebugState.IncDispatch();
 
@@ -452,6 +473,8 @@ void Rasterizer::DispatchIndirect(VAddr address, u32 offset, u32 size) {
 
     const auto cmdbuf = scheduler.CommandBuffer();
     cmdbuf.bindPipeline(vk::PipelineBindPoint::eCompute, pipeline->Handle());
+    GpuMarks::Set(cmdbuf, "dispatch indirect (cs, arguments)",
+                  pipeline->GetStage(Shader::SwStage::Compute).pgm_hash, address + offset);
     cmdbuf.dispatchIndirect(buffer->Handle(), base);
     DebugState.IncDispatch();
 
@@ -1171,6 +1194,26 @@ void Rasterizer::BindTextures(const Shader::Info& stage, Shader::Backend::Bindin
         set_write.descriptorType = vk::DescriptorType::eSampler;
         set_write.pImageInfo = &image_infos.back();
     }
+}
+
+void Rasterizer::MarkDraw(const char* what, const GraphicsPipeline* pipeline,
+                          const RenderState& state, u32 count) {
+    if (!GpuMarks::available) {
+        return;
+    }
+    const auto stages = pipeline->GetStages();
+    const auto* ps = stages[u32(Shader::SwStage::Fragment)];
+    u64 color{};
+    for (const auto& [image_id, desc] : cb_descs) {
+        if (image_id) {
+            color = texture_cache.GetImage(image_id).info.guest_address;
+            break;
+        }
+    }
+    GpuMarks::Set(scheduler.CommandBuffer(), what,
+                  pipeline->GetStage(Shader::SwStage::Vertex).pgm_hash, ps ? ps->pgm_hash : 0,
+                  u64(state.width) << 32 | state.height, color,
+                  liverpool->regs.depth_buffer.DepthAddress(), count, state.num_layers);
 }
 
 RenderState Rasterizer::BeginRendering(const GraphicsPipeline* pipeline) {

@@ -20,6 +20,7 @@
 #endif
 #include "imgui/renderer/imgui_core.h"
 #include "sdl_window.h"
+#include "video_core/renderer_vulkan/gpu_marks.h"
 #include "video_core/renderdoc.h"
 #include "video_core/renderer_vulkan/liverpool_to_vk.h"
 #include "video_core/renderer_vulkan/vk_instance.h"
@@ -257,6 +258,7 @@ void Instance::ReportDeviceFault() const {
         LOG_CRITICAL(Render_Vulkan, "GPU lost: {} MB of video memory in use, budget {} MB",
                      usage >> 20, budget >> 20);
     }
+    GpuMarks::Report(graphics_queue);
     if (!device_fault) {
         LOG_CRITICAL(Render_Vulkan, "GPU lost: this driver gives no details");
         return;
@@ -483,6 +485,10 @@ bool Instance::CreateDevice() {
             .get<vk::PhysicalDeviceAddressBindingReportFeaturesEXT>()
             .reportAddressBinding &&
         add_extension(VK_EXT_DEVICE_ADDRESS_BINDING_REPORT_EXTENSION_NAME);
+    if (GpuMarks::Wanted()) {
+        gpu_marks = add_extension(VK_NV_DEVICE_DIAGNOSTIC_CHECKPOINTS_EXTENSION_NAME);
+        LOG_INFO(Render_Vulkan, "Looking for a GPU crash: marks {}", gpu_marks ? "on" : "missing");
+    }
     shader_clock = add_extension(VK_KHR_SHADER_CLOCK_EXTENSION_NAME);
     if (shader_clock) {
         shader_clock_features = feature_chain.get<vk::PhysicalDeviceShaderClockFeaturesKHR>();
@@ -769,6 +775,10 @@ bool Instance::CreateDevice() {
     device = std::move(dev);
 
     VULKAN_HPP_DEFAULT_DISPATCHER.init(*device);
+    if (gpu_marks && VULKAN_HPP_DEFAULT_DISPATCHER.vkCmdSetCheckpointNV != nullptr &&
+        VULKAN_HPP_DEFAULT_DISPATCHER.vkGetQueueCheckpointDataNV != nullptr) {
+        GpuMarks::Start();
+    }
 
     graphics_queue = device->getQueue(queue_family_index, 0);
     present_queue = device->getQueue(queue_family_index, 0);

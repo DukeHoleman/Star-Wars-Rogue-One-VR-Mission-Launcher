@@ -622,6 +622,7 @@ private:
     bool image_2d_view_of_3d{};
     bool device_fault{};
     bool address_binding_report{};
+    bool gpu_marks{};
     bool image_view_min_lod{};
     bool shader_clock{};
     bool supports_memory_budget{};

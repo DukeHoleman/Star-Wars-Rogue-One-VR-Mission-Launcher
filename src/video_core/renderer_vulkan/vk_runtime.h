@@ -47,6 +47,9 @@ public:
 
     void UploadImage(VideoCore::Image* dst, const VideoCore::Buffer* src,
                      std::span<const vk::BufferImageCopy> upload_copies);
+    /// Whether the copies, relative to the image's own memory, stay inside of it.
+    static bool FitsGuestMemory(const VideoCore::Image* image,
+                                std::span<const vk::BufferImageCopy> copies);
     void DownloadImage(VideoCore::Image* src, const VideoCore::Buffer* dst,
                        std::span<const vk::BufferImageCopy> download_copies);
 
