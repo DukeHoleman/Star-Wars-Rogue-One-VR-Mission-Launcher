@@ -46,6 +46,15 @@ if($Undo){
     return
 }
 if($sha -eq $ready){Write-Host 'Already done: Battlefront starts at the VR menu.'; return}
+# Already patched, but set to begin somewhere else in the mission: back to the menu.
+$enc=[Text.Encoding]::GetEncoding(28591)
+$menu=[regex]::Replace($enc.GetString($now),'Game\.StartPoint +(?:HangarScene|LevelStart|Asteroids|ChaseScene|BattleScene|Epilogue)\r\n',"Game.StartPoint FrontEndFlow`r`n")
+$menuBytes=$enc.GetBytes($menu)
+if((Get-Sha $menuBytes) -eq $ready){
+    [IO.File]::WriteAllBytes($file,$menuBytes)
+    Write-Host 'Done: Battlefront starts at the VR menu again.'
+    return
+}
 if($sha -ne $stock){throw 'This is not the original file of update 01.12 for CUSA00640. Nothing was changed.'}
 
 $out=New-Object IO.MemoryStream
