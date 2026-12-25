@@ -428,3 +428,4 @@ eboot.bin
 *.sprx
 *.pkg
 keys.json
+game-folder.txt

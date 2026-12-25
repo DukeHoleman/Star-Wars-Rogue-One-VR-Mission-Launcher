@@ -26,7 +26,7 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force out | Out-Null
           Copy-Item build/shadps4.exe out/shadPS4-Battlefront-VR.exe
-          Copy-Item LICENSE, README.md, tools/Patch-GameFile.ps1, tools/Patch-GameFile.cmd out
+          Copy-Item LICENSE, README.md, tools/Patch-GameFile.ps1, tools/Patch-GameFile.cmd, tools/Resolution.cmd out
       - uses: actions/upload-artifact@v7
         with:
           name: shadPS4-Battlefront-VR-win64

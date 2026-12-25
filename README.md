@@ -46,8 +46,24 @@ No game files, system modules or keys are included here.
 3. Run `Patch-GameFile.cmd` and give it the game's folder. Battlefront then starts at the VR menu instead of its normal one. `Patch-GameFile.cmd -Undo` puts the original back.
 4. For a real headset, start its software first and set it to 60 Hz if it can do that.
 5. Start Battlefront in QtLauncher.
+6. For a sharper picture, close the game and run `Resolution.cmd`.
 
 Without the launcher: `shadPS4-Battlefront-VR.exe -g "C:\path\to\CUSA00640\eboot.bin"`
+
+## Sharper picture
+
+`Resolution.cmd` sets the size the game draws for each eye. This is the picture the headset gets, not something scaled up afterwards.
+
+| Setting | Each eye | |
+|---|---|---|
+| 1.0 | 960x1080 | As on the PS4 |
+| 1.2 | 1152x1296 | |
+| 1.4 | 1344x1512 | The most the game itself uses |
+| 1.5 | 1440x1620 | Experimental. About a Samsung Odyssey+ panel |
+| 1.7 | 1632x1836 | Experimental |
+| 2.0 | 1920x2160 | Experimental. Four times the work of 1.0 |
+
+If the game drops below 60 fps, go down a step. Without questions: `Patch-GameFile.cmd -Scale 1.4`.
 
 ## Controls
 
