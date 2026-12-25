@@ -298,6 +298,10 @@ void EmitSetAttribute(EmitContext& ctx, IR::Attribute attr, Id value, u32 elemen
         return op_store(
             ctx.OpAccessChain(ctx.output_f32, ctx.output_position, ctx.ConstU32(element)));
     case IR::Attribute::ClipDistance:
+        if (ctx.hw_stage == HwStage::Vertex && ctx.runtime_info.hw.vs.htl6_fix_clip_varying &&
+            element >= MaxEmulatedClipDistances) {
+            return;
+        }
         return op_store(
             ctx.OpAccessChain(ctx.output_f32, ctx.clip_distances, ctx.ConstU32(element)));
     case IR::Attribute::CullDistance:

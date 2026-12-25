@@ -2,9 +2,11 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include <boost/preprocessor/stringize.hpp>
+#include <cstdlib>
 
 #include "common/assert.h"
 #include "common/debug.h"
+#include "common/elf_info.h"
 #include "common/polyfill_thread.h"
 #include "common/scope_exit.h"
 #include "common/thread.h"
@@ -15,6 +17,7 @@
 #include "core/memory.h"
 #include "core/platform.h"
 #include "video_core/amdgpu/liverpool.h"
+#include "video_core/amdgpu/htl_pm4_stats.h"
 #include "video_core/amdgpu/pm4_cmds.h"
 #include "video_core/renderdoc.h"
 #include "video_core/renderer_vulkan/vk_rasterizer.h"
@@ -207,6 +210,7 @@ Liverpool::Task Liverpool::ProcessCeUpdate(std::span<const u32> ccb) {
         // already reuse the buffer.
         const u32 packet_words = header->type3.NumWords() + 1;
         const auto* it_body = reinterpret_cast<const u32*>(header) + 1;
+        HtlPm4::Executed(static_cast<unsigned>(opcode));
         switch (opcode) {
         case PM4ItOpcode::Nop: {
             // const auto* nop = reinterpret_cast<const PM4CmdNop*>(header);
@@ -297,7 +301,8 @@ Liverpool::Task Liverpool::ProcessGraphics(std::span<const u32> dcb) {
         case 3:
             const u32 count = header->type3.NumWords();
             const PM4ItOpcode opcode = header->type3.opcode;
-            switch (opcode) {
+            HtlPm4::Executed(static_cast<unsigned>(opcode));
+        switch (opcode) {
             case PM4ItOpcode::Nop: {
                 const auto* nop = reinterpret_cast<const PM4CmdNop*>(header);
                 if (nop->header.count.Value() == 0) {
@@ -357,6 +362,7 @@ Liverpool::Task Liverpool::ProcessGraphics(std::span<const u32> dcb) {
                 break;
             }
             case PM4ItOpcode::SetContextReg: {
+                HtlPm4::Sample pm4_sample{static_cast<unsigned>(opcode)};
                 const auto* set_data = reinterpret_cast<const PM4CmdSetData*>(header);
                 const auto reg_addr = Regs::ContextRegWordOffset + set_data->reg_offset;
                 const auto* payload = reinterpret_cast<const u32*>(header + 2);
@@ -430,6 +436,7 @@ Liverpool::Task Liverpool::ProcessGraphics(std::span<const u32> dcb) {
                 break;
             }
             case PM4ItOpcode::SetShReg: {
+                HtlPm4::Sample pm4_sample{static_cast<unsigned>(opcode)};
                 const auto* set_data = reinterpret_cast<const PM4CmdSetData*>(header);
                 const auto set_size = (count - 1) * sizeof(u32);
 
@@ -461,6 +468,7 @@ Liverpool::Task Liverpool::ProcessGraphics(std::span<const u32> dcb) {
                 break;
             }
             case PM4ItOpcode::DrawIndex2: {
+                HtlPm4::Sample pm4_sample{static_cast<unsigned>(opcode)};
                 const auto* draw_index = reinterpret_cast<const PM4CmdDrawIndex2*>(header);
                 regs.max_index_size = draw_index->max_size;
                 regs.index_base_address.base_addr_lo = draw_index->index_base_lo;
@@ -479,6 +487,7 @@ Liverpool::Task Liverpool::ProcessGraphics(std::span<const u32> dcb) {
                 break;
             }
             case PM4ItOpcode::DrawIndexOffset2: {
+                HtlPm4::Sample pm4_sample{static_cast<unsigned>(opcode)};
                 const auto* draw_index_off =
                     reinterpret_cast<const PM4CmdDrawIndexOffset2*>(header);
                 regs.max_index_size = draw_index_off->max_size;
@@ -497,6 +506,7 @@ Liverpool::Task Liverpool::ProcessGraphics(std::span<const u32> dcb) {
                 break;
             }
             case PM4ItOpcode::DrawIndexAuto: {
+                HtlPm4::Sample pm4_sample{static_cast<unsigned>(opcode)};
                 const auto* draw_index = reinterpret_cast<const PM4CmdDrawIndexAuto*>(header);
                 regs.num_indices = draw_index->index_count;
                 regs.draw_initiator = draw_index->draw_initiator;
@@ -512,6 +522,7 @@ Liverpool::Task Liverpool::ProcessGraphics(std::span<const u32> dcb) {
                 break;
             }
             case PM4ItOpcode::DrawIndirect: {
+                HtlPm4::Sample pm4_sample{static_cast<unsigned>(opcode)};
                 const auto* draw_indirect = reinterpret_cast<const PM4CmdDrawIndirect*>(header);
                 const auto offset = draw_indirect->data_offset;
                 const auto stride = sizeof(DrawIndirectArgs);
@@ -531,6 +542,7 @@ Liverpool::Task Liverpool::ProcessGraphics(std::span<const u32> dcb) {
                 break;
             }
             case PM4ItOpcode::DrawIndirectCountMulti: {
+                HtlPm4::Sample pm4_sample{static_cast<unsigned>(opcode)};
                 const auto* draw_indirect =
                     reinterpret_cast<const PM4CmdDrawIndirectCountMulti*>(header);
                 const auto offset = draw_indirect->data_offset;
@@ -552,6 +564,7 @@ Liverpool::Task Liverpool::ProcessGraphics(std::span<const u32> dcb) {
                 break;
             }
             case PM4ItOpcode::DrawIndirectMulti: {
+                HtlPm4::Sample pm4_sample{static_cast<unsigned>(opcode)};
                 const auto* draw_indirect =
                     reinterpret_cast<const PM4CmdDrawIndirectMulti*>(header);
                 const auto offset = draw_indirect->data_offset;
@@ -572,6 +585,7 @@ Liverpool::Task Liverpool::ProcessGraphics(std::span<const u32> dcb) {
                 break;
             }
             case PM4ItOpcode::DrawIndexIndirect: {
+                HtlPm4::Sample pm4_sample{static_cast<unsigned>(opcode)};
                 const auto* draw_index_indirect =
                     reinterpret_cast<const PM4CmdDrawIndexIndirect*>(header);
                 const auto offset = draw_index_indirect->data_offset;
@@ -593,6 +607,7 @@ Liverpool::Task Liverpool::ProcessGraphics(std::span<const u32> dcb) {
                 break;
             }
             case PM4ItOpcode::DrawIndexIndirectMulti: {
+                HtlPm4::Sample pm4_sample{static_cast<unsigned>(opcode)};
                 const auto* draw_index_indirect =
                     reinterpret_cast<const PM4CmdDrawIndexIndirectMulti*>(header);
                 const auto offset = draw_index_indirect->data_offset;
@@ -614,6 +629,7 @@ Liverpool::Task Liverpool::ProcessGraphics(std::span<const u32> dcb) {
                 break;
             }
             case PM4ItOpcode::DrawIndexIndirectCountMulti: {
+                HtlPm4::Sample pm4_sample{static_cast<unsigned>(opcode)};
                 const auto* draw_index_indirect =
                     reinterpret_cast<const PM4CmdDrawIndexIndirectCountMulti*>(header);
                 const auto offset = draw_index_indirect->data_offset;
@@ -638,6 +654,7 @@ Liverpool::Task Liverpool::ProcessGraphics(std::span<const u32> dcb) {
                 break;
             }
             case PM4ItOpcode::DispatchDirect: {
+                HtlPm4::Sample pm4_sample{static_cast<unsigned>(opcode)};
                 const auto* dispatch_direct = reinterpret_cast<const PM4CmdDispatchDirect*>(header);
                 auto& cs_program = GetCsRegs();
                 cs_program.dim_x = dispatch_direct->dim_x;
@@ -657,6 +674,7 @@ Liverpool::Task Liverpool::ProcessGraphics(std::span<const u32> dcb) {
                 break;
             }
             case PM4ItOpcode::DispatchIndirect: {
+                HtlPm4::Sample pm4_sample{static_cast<unsigned>(opcode)};
                 const auto* dispatch_indirect =
                     reinterpret_cast<const PM4CmdDispatchIndirect*>(header);
                 auto& cs_program = GetCsRegs();
@@ -698,6 +716,7 @@ Liverpool::Task Liverpool::ProcessGraphics(std::span<const u32> dcb) {
                 break;
             }
             case PM4ItOpcode::EventWrite: {
+                HtlPm4::Sample pm4_sample{static_cast<unsigned>(opcode)};
                 const auto* event = reinterpret_cast<const PM4CmdEventWrite*>(header);
                 LOG_DEBUG(Render, "Encountered EventWrite: event_type = {}, event_index = {}",
                           magic_enum::enum_name(event->event_type.Value()),
@@ -708,6 +727,18 @@ Liverpool::Task Liverpool::ProcessGraphics(std::span<const u32> dcb) {
                     regs.cp_strmout_cntl.offset_update_done = 1;
                 } else if (event->event_index.Value() == EventIndex::ZpassDone) {
                     if (event->event_type.Value() == EventType::PixelPipeStatDump) {
+                        static const bool htl_stats = [] {
+                            const char* value = std::getenv("SHADPS4_PERF_SYNC_STATS");
+                            return value && value[0] == '1' &&
+                                   Common::ElfInfo::Instance().GameSerial() == "CUSA05018";
+                        }();
+                        if (htl_stats) {
+                            static u64 queries{};
+                            ++queries;
+                            if (queries == 1 || queries % 256 == 0) {
+                                LOG_INFO(Render, "HTL synthetic occlusion events={}", queries);
+                            }
+                        }
                         static constexpr u64 OcclusionCounterValidMask = 0x8000000000000000ULL;
                         static constexpr u64 OcclusionCounterStep = 0x2FFFFFFULL;
                         u64* results = event->Address<u64*>();
@@ -720,6 +751,7 @@ Liverpool::Task Liverpool::ProcessGraphics(std::span<const u32> dcb) {
                 break;
             }
             case PM4ItOpcode::EventWriteEos: {
+                HtlPm4::Sample pm4_sample{static_cast<unsigned>(opcode)};
                 const auto* event_eos = reinterpret_cast<const PM4CmdEventWriteEos*>(header);
                 if (rasterizer) {
                     rasterizer->OnFence();
@@ -739,6 +771,7 @@ Liverpool::Task Liverpool::ProcessGraphics(std::span<const u32> dcb) {
                 break;
             }
             case PM4ItOpcode::EventWriteEop: {
+                HtlPm4::Sample pm4_sample{static_cast<unsigned>(opcode)};
                 const auto* event_eop = reinterpret_cast<const PM4CmdEventWriteEop*>(header);
                 if (rasterizer) {
                     rasterizer->OnFence();
@@ -1024,6 +1057,7 @@ Liverpool::Task Liverpool::ProcessCompute(std::span<const u32> acb, u32 vqid) {
         const PM4ItOpcode opcode = header->type3.opcode;
 
         const auto* it_body = reinterpret_cast<const u32*>(header) + 1;
+        HtlPm4::Executed(static_cast<unsigned>(opcode));
         switch (opcode) {
         case PM4ItOpcode::Nop: {
             const auto* nop = reinterpret_cast<const PM4CmdNop*>(header);
@@ -1113,6 +1147,7 @@ Liverpool::Task Liverpool::ProcessCompute(std::span<const u32> acb, u32 vqid) {
             break;
         }
         case PM4ItOpcode::SetShReg: {
+                HtlPm4::Sample pm4_sample{static_cast<unsigned>(opcode)};
             const auto* set_data = reinterpret_cast<const PM4CmdSetData*>(header);
             const auto set_size = (header->type3.NumWords() - 1) * sizeof(u32);
 
@@ -1135,6 +1170,7 @@ Liverpool::Task Liverpool::ProcessCompute(std::span<const u32> acb, u32 vqid) {
             break;
         }
         case PM4ItOpcode::DispatchDirect: {
+                HtlPm4::Sample pm4_sample{static_cast<unsigned>(opcode)};
             const auto* dispatch_direct = reinterpret_cast<const PM4CmdDispatchDirect*>(header);
             if (auto it = std::ranges::find(indirect_patches, header, &IndirectPatch::header);
                 it != indirect_patches.end()) {
@@ -1161,6 +1197,7 @@ Liverpool::Task Liverpool::ProcessCompute(std::span<const u32> acb, u32 vqid) {
             break;
         }
         case PM4ItOpcode::DispatchIndirect: {
+                HtlPm4::Sample pm4_sample{static_cast<unsigned>(opcode)};
             const auto* dispatch_indirect =
                 reinterpret_cast<const PM4CmdDispatchIndirectMec*>(header);
             auto& cs_program = GetCsRegs();
@@ -1214,6 +1251,7 @@ Liverpool::Task Liverpool::ProcessCompute(std::span<const u32> acb, u32 vqid) {
             break;
         }
         case PM4ItOpcode::ReleaseMem: {
+                HtlPm4::Sample pm4_sample{static_cast<unsigned>(opcode)};
             const auto* release_mem = reinterpret_cast<const PM4CmdReleaseMem*>(header);
             if (rasterizer) {
                 rasterizer->OnFence();
@@ -1228,6 +1266,7 @@ Liverpool::Task Liverpool::ProcessCompute(std::span<const u32> acb, u32 vqid) {
             break;
         }
         case PM4ItOpcode::EventWrite: {
+                HtlPm4::Sample pm4_sample{static_cast<unsigned>(opcode)};
             // const auto* event = reinterpret_cast<const PM4CmdEventWrite*>(header);
             break;
         }

@@ -1,8 +1,12 @@
 // SPDX-FileCopyrightText: Copyright 2025 shadPS4 Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include <cstdlib>
+
+#include "video_core/amdgpu/htl_pm4_stats.h"
 #include "common/assert.h"
 #include "common/debug.h"
+#include "common/logging/log.h"
 #include "common/thread.h"
 #include "imgui/renderer/texture_manager.h"
 #include "video_core/renderer_vulkan/vk_instance.h"
@@ -84,11 +88,22 @@ void Scheduler::BeginRendering(const RenderState& new_state) {
 }
 
 void Scheduler::EndRendering() {
+    InvalidateGraphicsPipeline();
     if (!is_rendering) {
         return;
     }
     is_rendering = false;
     CommandBuffer().endRendering();
+}
+
+void Scheduler::BindGraphicsPipeline(vk::Pipeline pipeline) {
+    static const bool enabled = [] {
+        const char* value = std::getenv("SHADPS4_GRAPHICS_BIND_DEDUP");
+        return !value || value[0] != '0';
+    }();
+    const bool bind = graphics_bind_tracker.NeedsBind(pipeline, enabled);
+    HtlPm4::PipelineBind(!bind);
+    if (bind) CommandBuffer().bindPipeline(vk::PipelineBindPoint::eGraphics, pipeline);
 }
 
 vk::CommandBuffer Scheduler::UploadCommandBuffer() {
@@ -123,6 +138,7 @@ void Scheduler::Finish() {
 }
 
 void Scheduler::Wait(u64 tick) {
+    HtlPm4::Sample timing{0xd8, true};
     if (tick >= work_semaphore.CurrentTick()) {
         // Make sure we are not waiting for the current tick without signalling
         SubmitInfo info{};
@@ -133,7 +149,36 @@ void Scheduler::Wait(u64 tick) {
 
 void Scheduler::PopPendingOperations() {
     std::unique_lock lk(pending_ops_mutex);
-    work_semaphore.Refresh();
+    static const bool stats = [] {
+        const char* value = std::getenv("SHADPS4_PERF_SYNC_STATS");
+        return value && value[0] == '1';
+    }();
+    const auto record = [&](bool refreshed) {
+        if (!stats) return;
+        ++pending_poll_count;
+        pending_poll_refresh_count += refreshed;
+        if ((pending_poll_count & 0xffff) == 0) {
+            LOG_INFO(Render_Vulkan, "Pending operation polls={} semaphore reads={} avoided={}",
+                     pending_poll_count, pending_poll_refresh_count,
+                     pending_poll_count - pending_poll_refresh_count);
+        }
+    };
+    if (pending_ops.empty()) {
+        record(false);
+        return;
+    }
+    bool refreshed = false;
+    const u64 next_tick = pending_ops.front().gpu_tick;
+    if (!work_semaphore.IsFree(next_tick)) {
+        // The current tick has not been submitted, so the GPU cannot have reached it.
+        if (next_tick >= work_semaphore.CurrentTick()) {
+            record(false);
+            return;
+        }
+        work_semaphore.Refresh();
+        refreshed = true;
+    }
+    record(refreshed);
     while (!pending_ops.empty() && work_semaphore.IsFree(pending_ops.front().gpu_tick)) {
         pending_ops.front().callback();
         pending_ops.pop();
@@ -141,6 +186,7 @@ void Scheduler::PopPendingOperations() {
 }
 
 void Scheduler::BeginSession() {
+    InvalidateGraphicsPipeline();
     EndSession();
 
     auto& session = sessions.emplace_back();
@@ -274,6 +320,7 @@ void Scheduler::PriorityPendingOpsThread(std::stop_token stoken) {
 }
 
 void DynamicState::Commit(const Instance& instance, const vk::CommandBuffer& cmdbuf) {
+    HtlPm4::Sample timing{0xd7};
     if (dirty_state.viewports) {
         dirty_state.viewports = false;
         cmdbuf.setViewportWithCount(viewports);

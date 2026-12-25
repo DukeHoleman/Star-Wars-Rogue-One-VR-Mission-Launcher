@@ -5,6 +5,7 @@
 #include "common/logging/log.h"
 #include "common/singleton.h"
 #include "core/emulator_settings.h"
+#include "core/vr/vr_runtime.h"
 #include "core/libraries/libs.h"
 #include "core/libraries/pad/pad_errors.h"
 #include "core/user_settings.h"
@@ -516,6 +517,9 @@ int PS4_SYSV_ABI scePadResetOrientation(s32 handle) {
     }
     auto& controller = *it->second;
     controller.ResetOrientation();
+    if (&controller == (*Common::Singleton<Input::GameControllers>::Instance())[0]) {
+        Core::Vr::Runtime::Instance().ResetPadYaw();
+    }
 
     return ORBIS_OK;
 }

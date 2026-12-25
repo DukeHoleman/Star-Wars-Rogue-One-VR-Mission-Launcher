@@ -23,6 +23,8 @@ std::string_view NameOf(Class log_class) {
         return "Core.Linker";
     case Class::Core_Devices:
         return "Core.Devices";
+    case Class::Core_Vr:
+        return "Core.Vr";
     case Class::Config:
         return "Config";
     case Class::Debug:
@@ -183,6 +185,8 @@ std::string_view NameOf(Class log_class) {
         return "Lib.NpPartner";
     case Class::Lib_Zlib:
         return "Lib.Zlib";
+    case Class::Lib_SocialScreen:
+        return "Lib.SocialScreen";
     case Class::Lib_Hmd:
         return "Lib.Hmd";
     case Class::Lib_HmdSetupDialog:

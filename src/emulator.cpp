@@ -17,6 +17,7 @@
 #include "common/string_util.h"
 #include "common/thread.h"
 #include "core/emulator_settings.h"
+#include "core/vr/vr_runtime.h"
 #include "core/ipc/ipc.h"
 #ifdef ENABLE_DISCORD_RPC
 #include "common/discord_rpc_handler.h"
@@ -571,6 +572,9 @@ void Emulator::Run(std::filesystem::path file, std::vector<std::string> args,
 
     // Initialize components
     memory = Core::Memory::Instance();
+    // Reserve guest memory before loading the system OpenXR runtime.
+    Core::Vr::Runtime::Instance().Configure(psf_attributes.support_ps_vr.Value() != 0,
+                                            psf_attributes.require_ps_vr.Value() != 0);
     controllers = Common::Singleton<Input::GameControllers>::Instance();
     linker = Common::Singleton<Core::Linker>::Instance();
 

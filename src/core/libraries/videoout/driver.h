@@ -79,7 +79,7 @@ public:
     VideoOutDriver(u32 width, u32 height);
     ~VideoOutDriver();
 
-    int Open(const ServiceThreadParams* params);
+    int Open(const ServiceThreadParams* params, s32 bus_type);
     void Close(s32 handle);
 
     VideoOutPort* GetPort(s32 handle);
@@ -91,6 +91,7 @@ public:
                               const BufferAttribute* attribute);
 
     bool SubmitFlip(VideoOutPort* port, s32 index, s64 flip_arg, bool is_eop = false);
+    bool SubmitHmdFrame(VideoOutPort* port, const HmdFrame& frame);
 
 private:
     struct Request {
@@ -99,9 +100,12 @@ private:
         s64 flip_arg;
         s32 index;
         bool eop;
+        bool is_hmd{};
+        Core::Vr::PresentedFrame hmd_frame{};
+        Vulkan::Frame* export_frame{};
 
         operator bool() const noexcept {
-            return frame != nullptr;
+            return frame != nullptr || export_frame != nullptr;
         }
     };
 
@@ -109,10 +113,12 @@ private:
     void DrawBlankFrame(); // Video port out not open
     void DrawLastFrame();  // Used when there is no flip request
     void SubmitFlipInternal(VideoOutPort* port, s32 index, s64 flip_arg, bool is_eop = false);
+    void SubmitHmdFrameInternal(VideoOutPort* port, const HmdFrame& frame, u32 frame_id);
     void PresentThread(std::stop_token token);
 
     std::mutex mutex;
     VideoOutPort main_port{};
+    VideoOutPort social_port{};
     std::jthread present_thread;
     std::queue<Request> requests;
 };

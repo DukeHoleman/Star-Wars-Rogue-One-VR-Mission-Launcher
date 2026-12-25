@@ -95,6 +95,9 @@ public:
 
     void Button(Libraries::Pad::OrbisPadButtonDataOffset button, bool isPressed);
     void Axis(Input::Axis axis, int value, bool smooth = true);
+    void SetHeadsetPlays(bool plays);
+    void ApplyHeadsetState(Libraries::Pad::OrbisPadButtonDataOffset buttons,
+                           const std::array<int, 6>& axes, bool touch_down, float x, float y);
     void UpdateGyro(const float gyro[3]);
     void UpdateAcceleration(const float acceleration[3]);
     void PollState();
@@ -121,6 +124,7 @@ private:
     Colour colour;
     std::optional<Colour> override_colour{};
 
+    bool m_headset_plays{};
     State m_state;
 
     std::mutex m_state_mutex;

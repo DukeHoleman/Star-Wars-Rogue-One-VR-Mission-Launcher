@@ -8,6 +8,8 @@
 #include "core/emulator_settings.h"
 #include "core/libraries/kernel/time.h"
 #include "core/libraries/videoout/driver.h"
+#include "core/vr/htl_perf_stats.h"
+#include "core/libraries/hmd/hmd.h"
 #include "core/libraries/videoout/videoout_error.h"
 #include "imgui/renderer/imgui_core.h"
 #include "video_core/amdgpu/liverpool.h"
@@ -45,12 +47,18 @@ VideoOutDriver::VideoOutDriver(u32 width, u32 height) {
     main_port.resolution.full_height = height;
     main_port.resolution.pane_width = width;
     main_port.resolution.pane_height = height;
+    social_port.resolution = main_port.resolution;
     present_thread = std::jthread([&](std::stop_token token) { PresentThread(token); });
 }
 
 VideoOutDriver::~VideoOutDriver() = default;
 
-int VideoOutDriver::Open(const ServiceThreadParams* params) {
+int VideoOutDriver::Open(const ServiceThreadParams* params, s32 bus_type) {
+    if (bus_type == SCE_VIDEO_OUT_BUS_TYPE_AUX_SOCIAL_SCREEN) {
+        if (social_port.is_open) return ORBIS_VIDEO_OUT_ERROR_RESOURCE_BUSY;
+        social_port.is_open = true;
+        return 2;
+    }
     if (main_port.is_open) {
         return ORBIS_VIDEO_OUT_ERROR_RESOURCE_BUSY;
     }
@@ -62,47 +70,50 @@ int VideoOutDriver::Open(const ServiceThreadParams* params) {
 void VideoOutDriver::Close(s32 handle) {
     std::scoped_lock lock{mutex};
 
+    auto* selected = GetPort(handle);
+    if (!selected) return;
+    auto& port = *selected;
+
     // Mark as closed
-    main_port.is_open = false;
-    main_port.flip_rate = 0;
-    main_port.prev_index = -1;
+    port.is_open = false;
+    port.flip_rate = 0;
+    port.prev_index = -1;
 
     // Clear port information
-    std::memset(main_port.buffer_labels.data(), 0, sizeof(main_port.buffer_labels));
-    std::memset(main_port.groups.data(), 0, sizeof(main_port.groups));
-    std::memset(&main_port.vblank_status, 0, sizeof(main_port.vblank_status));
-    main_port.flip_status = FlipStatus{};
+    std::memset(port.buffer_labels.data(), 0, sizeof(port.buffer_labels));
+    std::memset(port.groups.data(), 0, sizeof(port.groups));
+    std::memset(&port.vblank_status, 0, sizeof(port.vblank_status));
+    port.flip_status = FlipStatus{};
 
     // Re-initialize buffers
-    std::memset(main_port.buffer_slots.data(), 0, sizeof(main_port.buffer_slots));
-    for (auto& buffer : main_port.buffer_slots) {
+    std::memset(port.buffer_slots.data(), 0, sizeof(port.buffer_slots));
+    for (auto& buffer : port.buffer_slots) {
         buffer.group_index = -1;
     }
 
     // Clear events
-    for (auto event : main_port.flip_events) {
+    for (auto event : port.flip_events) {
         auto equeue = Kernel::GetEqueue(event);
         if (equeue != nullptr) {
             equeue->RemoveEvent(static_cast<u64>(OrbisVideoOutInternalEventId::Flip),
                                 Kernel::OrbisKernelEvent::Filter::VideoOut);
         }
     }
-    main_port.flip_events.clear();
-    for (auto event : main_port.vblank_events) {
+    port.flip_events.clear();
+    for (auto event : port.vblank_events) {
         auto equeue = Kernel::GetEqueue(event);
         if (equeue != nullptr) {
             equeue->RemoveEvent(static_cast<u64>(OrbisVideoOutInternalEventId::Vblank),
                                 Kernel::OrbisKernelEvent::Filter::VideoOut);
         }
     }
-    main_port.vblank_events.clear();
+    port.vblank_events.clear();
 }
 
 VideoOutPort* VideoOutDriver::GetPort(int handle) {
-    if (handle != 1) [[unlikely]] {
-        return nullptr;
-    }
-    return &main_port;
+    if (handle == 1) return &main_port;
+    if (handle == 2) return &social_port;
+    return nullptr;
 }
 
 int VideoOutDriver::RegisterBuffers(VideoOutPort* port, s32 startIndex, void* const* addresses,
@@ -169,7 +180,7 @@ int VideoOutDriver::RegisterBuffers(VideoOutPort* port, s32 startIndex, void* co
         port->buffer_labels[startIndex + i] = 0;
         port->SignalVoLabel();
 
-        presenter->RegisterVideoOutSurface(group, address);
+        if (port != &social_port) presenter->RegisterVideoOutSurface(group, address);
         LOG_INFO(Lib_VideoOut, "buffers[{}] = {:#x}", i + startIndex, address);
     }
 
@@ -235,10 +246,17 @@ int VideoOutDriver::ChangeBufferAttribute(VideoOutPort* port, s32 attributeIndex
 
 void VideoOutDriver::Flip(const Request& req) {
     // Update HDR status before presenting.
-    presenter->SetHDR(req.port->is_hdr);
+    if (req.frame) presenter->SetHDR(req.port->is_hdr);
 
     // Present the frame.
-    presenter->Present(req.frame);
+    bool delivered = false;
+    if (req.is_hmd) {
+        Core::Vr::HtlPerf::NoteFrame();
+        Core::Vr::Runtime::Instance().NotifyFramePresented(req.hmd_frame);
+        if (req.export_frame) presenter->DeliverHmdFrame(req.export_frame, req.hmd_frame);
+        delivered = !req.frame || presenter->DeliverHmdFrame(req.frame, req.hmd_frame);
+    }
+    if (!delivered && req.frame) presenter->Present(req.frame);
 
     // Update flip status.
     auto* port = req.port;
@@ -305,6 +323,12 @@ bool VideoOutDriver::SubmitFlip(VideoOutPort* port, s32 index, s64 flip_arg,
         port->flip_status.submit_tsc = Libraries::Kernel::sceKernelReadTsc();
     }
 
+    if (port == &social_port) {
+        // Complete the TV-only flip without replacing the headset mirror.
+        Flip(Request{.port = port, .flip_arg = flip_arg, .index = index, .eop = is_eop});
+        return true;
+    }
+
     if (!is_eop) {
         // Non EOP flips can arrive from any thread so ask GPU thread to perform them
         liverpool->SendCommand([=, this]() { SubmitFlipInternal(port, index, flip_arg, is_eop); });
@@ -336,9 +360,63 @@ void VideoOutDriver::SubmitFlipInternal(VideoOutPort* port, s32 index, s64 flip_
     });
 }
 
+bool VideoOutDriver::SubmitHmdFrame(VideoOutPort* port, const HmdFrame& input) {
+    {
+        std::unique_lock lock{port->port_mutex};
+        if (port->flip_status.flip_pending_num > 16) return false;
+        ++port->flip_status.flip_pending_num;
+        port->flip_status.submit_tsc = Libraries::Kernel::sceKernelReadTsc();
+    }
+    HmdFrame frame = input;
+    if (!frame.is_2d) {
+        frame.render_pose = Core::Vr::Runtime::Instance().ToHostSpace(
+            input.render_pose, frame.htl_trace.enabled ? &frame.htl_trace : nullptr);
+    }
+    const u32 frame_id = Core::Vr::Runtime::Instance().NextFrameId();
+    liverpool->SendCommand([=, this] { SubmitHmdFrameInternal(port, frame, frame_id); });
+    return true;
+}
+
+void VideoOutDriver::SubmitHmdFrameInternal(VideoOutPort* port, const HmdFrame& frame, u32 frame_id) {
+    u32 eye_width = 0;
+    u32 eye_height = 0;
+    const auto frames = presenter->PrepareHmdFrame(frame.eye_textures, frame.fov, frame.eye_uv,
+                                                    frame.packed_stereo_mode, frame_id,
+                                                    eye_width, eye_height);
+    if (!frames) {
+        liverpool->SendCommand([=, this] { SubmitHmdFrameInternal(port, frame, frame_id); });
+        return;
+    }
+    std::scoped_lock lock{mutex};
+    requests.push({
+        .frame = frames.shown,
+        .port = port,
+        .flip_arg = frame.flip_arg,
+        .index = frame.display_index,
+        .eop = false,
+        .is_hmd = true,
+        .hmd_frame{
+            .id = frame_id,
+            .render_pose = frame.render_pose,
+            .fov = frame.fov,
+            .eye_fov = frame.eye_fov,
+            .eye_uv = frame.eye_uv,
+            .has_eye_fov = frame.packed_stereo_mode == 1,
+            .is_2d = frame.is_2d,
+            .htl_trace = frame.htl_trace,
+            .eye_width = eye_width,
+            .eye_height = eye_height,
+        },
+        .export_frame = frames.exported,
+    });
+}
+
 void VideoOutDriver::PresentThread(std::stop_token token) {
-    const std::chrono::nanoseconds vblank_period(1000000000 /
-                                                 EmulatorSettings.GetVblankFrequency());
+    const auto& vr = Core::Vr::Runtime::Instance();
+    const u32 vblank_frequency = vr.IsHeadsetConnected() ? vr.GetConfig().refresh_rate
+                                                        : EmulatorSettings.GetVblankFrequency();
+    const std::chrono::nanoseconds vblank_period(1000000000 / vblank_frequency);
+    u32 social_vblank_accumulator = 0;
 
     Common::SetCurrentThreadName("shadPS4:PresentThread");
     Common::SetCurrentThreadRealtime(vblank_period);
@@ -382,29 +460,31 @@ void VideoOutDriver::PresentThread(std::stop_token token) {
             }
         }
 
-        {
-            // Needs lock here as can be concurrently read by `sceVideoOutGetVblankStatus`
-            std::scoped_lock lock{main_port.vo_mutex};
-
-            // Trigger flip events for the port
-            for (auto event : main_port.vblank_events) {
+        const auto signal_vblank = [](VideoOutPort& port) {
+            std::scoped_lock lock{port.vo_mutex};
+            auto& status = port.vblank_status;
+            for (auto event : port.vblank_events) {
                 auto equeue = Kernel::GetEqueue(event);
                 if (equeue != nullptr) {
                     equeue->TriggerEvent(
                         static_cast<u64>(OrbisVideoOutInternalEventId::Vblank),
                         Kernel::OrbisKernelEvent::Filter::VideoOut,
-                        reinterpret_cast<void*>(
-                            static_cast<u64>(OrbisVideoOutInternalEventId::Vblank) |
-                            (vblank_status.count << 16)));
+                        reinterpret_cast<void*>(static_cast<u64>(OrbisVideoOutInternalEventId::Vblank) |
+                                                (status.count << 16)));
                 }
             }
-
-            // Update vblank status
-            vblank_status.count++;
-            vblank_status.process_time = Libraries::Kernel::sceKernelGetProcessTime();
-            vblank_status.tsc = Libraries::Kernel::sceKernelReadTsc();
-            main_port.vblank_cv.notify_all();
+            status.count++;
+            status.process_time = Libraries::Kernel::sceKernelGetProcessTime();
+            status.tsc = Libraries::Kernel::sceKernelReadTsc();
+            port.vblank_cv.notify_all();
+        };
+        signal_vblank(main_port);
+        social_vblank_accumulator += 60;
+        while (social_vblank_accumulator >= vblank_frequency) {
+            social_vblank_accumulator -= vblank_frequency;
+            if (social_port.is_open) signal_vblank(social_port);
         }
+        Libraries::Hmd::OnVblank();
 
         timer.End();
     }

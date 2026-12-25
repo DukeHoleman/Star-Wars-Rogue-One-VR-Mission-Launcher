@@ -12,6 +12,7 @@
 #include "core/debug_state.h"
 #include "core/emulator_settings.h"
 #include "core/emulator_state.h"
+#include "core/vr/htl_perf_stats.h"
 #include "imgui/imgui_std.h"
 #include "imgui_internal.h"
 #include "options.h"
@@ -279,6 +280,22 @@ void L::DrawAdvanced() {
 }
 
 void L::DrawSimple() {
+    if (::Core::Vr::HtlPerf::Enabled()) {
+        static auto next_update = std::chrono::steady_clock::time_point{};
+        static ::Core::Vr::HtlPerf::Summary summary{};
+        const auto now = std::chrono::steady_clock::now();
+        if (now >= next_update) {
+            summary = ::Core::Vr::HtlPerf::frames.Read();
+            next_update = now + std::chrono::seconds{1};
+        }
+        if (summary.samples) {
+            Text("VR handoff %.1f FPS (%.1f ms)", summary.fps, summary.mean_ms);
+            Text("1%% low %.1f FPS (%u intervals)", summary.low_1pct, summary.samples);
+        } else {
+            TextUnformatted("VR handoff: waiting for frames");
+        }
+        return;
+    }
     const float frameRate = DebugState.Framerate;
     if (frameRate < 10) {
         PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.0f, 0.0f, 1.0f)); // Red
@@ -330,7 +347,7 @@ static void LoadSettings(const char* line) {
 
 void L::SetupSettings() {
     frame_graph.is_open = true;
-    show_simple_fps = EmulatorSettings.IsShowFpsCounter();
+    show_simple_fps = ::Core::Vr::HtlPerf::Enabled() || EmulatorSettings.IsShowFpsCounter();
     visibility_toggled = show_simple_fps;
 
     using SettingLoader = void (*)(const char*);
@@ -546,3 +563,4 @@ void ShowVolume() {
 }
 
 } // namespace Overlay
+

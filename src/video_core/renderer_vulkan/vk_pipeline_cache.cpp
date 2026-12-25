@@ -1,21 +1,27 @@
 // SPDX-FileCopyrightText: Copyright 2024-2026 shadPS4 Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include <chrono>
+#include <cstdlib>
 #include <ranges>
+#include <thread>
 
 #include "common/hash.h"
 #include "common/io_file.h"
 #include "common/path_util.h"
 #include "core/debug_state.h"
 #include "core/emulator_settings.h"
+#include "core/vr/htl6_clip_diag.h"
 #include "shader_recompiler/backend/spirv/emit_spirv.h"
 #include "shader_recompiler/info.h"
 #include "shader_recompiler/recompiler.h"
 #include "shader_recompiler/runtime_info.h"
 #include "video_core/amdgpu/liverpool.h"
+#include "video_core/amdgpu/htl_pm4_stats.h"
 #include "video_core/cache_storage.h"
 #include "video_core/renderer_vulkan/liverpool_to_vk.h"
 #include "video_core/renderer_vulkan/vk_instance.h"
+#include "video_core/renderer_vulkan/driver_pipeline_cache_file.h"
 #include "video_core/renderer_vulkan/vk_pipeline_serialization.h"
 #include "video_core/renderer_vulkan/vk_scheduler.h"
 #include "video_core/renderer_vulkan/vk_shader_util.h"
@@ -27,6 +33,14 @@ using Shader::Output;
 using Shader::SwStage;
 
 constexpr static auto SpirvVersion1_6 = 0x00010600U;
+
+static bool HtlPerfCapture() {
+    static const bool enabled = [] {
+        const char* value = std::getenv("SHADPS4_PERF_SYNC_STATS");
+        return value && value[0] == '1';
+    }();
+    return enabled && Common::ElfInfo::Instance().GameSerial() == "CUSA05018";
+}
 
 constexpr static std::array DescriptorHeapSizes = {
     vk::DescriptorPoolSize{vk::DescriptorType::eUniformBuffer, 512},
@@ -162,6 +176,15 @@ const Shader::RuntimeInfo& PipelineCache::BuildRuntimeInfo(HwStage stage, SwStag
             !instance.IsDepthClipControlSupported() &&
             regs.clipper_control.clip_space == AmdGpu::ClipSpace::MinusWToW;
         info.hw.vs.clip_disable = regs.IsClipDisabled();
+        if (l_stage == SwStage::Vertex && profile.needs_clip_distance_emulation &&
+            regs.vs_output_control.clip_distance_enable &&
+            !regs.clipper_control.user_clip_plane_enable && Core::Vr::Htl6::Gameplay()) {
+            const auto choice = Core::Vr::Htl6::Choose(
+                Core::Vr::Htl6::RequestedMode(), true, infos[u32(SwStage::Fragment)] != nullptr,
+                instance.IsShaderClipDistanceSupported());
+            info.hw.vs.htl6_native_clip = choice.native;
+            info.hw.vs.htl6_fix_clip_varying = choice.fix_varying;
+        }
         break;
     }
     case HwStage::Fragment: {
@@ -330,15 +353,79 @@ PipelineCache::PipelineCache(const Instance& instance_, Scheduler& scheduler_,
         .fast_shader_math = EmulatorSettings.IsFastShaderMath(),
         .support_bda = instance_.IsBufferDeviceAddressSupported(),
     };
-    WarmUp();
-
-    auto [cache_result, cache] = instance.GetDevice().createPipelineCacheUnique({});
+    DriverCacheFile::Identity cache_id{};
+    cache_id.vendor = instance.GetVendorID();
+    cache_id.device = instance.GetDeviceID();
+    cache_id.driver = instance.GetDriverVersion();
+    const auto uuid = instance.GetPipelineCacheUUID();
+    std::copy(uuid.begin(), uuid.end(), cache_id.uuid.begin());
+    std::vector<u8> initial_data;
+    const char* cache_path = std::getenv("SHADPS4_VK_CACHE_FILE");
+    if (cache_path && *cache_path) {
+        initial_data = DriverCacheFile::Load(cache_path, cache_id);
+        if (initial_data.size() >= sizeof(VkPipelineCacheHeaderVersionOne)) {
+            VkPipelineCacheHeaderVersionOne header{};
+            std::memcpy(&header, initial_data.data(), sizeof(header));
+            if (header.headerSize < sizeof(header) || header.headerSize > initial_data.size() ||
+                header.headerVersion != VK_PIPELINE_CACHE_HEADER_VERSION_ONE ||
+                header.vendorID != cache_id.vendor || header.deviceID != cache_id.device ||
+                std::memcmp(header.pipelineCacheUUID, cache_id.uuid.data(), VK_UUID_SIZE) != 0) {
+                initial_data.clear();
+            }
+        } else {
+            initial_data.clear();
+        }
+        LOG_INFO(Render_Vulkan, "Driver pipeline cache: {} bytes loaded", initial_data.size());
+    }
+    vk::PipelineCacheCreateInfo create_info{};
+    create_info.initialDataSize = initial_data.size();
+    create_info.pInitialData = initial_data.empty() ? nullptr : initial_data.data();
+    auto [cache_result, cache] = instance.GetDevice().createPipelineCacheUnique(create_info);
+    if (cache_result != vk::Result::eSuccess && !initial_data.empty()) {
+        LOG_WARNING(Render_Vulkan, "Driver pipeline cache was rejected; starting empty");
+        auto [retry_result, retry_cache] = instance.GetDevice().createPipelineCacheUnique({});
+        cache_result = retry_result;
+        cache = std::move(retry_cache);
+    }
     ASSERT_MSG(cache_result == vk::Result::eSuccess, "Failed to create pipeline cache: {}",
                vk::to_string(cache_result));
     pipeline_cache = std::move(cache);
+    WarmUp();
 }
 
 PipelineCache::~PipelineCache() = default;
+
+void PipelineCache::CheckpointDriverCache() {
+    HtlPm4::Sample timing{0xe2, true};
+    const char* path = std::getenv("SHADPS4_VK_CACHE_FILE");
+    if (!path || !*path || !pipeline_cache) return;
+    size_t size = 0;
+    const auto device = instance.GetDevice();
+    const auto cache = *pipeline_cache;
+    if (device.getPipelineCacheData(cache, &size, nullptr) != vk::Result::eSuccess ||
+        size < 32 || size > DriverCacheFile::MaxBytes) return;
+    std::vector<u8> bytes(size);
+    if (device.getPipelineCacheData(cache, &size, bytes.data()) != vk::Result::eSuccess) return;
+    bytes.resize(size);
+    DriverCacheFile::Identity id{};
+    id.vendor = instance.GetVendorID();
+    id.device = instance.GetDeviceID();
+    id.driver = instance.GetDriverVersion();
+    const auto uuid = instance.GetPipelineCacheUUID();
+    std::copy(uuid.begin(), uuid.end(), id.uuid.begin());
+    struct WriterState { std::mutex mutex; u64 next{}, saved{}; };
+    static auto* state = new WriterState;
+    u64 generation;
+    { std::scoped_lock lock{state->mutex}; generation = ++state->next; }
+    std::thread([generation, path = std::filesystem::path{path}, id,
+                 bytes = std::move(bytes)] {
+        std::scoped_lock lock{state->mutex};
+        if (generation > state->saved && DriverCacheFile::Save(path, id, bytes)) {
+            state->saved = generation;
+        }
+    }).detach();
+    LOG_INFO(Render_Vulkan, "Driver pipeline cache checkpoint queued ({} bytes)", size);
+}
 
 const GraphicsPipeline* PipelineCache::GetGraphicsPipeline(const DrawIndirectParams params) {
     draw_indirect_params = params;
@@ -346,17 +433,37 @@ const GraphicsPipeline* PipelineCache::GetGraphicsPipeline(const DrawIndirectPar
         return nullptr;
     }
     const auto [it, is_new] = graphics_pipelines.try_emplace(graphics_key);
+    HtlPm4::PipelineLookup(!is_new);
     if (is_new) {
+        HtlPm4::Sample pm4_pipeline_creation{0xe0, true};
         const auto pipeline_hash = std::hash<GraphicsPipelineKey>{}(graphics_key);
         LOG_INFO(Render_Vulkan, "Compiling graphics pipeline {:#x}", pipeline_hash);
+        const bool timing = HtlPerfCapture();
+        const auto started = timing ? std::chrono::steady_clock::now()
+                                    : std::chrono::steady_clock::time_point{};
 
         GraphicsPipeline::SerializationSupport sdata{};
         it.value() = std::make_unique<GraphicsPipeline>(
             instance, scheduler, desc_heap, profile, graphics_key, *pipeline_cache, infos,
             runtime_infos, fetch_shader, modules, sdata, false);
 
+        if (timing) {
+            const double ms = std::chrono::duration<double, std::milli>(
+                std::chrono::steady_clock::now() - started).count();
+            static u64 count{};
+            static double total_ms{}, max_ms{};
+            ++count;
+            total_ms += ms;
+            max_ms = std::max(max_ms, ms);
+            if (count % 128 == 0 || ms >= 50.0) {
+                LOG_INFO(Render_Vulkan, "HTL pipeline creation count={} last={:.2f}ms total={:.2f}ms max={:.2f}ms",
+                         count, ms, total_ms, max_ms);
+            }
+        }
+
         RegisterPipelineData(graphics_key, pipeline_hash, sdata);
         ++num_new_pipelines;
+        if ((num_new_pipelines % 128) == 0) CheckpointDriverCache();
 
         if (EmulatorSettings.IsShaderCollect()) {
             for (auto stage = 0; stage < MaxShaderStages; ++stage) {
@@ -385,6 +492,7 @@ const ComputePipeline* PipelineCache::GetComputePipeline() {
                                                        modules[0], sdata, false);
         RegisterPipelineData(compute_key, sdata);
         ++num_new_pipelines;
+        if ((num_new_pipelines % 128) == 0) CheckpointDriverCache();
 
         if (EmulatorSettings.IsShaderCollect()) {
             auto& m = modules[0];
@@ -626,6 +734,10 @@ bool PipelineCache::RefreshComputeKey() {
 vk::ShaderModule PipelineCache::CompileModule(Shader::Info& info, Shader::RuntimeInfo& runtime_info,
                                               const std::span<const u32>& code, size_t perm_idx,
                                               Shader::Backend::Bindings& binding) {
+    HtlPm4::Sample pm4_shader_compilation{0xe1, true};
+    const bool timing = HtlPerfCapture();
+    const auto started = timing ? std::chrono::steady_clock::now()
+                                : std::chrono::steady_clock::time_point{};
     LOG_INFO(Render_Vulkan, "Compiling {} shader {:#x} {}", info.hw_stage, info.pgm_hash,
              perm_idx != 0 ? "(permutation)" : "");
     DumpShader(code, info.pgm_hash, info.hw_stage, perm_idx, "bin");
@@ -652,6 +764,19 @@ vk::ShaderModule PipelineCache::CompileModule(Shader::Info& info, Shader::Runtim
     if (EmulatorSettings.IsShaderCollect()) {
         DebugState.CollectShader(name, info.sw_stage, module, spv, code,
                                  patch ? *patch : std::span<const u32>{}, is_patched);
+    }
+    if (timing) {
+        const double ms = std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - started).count();
+        static u64 count{};
+        static double total_ms{}, max_ms{};
+        ++count;
+        total_ms += ms;
+        max_ms = std::max(max_ms, ms);
+        if (count % 128 == 0 || ms >= 50.0) {
+            LOG_INFO(Render_Vulkan, "HTL shader compilation count={} last={:.2f}ms total={:.2f}ms max={:.2f}ms",
+                     count, ms, total_ms, max_ms);
+        }
     }
     return module;
 }
@@ -722,6 +847,7 @@ std::optional<vk::ShaderModule> PipelineCache::ReplaceShader(vk::ShaderModule mo
         }
     }
     if (module_related_pipelines.contains(module)) {
+        scheduler.InvalidateGraphicsPipeline();
         auto& pipeline_keys = module_related_pipelines[module];
         for (auto& key : pipeline_keys) {
             if (std::holds_alternative<GraphicsPipelineKey>(key)) {

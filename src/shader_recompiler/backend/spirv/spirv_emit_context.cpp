@@ -593,7 +593,8 @@ void EmitContext::DefineVertexBlock() {
     output_position = DefineVariable(F32[4], spv::BuiltIn::Position, spv::StorageClass::Output);
     const bool needs_clip_distance_emulation = sw_stage == SwStage::Vertex &&
                                                hw_stage == HwStage::Vertex &&
-                                               profile.needs_clip_distance_emulation;
+                                               profile.needs_clip_distance_emulation &&
+                                               !runtime_info.hw.vs.htl6_native_clip;
     const auto has_clip_distance_outputs = info.stores.GetAny(IR::Attribute::ClipDistance);
     if (has_clip_distance_outputs && !needs_clip_distance_emulation) {
         const Id type{TypeArray(F32[1], ConstU32(8U))};
@@ -634,6 +635,7 @@ void EmitContext::DefineOutputs() {
         } else {
             const bool needs_clip_distance_emulation =
                 hw_stage == HwStage::Vertex && profile.needs_clip_distance_emulation &&
+                !runtime_info.hw.vs.htl6_native_clip &&
                 info.stores.GetAny(IR::Attribute::ClipDistance);
             u32 num_attrs = 0u;
             for (u32 i = 0; i < IR::NumParams; i++) {
@@ -651,7 +653,16 @@ void EmitContext::DefineOutputs() {
             }
 
             if (needs_clip_distance_emulation) {
-                clip_distances = Id{DefineOutput(F32[MaxEmulatedClipDistances], 0)};
+                if (runtime_info.hw.vs.htl6_fix_clip_varying) {
+                    const Id one = ConstF32(1.0f);
+                    const std::array<Id, MaxEmulatedClipDistances> values{one, one, one, one};
+                    const Id initial = ConstantComposite(F32[MaxEmulatedClipDistances], values);
+                    clip_distances = DefineVariable(F32[MaxEmulatedClipDistances], std::nullopt,
+                                                    spv::StorageClass::Output, initial);
+                    Decorate(clip_distances, spv::Decoration::Location, 0);
+                } else {
+                    clip_distances = Id{DefineOutput(F32[MaxEmulatedClipDistances], 0)};
+                }
                 output_params[num_attrs] = GetAttributeInfo(
                     AmdGpu::NumberFormat::Float, clip_distances, MaxEmulatedClipDistances, true);
                 Name(clip_distances, fmt::format("cldist_attr{}", 0));

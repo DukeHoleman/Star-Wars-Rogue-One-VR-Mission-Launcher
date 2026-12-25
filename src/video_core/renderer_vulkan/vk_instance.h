@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include <algorithm>
+
 #include <span>
 #include <unordered_map>
 
@@ -75,6 +77,16 @@ public:
         return present_queue;
     }
 
+    /// The queue a headset's runtime is given, and its index in the graphics family: one of its
+    /// own where the family has more than one, so that a runtime that holds on to it for long
+    /// never holds up the title's work; else the graphics queue (index 0).
+    vk::Queue GetXrQueue() const {
+        return xr_queue;
+    }
+    u32 GetXrQueueIndex() const {
+        return xr_queue_index;
+    }
+
     TracyVkCtx GetProfilerContext() const {
         return profiler_context;
     }
@@ -130,6 +142,24 @@ public:
     /// Returns true if VK_EXT_attachment_feedback_loop_layout is supported
     bool IsAttachmentFeedbackLoopLayoutSupported() const {
         return attachment_feedback_loop;
+    }
+
+    /// True where foveation was asked for (Foveation::Level) and the GPU can shade render
+    /// passes as coarsely as a map of rates says (VK_KHR_fragment_shading_rate).
+    bool IsFoveationSupported() const {
+        return foveation;
+    }
+
+    /// The pixels a texel of a shading rate map covers on each side.
+    u32 FoveationTexel() const {
+        return foveation_texel;
+    }
+
+    /// Whether blocks of that many pixels can be shaded as one (with one sample a pixel).
+    bool IsFoveationRateSupported(u32 width, u32 height) const {
+        return std::ranges::any_of(foveation_rates, [&](const vk::Extent2D& rate) {
+            return rate.width == width && rate.height == height;
+        });
     }
 
     /// Returns true when VK_EXT_custom_border_color is supported
@@ -262,6 +292,25 @@ public:
     /// Returns true if VK_AMD_mixed_attachment_samples is supported
     bool IsMixedAnySamplesSupported() const {
         return amd_mixed_attachment_samples;
+    }
+
+    /// Returns true where VK_NV_coverage_reduction_mode can give each of `color` colour
+    /// samples the coverage of one raster sample of `raster` (TRUNCATE), with a depth buffer of
+    /// `depth` samples (0 for none).
+    bool IsCoverageTruncateSupported(u32 raster, u32 color, u32 depth) const {
+        return std::ranges::any_of(coverage_combinations, [&](const auto& combination) {
+            return combination.coverageReductionMode == vk::CoverageReductionModeNV::eTruncate &&
+                   static_cast<u32>(combination.rasterizationSamples) == raster &&
+                   (static_cast<u32>(combination.colorSamples) & color) != 0 &&
+                   (depth == 0 ? !combination.depthStencilSamples
+                               : (static_cast<u32>(combination.depthStencilSamples) & depth) != 0);
+        });
+    }
+
+    /// Returns true if VK_NV_framebuffer_mixed_samples is used: a colour target can have fewer
+    /// samples than the depth buffer it is drawn with.
+    bool IsNvMixedSamplesSupported() const {
+        return nv_framebuffer_mixed_samples;
     }
 
     /// Returns true when geometry shaders are supported by the device
@@ -423,13 +472,20 @@ public:
 
     /// Returns the sample count flags supported by color buffers.
     vk::SampleCountFlags GetColorSampleCounts() const {
-        return properties.limits.framebufferColorSampleCounts;
+        return properties.limits.framebufferColorSampleCounts & sample_count_cap;
     }
 
     /// Returns the sample count flags supported by depth buffer.
     vk::SampleCountFlags GetDepthSampleCounts() const {
         return properties.limits.framebufferDepthSampleCounts &
-               properties.limits.framebufferStencilSampleCounts;
+               properties.limits.framebufferStencilSampleCounts & sample_count_cap;
+    }
+
+    /// Returns the sample counts that everything taking part in a render pass can have: color
+    /// and depth attachments and the pipeline. Images have to stay within these even when the
+    /// driver says a format could do more, or they disagree with the pipelines drawing to them.
+    vk::SampleCountFlags GetFramebufferSampleCounts() const {
+        return GetColorSampleCounts() & GetDepthSampleCounts();
     }
 
     /// Returns true if logic ops are supported by the device.
@@ -444,6 +500,11 @@ public:
     }
 
     /// Returns whether VK_IMAGE_CREATE_2D_VIEW_COMPATIBLE_BIT_EXT is supported on 3D images
+    /// Returns true when an image can be backed by a dma-buf another process handed over.
+    bool IsDmaBufImportSupported() const {
+        return external_memory_dma_buf;
+    }
+
     bool Is2dViewOf3dSupported() const {
         return image_2d_view_of_3d && image_2d_view_of_3d_features.image2DViewOf3D &&
                image_2d_view_of_3d_features.sampler2DViewOf3D;
@@ -464,8 +525,9 @@ public:
         return supports_memory_budget;
     }
 
-    /// Returns the amount of memory used.
-    [[nodiscard]] u64 GetDeviceMemoryUsage() const;
+    /// Returns the amount of memory used, and in `budget` (if given) what the system lets this
+    /// process have of the same heaps now.
+    [[nodiscard]] u64 GetDeviceMemoryUsage(u64* budget = nullptr) const;
 
     /// Returns the total memory budget available to the device.
     [[nodiscard]] u64 GetTotalMemoryBudget() const {
@@ -496,6 +558,8 @@ private:
     vk::PhysicalDevice physical_device;
     vk::UniqueDevice device;
     vk::PhysicalDeviceProperties properties;
+    /// Sample counts allowed by the SHADPS4_MAX_MSAA setting, all of them by default.
+    vk::SampleCountFlags sample_count_cap{~0u};
     vk::PhysicalDeviceMemoryProperties memory_properties;
     vk::PhysicalDeviceVulkan11Properties vk11_props;
     vk::PhysicalDeviceVulkan12Properties vk12_props;
@@ -517,6 +581,8 @@ private:
     VmaAllocator allocator{};
     vk::Queue present_queue;
     vk::Queue graphics_queue;
+    vk::Queue xr_queue;
+    u32 xr_queue_index{};
     std::vector<vk::PhysicalDevice> physical_devices;
     std::vector<std::string> available_extensions;
     std::unordered_map<vk::Format, vk::FormatProperties3> format_properties;
@@ -537,6 +603,8 @@ private:
     bool amd_gcn_shader{};
     bool amd_shader_trinary_minmax{};
     bool nv_framebuffer_mixed_samples{};
+    bool coverage_reduction{};
+    std::vector<vk::FramebufferMixedSamplesCombinationNV> coverage_combinations;
     bool amd_mixed_attachment_samples{};
     bool shader_atomic_float{};
     bool shader_atomic_float2{};
@@ -545,10 +613,14 @@ private:
     bool maintenance_6{};
     bool maintenance_8{};
     bool attachment_feedback_loop{};
+    bool foveation{};
+    u32 foveation_texel{};
+    std::vector<vk::Extent2D> foveation_rates;
     bool image_2d_view_of_3d{};
     bool image_view_min_lod{};
     bool shader_clock{};
     bool supports_memory_budget{};
+    bool external_memory_dma_buf{};
     bool supports_block_texel_view{};
     u64 total_memory_budget{};
     std::vector<size_t> valid_heaps;

@@ -5,6 +5,7 @@
 #include <limits>
 #include <xxhash.h>
 
+#include "video_core/amdgpu/htl_pm4_stats.h"
 #include "common/assert.h"
 #include "common/debug.h"
 #include "common/div_ceil.h"
@@ -94,6 +95,11 @@ TextureCache::TextureCache(const Vulkan::Instance& instance_, Vulkan::Scheduler&
 TextureCache::~TextureCache() = default;
 
 void TextureCache::ProcessDownloadImages() {
+    // Both insertion sites are guarded by this immutable setting. When disabled,
+    // the queue is permanently empty; preserve all fence and guest write handling.
+    if (!readback_linear_images) {
+        return;
+    }
     std::unique_lock lk{download_images_mutex};
     for (const ImageId image_id : download_images) {
         DownloadImageMemory(image_id, DownloadMemoryFlags::Sync);
@@ -590,6 +596,7 @@ ImageId TextureCache::ExpandImage(const ImageInfo& info, ImageId image_id) {
 }
 
 ImageId TextureCache::FindImage(ImageDesc& desc, bool exact_fmt) {
+    HtlPm4::Sample timing{0xd0};
     const auto& info = desc.info;
 
     ASSERT(info.guest_address != 0);
@@ -705,6 +712,7 @@ ImageId TextureCache::FindImageFromRange(VAddr address, size_t size, bool ensure
 }
 
 ImageView& TextureCache::FindTexture(ImageId image_id, const ImageDesc& desc) {
+    HtlPm4::Sample timing{0xd1};
     Image& image = slot_images[image_id];
     if (desc.type == BindingType::Storage) {
         image.flags |= ImageFlagBits::GpuModified;
@@ -744,6 +752,7 @@ void TextureCache::UnregisterMeta(VAddr address, u64 owner_uid) {
 }
 
 ImageView& TextureCache::FindRenderTarget(ImageId image_id, const ImageDesc& desc) {
+    HtlPm4::Sample timing{0xd2};
     Image& image = slot_images[image_id];
     image.flags |= ImageFlagBits::GpuModified;
     if (readback_linear_images && (!image.info.props.is_tiled || image.info.size.width <= 8)) {

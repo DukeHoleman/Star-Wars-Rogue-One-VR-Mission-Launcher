@@ -12,6 +12,10 @@ layout (push_constant) uniform settings {
     float gamma;
     bool hdr;
     bool srgb_input;
+    float u_min;
+    float u_max;
+    uint stereo_mode;
+    bool linear_out;
 } pp;
 
 const float cutoff = 0.0031308, a = 1.055, b = 0.055, d = 12.92;
@@ -34,11 +38,22 @@ vec3 degamma(vec3 rgb) {
 }
 
 void main() {
-    vec4 color_linear = texture(texSampler, uv);
+    vec2 sample_uv = uv;
+    if (pp.stereo_mode == 1) sample_uv.x = mix(pp.u_min, pp.u_max, uv.x);
+    if (pp.stereo_mode == 2 && (uv.x < pp.u_min || uv.x >= pp.u_max)) {
+        color = vec4(0.0, 0.0, 0.0, 1.0);
+        return;
+    }
+    if (pp.stereo_mode != 0) {
+        float half_texel = 0.5 / float(textureSize(texSampler, 0).x);
+        sample_uv.x = clamp(sample_uv.x, pp.u_min + half_texel, pp.u_max - half_texel);
+    }
+    vec4 color_linear = texture(texSampler, sample_uv);
     if (pp.hdr) {
         color = color_linear;
     } else {
         if (pp.srgb_input) color_linear.rgb = degamma(color_linear.rgb);
         color = vec4(gamma(color_linear.rgb), color_linear.a);
     }
+    if (pp.linear_out && !pp.hdr) color.rgb = degamma(color.rgb);
 }

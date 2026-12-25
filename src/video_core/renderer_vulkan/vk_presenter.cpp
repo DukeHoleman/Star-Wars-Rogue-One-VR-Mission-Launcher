@@ -10,6 +10,9 @@
 #include "core/devtools/layer.h"
 #include "core/emulator_settings.h"
 #include "core/libraries/system/systemservice.h"
+#ifdef ENABLE_OPENXR_HOST
+#include "core/vr/openxr_host.h"
+#endif
 #include "imgui/friends_layer.h"
 #include "imgui/invitation_prompt_layer.h"
 #include "imgui/notifications_layer.h"
@@ -491,6 +494,21 @@ Presenter::Presenter(Frontend::WindowSDL& window_, AmdGpu::Liverpool* liverpool_
 
     fsr_pass.Create(device, instance.GetAllocator(), num_images);
     pp_pass.Create(device, swapchain.GetSurfaceFormat().format);
+    vr_exporter = std::make_unique<VrExporter>(instance, draw_scheduler);
+#ifdef ENABLE_OPENXR_HOST
+    if (vr_exporter->HasLocalHost()) {
+        hmd_pp_pass.Create(device, Core::Vr::OpenXrHost::FrameFormat);
+        Core::Vr::OpenXrHost::Instance().Start({
+            .instance = instance.GetInstance(),
+            .physical_device = instance.GetPhysicalDevice(),
+            .device = instance.GetDevice(),
+            .queue = instance.GetXrQueue(),
+            .queue_family = instance.GetGraphicsQueueFamilyIndex(),
+            .queue_index = instance.GetXrQueueIndex(),
+            .title_timeline = draw_scheduler.GetWorkSemaphore()->Handle(),
+        });
+    }
+#endif
 
     ImGui::Layer::AddLayer(Common::Singleton<Core::Devtools::Layer>::Instance());
     ImGui::Friends::Register();
@@ -499,6 +517,9 @@ Presenter::Presenter(Frontend::WindowSDL& window_, AmdGpu::Liverpool* liverpool_
 }
 
 Presenter::~Presenter() {
+#ifdef ENABLE_OPENXR_HOST
+    Core::Vr::OpenXrHost::Instance().Shutdown();
+#endif
     ImGui::InvitationPrompt::Unregister();
     ImGui::ShadNetNotify::Unregister();
     ImGui::Friends::Unregister();
@@ -747,6 +768,7 @@ Frame* Presenter::PrepareFrame(const Libraries::VideoOut::BufferAttributeGroup& 
     // the post process pass still sRGB encoded and has to be decoded there instead.
     pp_settings.srgb_input =
         attribute.attrib.pixel_format == Libraries::VideoOut::PixelFormat::A2R10G10B10Srgb;
+    draw_scheduler.InvalidateGraphicsPipeline();
     pp_pass.Render(cmdbuf, image_view, image_size, *frame, pp_settings);
 
     DebugState.game_resolution = {image_size.width, image_size.height};
@@ -765,6 +787,90 @@ Frame* Presenter::PrepareFrame(const Libraries::VideoOut::BufferAttributeGroup& 
     SubmitInfo info{};
     draw_scheduler.Flush(info);
     return frame;
+}
+
+HmdFrames Presenter::PrepareHmdFrame(std::span<const AmdGpu::Image, 2> eye_textures,
+                                     const Core::Vr::Fov& fov,
+                                     std::span<const Core::Vr::EyeUv, 2> eye_uv,
+                                     u32 packed_stereo_mode, u32 frame_id,
+                                     u32& eye_width, u32& eye_height) {
+    std::array<VideoCore::TextureCache::ImageDesc, 2> descs;
+    std::array<VideoCore::ImageId, 2> image_ids;
+    for (u32 eye = 0; eye < 2; ++eye) {
+        descs[eye] = VideoCore::TextureCache::ImageDesc{eye_textures[eye], Shader::ImageResource{}};
+        image_ids[eye] = texture_cache.FindImage(descs[eye]);
+        texture_cache.UpdateImage(image_ids[eye]);
+    }
+    const auto& image_info = texture_cache.GetImage(image_ids[0]).info;
+    eye_width = image_info.size.width;
+    eye_height = image_info.size.height;
+    Frame* frame = vr_exporter->Acquire(swapchain.GetSurfaceFormat().format);
+    const bool exported = frame != nullptr;
+    Frame* local = exported ? nullptr : vr_exporter->AcquireLocal(eye_width * 2, eye_height);
+    if (!frame) frame = GetRenderFrame();
+
+    draw_scheduler.EndRendering();
+    const auto cmdbuf = draw_scheduler.CommandBuffer();
+    for (const Frame* target : {frame, local}) {
+        if (!target) continue;
+        const vk::ImageMemoryBarrier2 barrier{
+            .srcStageMask = vk::PipelineStageFlagBits2::eColorAttachmentOutput,
+            .srcAccessMask = vk::AccessFlagBits2::eColorAttachmentRead,
+            .dstStageMask = vk::PipelineStageFlagBits2::eColorAttachmentOutput,
+            .dstAccessMask = vk::AccessFlagBits2::eColorAttachmentWrite,
+            .oldLayout = vk::ImageLayout::eUndefined,
+            .newLayout = vk::ImageLayout::eColorAttachmentOptimal,
+            .image = target->image,
+            .subresourceRange{.aspectMask = vk::ImageAspectFlagBits::eColor,
+                              .levelCount = 1, .layerCount = VK_REMAINING_ARRAY_LAYERS},
+        };
+        cmdbuf.pipelineBarrier2(vk::DependencyInfo{.imageMemoryBarrierCount = 1,
+                                                   .pImageMemoryBarriers = &barrier});
+    }
+    std::array<vk::ImageView, 2> views;
+    for (u32 eye = 0; eye < 2; ++eye) {
+        auto view_info = descs[eye].view_info;
+        view_info.mapping.a = AmdGpu::CompSwizzle::One;
+        auto& image = texture_cache.GetImage(image_ids[eye]);
+        views[eye] = *image.FindView(view_info).image_view;
+        runtime.Transit(&image, vk::ImageLayout::eShaderReadOnlyOptimal,
+                        vk::PipelineStageFlagBits2::eFragmentShader,
+                        vk::AccessFlagBits2::eShaderRead);
+    }
+    runtime.FlushBarriers();
+    auto settings = pp_settings;
+    settings.srgb_input = 0;
+    draw_scheduler.InvalidateGraphicsPipeline();
+    pp_pass.RenderEyes(cmdbuf, views, *frame, settings, packed_stereo_mode);
+    if (exported) vr_exporter->Finalize(frame, cmdbuf);
+    if (local) {
+        settings.linear_out = 1;
+        hmd_pp_pass.RenderEyes(cmdbuf, views, *local, settings, packed_stereo_mode);
+    }
+    for (Frame* target : {frame, local}) {
+        if (!target) continue;
+        target->ready_timeline = draw_scheduler.GetWorkSemaphore();
+        target->ready_semaphore = target->ready_timeline->Handle();
+        target->ready_tick = draw_scheduler.CurrentTick();
+    }
+    SubmitInfo submit{};
+    draw_scheduler.Flush(submit);
+    return {.shown = frame, .exported = local};
+}
+
+bool Presenter::DeliverHmdFrame(Frame* frame, const Core::Vr::PresentedFrame& info) {
+    if (!frame || frame->host_buffer < 0) return false;
+    vr_exporter->Deliver(frame, info);
+    return true;
+}
+
+bool Presenter::IsFrameFinished(const Frame* frame) {
+    return !frame || (frame->ready_timeline && frame->ready_timeline->IsFree(frame->ready_tick));
+}
+
+bool Presenter::IsGpuBusy() {
+    const u64 tick = draw_scheduler.CurrentTick();
+    return tick > 1 && !draw_scheduler.GetWorkSemaphore()->IsFree(tick - 1);
 }
 
 Frame* Presenter::PrepareBlankFrame(bool present_thread) {

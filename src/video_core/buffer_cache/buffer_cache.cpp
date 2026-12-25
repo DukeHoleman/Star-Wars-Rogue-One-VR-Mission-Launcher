@@ -5,7 +5,9 @@
 #include <magic_enum/magic_enum.hpp>
 #include <xxhash.h>
 
+#include "video_core/amdgpu/htl_pm4_stats.h"
 #include "common/alignment.h"
+#include "common/elf_info.h"
 #include "core/debug_state.h"
 #include "core/memory.h"
 #include "video_core/amdgpu/liverpool.h"
@@ -214,6 +216,7 @@ void BufferCache::DownloadMemory(const Buffer* arena, VAddr device_addr, u64 siz
 
 std::pair<const Buffer*, u64> BufferCache::ObtainBuffer(VAddr device_addr, u32 size,
                                                         ObtainBufferFlags flags) {
+    HtlPm4::Sample timing{0xd3};
     const bool is_written = True(flags & ObtainBufferFlags::IsWritten);
     const bool is_texel_buffer = True(flags & ObtainBufferFlags::IsTexelBuffer);
     const bool skip_stream_buffer = True(flags & ObtainBufferFlags::IgnoreStreamBuffer);
@@ -412,6 +415,7 @@ void BufferCache::EnsureResident(const Buffer* arena, u64 first_block, u64 last_
     ArenaBinds* binds = BindsForArena(arena);
     auto* bda_addrs = reinterpret_cast<vk::DeviceAddress*>(staging.mapped);
     u64 offset = staging.offset;
+    static const bool htl = Common::ElfInfo::Instance().GameSerial() == "CUSA05018";
     for (const auto& range : bind_ranges) {
         Backing backing;
         backing.start = range.start;
@@ -420,7 +424,11 @@ void BufferCache::EnsureResident(const Buffer* arena, u64 first_block, u64 last_
         backing.offset = memory_offset >> block_shift;
         resident_ranges.Add(backing);
 
-        LOG_INFO(Render, "Making range start={}, end={} resident", backing.start, backing.end);
+        if (htl) {
+            LOG_DEBUG(Render, "Making range start={}, end={} resident", backing.start, backing.end);
+        } else {
+            LOG_INFO(Render, "Making range start={}, end={} resident", backing.start, backing.end);
+        }
 
         const auto& bind = binds->binds.emplace_back(vk::SparseMemoryBind{
             .resourceOffset = (range.start << block_shift) - arena->cpu_addr,
@@ -449,6 +457,7 @@ void BufferCache::EnsureResident(const Buffer* arena, u64 first_block, u64 last_
 
 bool BufferCache::SynchronizeMemory(const Buffer* arena, VAddr device_addr, u32 size,
                                     bool is_written, bool is_texel_buffer) {
+    HtlPm4::Sample timing{0xd4};
     boost::container::small_vector<vk::BufferCopy, 4> copies;
     size_t total_size_bytes{};
     memory_tracker->ForEachUploadRange(device_addr, size, is_written, [&](u64 addr, u64 size) {

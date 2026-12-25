@@ -1,4 +1,4 @@
-﻿// SPDX-FileCopyrightText: Copyright 2024-2026 shadPS4 Emulator Project
+// SPDX-FileCopyrightText: Copyright 2024-2026 shadPS4 Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include <algorithm>
@@ -11,6 +11,8 @@
 #include <SDL3/SDL.h>
 
 #include "common/logging/log.h"
+#include "common/singleton.h"
+#include "core/vr/vr_runtime.h"
 #include "core/emulator_settings.h"
 #include "core/libraries/kernel/time.h"
 #include "core/libraries/system/userservice.h"
@@ -58,6 +60,19 @@ void CalculateOrientation(const Libraries::Pad::OrbisFVector3& angular_velocity,
 
 } // namespace
 
+static void NoteViewButtons(const GameController* controller, OrbisPadButtonDataOffset before,
+                            OrbisPadButtonDataOffset after) {
+    if ((*Common::Singleton<GameControllers>::Instance())[0] != controller) return;
+    const auto changed = [&](OrbisPadButtonDataOffset button, Core::Vr::Runtime::PadButton gesture) {
+        const auto mask = std::to_underlying(button);
+        const bool was = (std::to_underlying(before) & mask) != 0;
+        const bool now = (std::to_underlying(after) & mask) != 0;
+        if (was != now) Core::Vr::Runtime::Instance().NotePadButton(gesture, now);
+    };
+    changed(OrbisPadButtonDataOffset::Cross, Core::Vr::Runtime::PadButton::Cross);
+    changed(OrbisPadButtonDataOffset::Options, Core::Vr::Runtime::PadButton::Options);
+}
+
 GameController::GameController() : m_states_queue(64) {}
 
 State GameController::ReadState() {
@@ -95,16 +110,72 @@ int GameController::ReadStates(State* states, int states_num) {
 }
 
 void GameController::Button(OrbisPadButtonDataOffset button, bool is_pressed) {
-    std::lock_guard lock{m_state_mutex};
-    m_state.OnButton(button, is_pressed);
-    PushStateLocked();
+    OrbisPadButtonDataOffset before, after;
+    {
+        std::lock_guard lock{m_state_mutex};
+        if (m_headset_plays) return;
+        before = m_state.buttonsState;
+        m_state.OnButton(button, is_pressed);
+        after = m_state.buttonsState;
+        PushStateLocked();
+    }
+    NoteViewButtons(this, before, after);
 }
 
 void GameController::Axis(Input::Axis axis, int value, bool smooth) {
     std::lock_guard lock{m_state_mutex};
+    if (m_headset_plays) return;
     const u64 timestamp = Libraries::Kernel::sceKernelGetProcessTime();
     m_state.OnAxis(axis, value, timestamp, smooth);
     PushStateLocked(timestamp);
+}
+
+void GameController::SetHeadsetPlays(bool plays) {
+    OrbisPadButtonDataOffset before;
+    {
+        std::lock_guard lock{m_state_mutex};
+        if (m_headset_plays == plays) return;
+        m_headset_plays = plays;
+        before = m_state.buttonsState;
+        m_state.buttonsState = {};
+        const auto timestamp = Libraries::Kernel::sceKernelGetProcessTime();
+        constexpr std::array<int, 6> rest{128, 128, 128, 128, 0, 0};
+        for (int i = 0; i < 6; ++i) m_state.OnAxis(static_cast<Input::Axis>(i), rest[i], timestamp, false);
+        m_state.OnTouchpad(0, false, 0.5f, 0.5f);
+        m_touch_down_timestamp = 0;
+        if (plays && !m_state.connected) {
+            m_state.connected = true;
+            if (++m_state.connected_count == 0) m_state.connected_count = 1;
+        }
+        PushStateLocked(timestamp);
+    }
+    NoteViewButtons(this, before, {});
+}
+
+void GameController::ApplyHeadsetState(OrbisPadButtonDataOffset buttons,
+                                        const std::array<int, 6>& axes, bool touch_down,
+                                        float x, float y) {
+    OrbisPadButtonDataOffset before;
+    {
+        std::lock_guard lock{m_state_mutex};
+        if (!m_headset_plays) return;
+        const auto timestamp = Libraries::Kernel::sceKernelGetProcessTime();
+        before = m_state.buttonsState;
+        m_state.buttonsState = buttons;
+        for (int i = 0; i < 6; ++i) m_state.OnAxis(static_cast<Input::Axis>(i), axes[i], timestamp, false);
+        const bool was_touching = m_state.touchpad[0].state || m_state.touchpad[1].state;
+        auto& touch = m_state.touchpad[0];
+        if (touch_down && !touch.state) {
+            touch.ID = m_next_touch_id;
+            m_next_touch_id = m_next_touch_id == 127 ? 1 : m_next_touch_id + 1;
+        }
+        m_state.OnTouchpad(0, touch_down, x, y);
+        const bool is_touching = m_state.touchpad[0].state || m_state.touchpad[1].state;
+        if (!was_touching && is_touching) m_touch_down_timestamp = timestamp;
+        else if (was_touching && !is_touching) m_touch_down_timestamp = 0;
+        PushStateLocked(timestamp);
+    }
+    NoteViewButtons(this, before, buttons);
 }
 
 void GameController::UpdateGyro(const float gyro[3]) {
@@ -118,8 +189,13 @@ void GameController::UpdateAcceleration(const float acceleration[3]) {
 }
 
 void GameController::PollState() {
-    std::lock_guard lock{m_state_mutex};
-    PushStateLocked();
+    {
+        std::lock_guard lock{m_state_mutex};
+        PushStateLocked();
+    }
+    if ((*Common::Singleton<GameControllers>::Instance())[0] == this) {
+        Core::Vr::Runtime::Instance().PollViewGestures();
+    }
 }
 
 void GameController::ResetOrientation() {
@@ -135,6 +211,7 @@ void GameController::SetTouchpadState(int touch_index, bool touch_down, float x,
     }
 
     std::lock_guard lock{m_state_mutex};
+    if (m_headset_plays) return;
     const u64 timestamp = Libraries::Kernel::sceKernelGetProcessTime();
     const bool was_pressed = m_state.touchpad[0].state || m_state.touchpad[1].state;
     auto& touch = m_state.touchpad[touch_index];
@@ -386,3 +463,4 @@ std::optional<u8> GameControllers::GetControllerIndexFromControllerID(s32 contro
 }
 
 } // namespace Input
+

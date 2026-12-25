@@ -15,6 +15,8 @@ class SymbolsResolver;
 namespace Libraries::Camera {
 
 extern bool g_library_opened;
+bool IsVirtualCamera();
+bool IsCameraConnected();
 extern s32 g_firmware_version;
 
 constexpr s32 ORBIS_CAMERA_MAX_DEVICE_NUM = 2;
@@ -97,6 +99,7 @@ struct OrbisCameraExposureGain {
     u32 gain;
     u32 mode;
 };
+extern OrbisCameraExposureGain g_virtual_exposure_gain[ORBIS_CAMERA_MAX_DEVICE_NUM];
 
 struct OrbisCameraWhiteBalance {
     u32 whiteBalanceControl;

@@ -20,6 +20,7 @@ enum class Class {
     Core,              ///< LLE emulation core
     Core_Linker,       ///< The module linker
     Core_Devices,      ///< Devices emulation
+    Core_Vr,           ///< Local VR host
     Config,            ///< Emulator configuration (including commandline)
     Debug,             ///< Debugging tools
     Kernel,            ///< The HLE implementation of the PS4 kernel.
@@ -100,6 +101,7 @@ enum class Class {
     Lib_NpParty,             ///< The LibSceNpParty implementation
     Lib_NpPartner,           ///< The LibSceNpPartner implementation
     Lib_Zlib,                ///< The LibSceZlib implementation.
+    Lib_SocialScreen,        ///< The LibSceSocialScreen implementation.
     Lib_Hmd,                 ///< The LibSceHmd implementation.
     Lib_HmdSetupDialog,      ///< The LibSceHmdSetupDialog implementation.
     Lib_SigninDialog,        ///< The LibSigninDialog implementation.

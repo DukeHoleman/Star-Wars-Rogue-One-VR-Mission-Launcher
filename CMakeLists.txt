@@ -40,6 +40,7 @@ option(ENABLE_DISCORD_RPC "Enable the Discord RPC integration" ON)
 option(ENABLE_UPDATER "Enables the options to updater" ON)
 option(ENABLE_TESTS "Build unit tests (requires GTest)" OFF)
 option(ENABLE_SYSTEM_LIBRARIES "Enable building against system libraries" OFF)
+cmake_dependent_option(ENABLE_OPENXR "Enable the local OpenXR VR host" ON "WIN32 OR CMAKE_SYSTEM_NAME STREQUAL \"Linux\"" OFF)
 
 # First, determine whether to use CMAKE_OSX_ARCHITECTURES or CMAKE_SYSTEM_PROCESSOR.
 if (APPLE AND CMAKE_OSX_ARCHITECTURES)
@@ -715,7 +716,8 @@ set(ZLIB_LIB src/core/libraries/zlib/zlib.cpp
              src/core/libraries/zlib/zlib_error.h
 )
 
-set(VR_LIBS  src/core/libraries/hmd/hmd.cpp
+set(VR_LIBS  src/core/libraries/social_screen/social_screen.cpp
+             src/core/libraries/hmd/hmd.cpp
              src/core/libraries/hmd/hmd_reprojection.cpp
              src/core/libraries/hmd/hmd_distortion.cpp
              src/core/libraries/hmd/hmd.h
@@ -723,7 +725,13 @@ set(VR_LIBS  src/core/libraries/hmd/hmd.cpp
              src/core/libraries/hmd/hmd_setup_dialog.h
              src/core/libraries/vr_tracker/vr_tracker.cpp
              src/core/libraries/vr_tracker/vr_tracker.h
+             src/core/vr/vr_host_link.cpp
+             src/core/vr/vr_runtime.cpp
+             src/core/guest_cpu/guest_watchdog.cpp
 )
+if (ENABLE_OPENXR)
+    list(APPEND VR_LIBS src/core/vr/openxr_host.cpp)
+endif()
 
 set(MISC_LIBS  src/core/libraries/screenshot/screenshot.cpp
                src/core/libraries/screenshot/screenshot.h
@@ -1194,6 +1202,7 @@ set(VIDEO_CORE src/video_core/amdgpu/cb_db_extent.h
                src/video_core/renderer_vulkan/vk_platform.cpp
                src/video_core/renderer_vulkan/vk_platform.h
                src/video_core/renderer_vulkan/vk_presenter.cpp
+               src/video_core/renderer_vulkan/vk_vr_exporter.cpp
                src/video_core/renderer_vulkan/vk_presenter.h
                src/video_core/renderer_vulkan/vk_rasterizer.cpp
                src/video_core/renderer_vulkan/vk_rasterizer.h
@@ -1344,6 +1353,10 @@ add_executable(shadps4
 create_target_directory_groups(shadps4)
 
 target_link_libraries(shadps4 PRIVATE spdlog::spdlog)
+if (ENABLE_OPENXR)
+    target_compile_definitions(shadps4 PRIVATE ENABLE_OPENXR_HOST)
+    target_link_libraries(shadps4 PRIVATE OpenXR::openxr_loader)
+endif()
 target_link_libraries(shadps4 PRIVATE magic_enum::magic_enum fmt::fmt toml11::toml11 tsl::robin_map xbyak::xbyak Tracy::TracyClient RenderDoc::API FFmpeg::ffmpeg Dear_ImGui ImGuiFileDialog gcn half::half ZLIB::ZLIB PNG::PNG minimp3 dr_flac)
 target_link_libraries(shadps4 PRIVATE Boost::headers GPUOpen::VulkanMemoryAllocator LibAtrac9 sirit Vulkan::Headers xxHash::xxhash Zydis::Zydis SDL3::SDL3 pugixml::pugixml)
 target_link_libraries(shadps4 PRIVATE stb::headers lfreist-hwinfo::hwinfo nlohmann_json::nlohmann_json miniz::miniz fdk-aac CLI11::CLI11 OpenAL::OpenAL Cpp_Httplib miniupnpc::miniupnpc)

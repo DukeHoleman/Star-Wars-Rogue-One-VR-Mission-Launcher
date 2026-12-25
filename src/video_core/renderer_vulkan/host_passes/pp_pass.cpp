@@ -279,4 +279,58 @@ void PostProcessingPass::Render(vk::CommandBuffer cmdbuf, vk::ImageView input,
     }
 }
 
+void PostProcessingPass::RenderEyes(vk::CommandBuffer cmdbuf,
+                                     const std::array<vk::ImageView, 2>& inputs, Frame& frame,
+                                     Settings settings, u32 packed_stereo_mode) {
+    const vk::RenderingAttachmentInfo attachment{
+        .imageView = frame.image_view,
+        .imageLayout = vk::ImageLayout::eColorAttachmentOptimal,
+        .loadOp = vk::AttachmentLoadOp::eClear,
+        .storeOp = vk::AttachmentStoreOp::eStore,
+    };
+    const vk::RenderingInfo rendering{
+        .renderArea{.extent{frame.width, frame.height}},
+        .layerCount = 1,
+        .colorAttachmentCount = 1,
+        .pColorAttachments = &attachment,
+    };
+    cmdbuf.beginRendering(rendering);
+    cmdbuf.bindPipeline(vk::PipelineBindPoint::eGraphics, *pipeline);
+    const u32 half_width = frame.width / 2;
+    for (u32 eye = 0; eye < 2; ++eye) {
+        const vk::DescriptorImageInfo image_info{.sampler = *sampler,
+            .imageView = inputs[eye], .imageLayout = vk::ImageLayout::eShaderReadOnlyOptimal};
+        const vk::WriteDescriptorSet write{.dstBinding = 0, .descriptorCount = 1,
+            .descriptorType = vk::DescriptorType::eCombinedImageSampler, .pImageInfo = &image_info};
+        const vk::Viewport viewport{.x = static_cast<float>(eye * half_width),
+            .width = static_cast<float>(half_width), .height = static_cast<float>(frame.height),
+            .minDepth = 0.0f, .maxDepth = 1.0f};
+        const vk::Rect2D scissor{.offset{static_cast<s32>(eye * half_width), 0},
+                                 .extent{half_width, frame.height}};
+        settings.u_min = eye == 0 ? 0.0f : 0.5f;
+        settings.u_max = eye == 0 ? 0.5f : 1.0f;
+        settings.stereo_mode = packed_stereo_mode;
+        cmdbuf.setViewport(0, viewport);
+        cmdbuf.setScissor(0, scissor);
+        cmdbuf.pushDescriptorSetKHR(vk::PipelineBindPoint::eGraphics, *pipeline_layout, 0, write);
+        cmdbuf.pushConstants(*pipeline_layout, vk::ShaderStageFlagBits::eFragment, 0,
+                             sizeof(Settings), &settings);
+        cmdbuf.draw(3, 1, 0, 0);
+    }
+    cmdbuf.endRendering();
+    const vk::ImageMemoryBarrier2 post_barrier{
+        .srcStageMask = vk::PipelineStageFlagBits2::eColorAttachmentOutput,
+        .srcAccessMask = vk::AccessFlagBits2::eColorAttachmentWrite,
+        .dstStageMask = vk::PipelineStageFlagBits2::eFragmentShader,
+        .dstAccessMask = vk::AccessFlagBits2::eShaderRead,
+        .oldLayout = vk::ImageLayout::eColorAttachmentOptimal,
+        .newLayout = vk::ImageLayout::eGeneral,
+        .image = frame.image,
+        .subresourceRange{.aspectMask = vk::ImageAspectFlagBits::eColor,
+                          .levelCount = 1, .layerCount = 1},
+    };
+    cmdbuf.pipelineBarrier2(vk::DependencyInfo{.imageMemoryBarrierCount = 1,
+                                               .pImageMemoryBarriers = &post_barrier});
+}
+
 } // namespace Vulkan::HostPasses

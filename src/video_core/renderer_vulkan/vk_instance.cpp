@@ -1,6 +1,12 @@
 // SPDX-FileCopyrightText: Copyright 2024 shadPS4 Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include <algorithm>
+#include <bit>
+#include <cstdlib>
+#ifdef ENABLE_BACHATA_RUNTIME
+#include <unistd.h>
+#endif
 #include <boost/container/static_vector.hpp>
 #include <fmt/format.h>
 #include <fmt/ranges.h>
@@ -8,6 +14,9 @@
 #include "common/assert.h"
 #include "common/debug.h"
 #include "common/types.h"
+#ifdef ENABLE_OPENXR_HOST
+#include "core/vr/openxr_host.h"
+#endif
 #include "imgui/renderer/imgui_core.h"
 #include "sdl_window.h"
 #include "video_core/renderdoc.h"
@@ -106,6 +115,25 @@ Instance::Instance(Frontend::WindowSDL& window, s32 physical_device_index,
     ASSERT_MSG(num_physical_devices > 0, "No physical devices found");
     LOG_INFO(Render_Vulkan, "Found {} physical devices", num_physical_devices);
 
+#ifdef ENABLE_OPENXR_HOST
+    // A headset of the machine's own is driven from one graphics card, and takes pictures from
+    // nowhere else.
+    if (const vk::PhysicalDevice headset_device =
+            Core::Vr::OpenXrHost::Instance().PreferredPhysicalDevice(*instance)) {
+        const auto it = std::ranges::find(physical_devices, headset_device);
+        if (it != physical_devices.end()) {
+            const s32 index = static_cast<s32>(std::distance(physical_devices.begin(), it));
+            if (physical_device_index >= 0 && physical_device_index != index) {
+                LOG_WARNING(Render_Vulkan,
+                            "The headset is driven by graphics card {}, which is used instead "
+                            "of the configured {}",
+                            index, physical_device_index);
+            }
+            physical_device_index = index;
+        }
+    }
+#endif
+
     if (physical_device_index < 0) {
         std::vector<
             std::tuple<size_t, vk::PhysicalDeviceProperties2, vk::PhysicalDeviceMemoryProperties>>
@@ -165,6 +193,12 @@ Instance::Instance(Frontend::WindowSDL& window, s32 physical_device_index,
     available_extensions = GetSupportedExtensions(physical_device);
     format_properties = GetFormatProperties(physical_device);
     properties = physical_device.getProperties();
+    // Multisampling is what costs a mobile GPU the most; this trades edge quality for speed.
+    if (const char* max_msaa = std::getenv("SHADPS4_MAX_MSAA")) {
+        const u32 max_samples = std::clamp(static_cast<u32>(std::atoi(max_msaa)), 1u, 64u);
+        sample_count_cap = vk::SampleCountFlags{std::bit_floor(max_samples) * 2 - 1};
+        LOG_INFO(Render_Vulkan, "Multisampling limited to {} samples", std::bit_floor(max_samples));
+    }
     memory_properties = physical_device.getMemoryProperties();
     CollectDeviceParameters();
     if (properties.apiVersion >= VK_API_VERSION_1_2 &&
@@ -238,7 +272,13 @@ bool Instance::CreateDevice() {
         return false;
     }
 
-    boost::container::static_vector<const char*, 32> enabled_extensions;
+#ifdef ENABLE_OPENXR_HOST
+    // What the runtime of the machine's own headset wants of a device it is handed pictures
+    // by. (The names have to outlive the making of the device.)
+    const std::vector<std::string> headset_extensions =
+        Core::Vr::OpenXrHost::Instance().VulkanDeviceExtensions();
+#endif
+    boost::container::static_vector<const char*, 96> enabled_extensions;
     const auto add_extension = [&](std::string_view extension) -> bool {
         const auto result =
             std::find_if(available_extensions.begin(), available_extensions.end(),
@@ -321,8 +361,34 @@ bool Instance::CreateDevice() {
     image_load_store_lod = add_extension(VK_AMD_SHADER_IMAGE_LOAD_STORE_LOD_EXTENSION_NAME);
     amd_gcn_shader = add_extension(VK_AMD_GCN_SHADER_EXTENSION_NAME);
     amd_shader_trinary_minmax = add_extension(VK_AMD_SHADER_TRINARY_MINMAX_EXTENSION_NAME);
-    nv_framebuffer_mixed_samples = add_extension(VK_NV_FRAMEBUFFER_MIXED_SAMPLES_EXTENSION_NAME);
-    amd_mixed_attachment_samples = add_extension(VK_AMD_MIXED_ATTACHMENT_SAMPLES_EXTENSION_NAME);
+    // Mobile GPUs have neither extension. SHADPS4_NO_MIXED_SAMPLES forces the same fallback on
+    // a desktop GPU so that path can be exercised without the device.
+    if (std::getenv("SHADPS4_NO_MIXED_SAMPLES") == nullptr) {
+        nv_framebuffer_mixed_samples =
+            add_extension(VK_NV_FRAMEBUFFER_MIXED_SAMPLES_EXTENSION_NAME);
+        amd_mixed_attachment_samples =
+            add_extension(VK_AMD_MIXED_ATTACHMENT_SAMPLES_EXTENSION_NAME);
+    }
+    // With NVIDIA's mixed samples a colour sample is covered wherever any raster sample it
+    // stands for is: what the coverage can be narrowed to (GraphicsPipeline: the seams of
+    // blended quads).
+    if (nv_framebuffer_mixed_samples &&
+        std::ranges::find(available_extensions, VK_NV_COVERAGE_REDUCTION_MODE_EXTENSION_NAME) !=
+            available_extensions.end() &&
+        physical_device
+            .getFeatures2<vk::PhysicalDeviceFeatures2,
+                          vk::PhysicalDeviceCoverageReductionModeFeaturesNV>()
+            .get<vk::PhysicalDeviceCoverageReductionModeFeaturesNV>()
+            .coverageReductionMode) {
+        auto combinations = physical_device.getSupportedFramebufferMixedSamplesCombinationsNV();
+        if (combinations.result == vk::Result::eSuccess &&
+            add_extension(VK_NV_COVERAGE_REDUCTION_MODE_EXTENSION_NAME)) {
+            coverage_reduction = true;
+            coverage_combinations = std::move(combinations.value);
+        }
+        LOG_INFO(Render_Vulkan, "Coverage reduction: {} ({} combinations of samples)",
+                 coverage_reduction, coverage_combinations.size());
+    }
     shader_atomic_float = add_extension(VK_EXT_SHADER_ATOMIC_FLOAT_EXTENSION_NAME);
     shader_atomic_float2 = add_extension(VK_EXT_SHADER_ATOMIC_FLOAT_2_EXTENSION_NAME);
     if (shader_atomic_float2) {
@@ -364,6 +430,16 @@ bool Instance::CreateDevice() {
         LOG_INFO(Render_Vulkan, "- shaderSubgroupClock: {}",
                  shader_clock_features.shaderSubgroupClock);
     }
+    external_memory_dma_buf = add_extension(VK_KHR_EXTERNAL_MEMORY_FD_EXTENSION_NAME) &&
+                              add_extension(VK_EXT_EXTERNAL_MEMORY_DMA_BUF_EXTENSION_NAME);
+#ifdef ENABLE_OPENXR_HOST
+    for (const std::string& name : headset_extensions) {
+        if (std::ranges::none_of(enabled_extensions,
+                                 [&](const char* enabled) { return name == enabled; })) {
+            add_extension(name);
+        }
+    }
+#endif
     const bool calibrated_timestamps =
         TRACY_GPU_ENABLED ? add_extension(VK_EXT_CALIBRATED_TIMESTAMPS_EXTENSION_NAME) : false;
 
@@ -387,10 +463,18 @@ bool Instance::CreateDevice() {
         return false;
     }
 
+#ifdef ENABLE_OPENXR_HOST
+    // A second queue of the same family, where there is one, for a headset's runtime (see
+    // GetXrQueue).
+    static constexpr std::array queue_priorities = {1.0f, 1.0f};
+#else
     static constexpr std::array queue_priorities = {1.0f};
+#endif
+    const u32 queue_count = std::min<u32>(family_properties[queue_family_index].queueCount,
+                                          static_cast<u32>(queue_priorities.size()));
     const vk::DeviceQueueCreateInfo queue_info = {
         .queueFamilyIndex = queue_family_index,
-        .queueCount = static_cast<u32>(queue_priorities.size()),
+        .queueCount = queue_count,
         .pQueuePriorities = queue_priorities.data(),
     };
 
@@ -468,6 +552,9 @@ bool Instance::CreateDevice() {
             .maintenance4 = vk13_features.maintenance4,
         },
         // Extensions
+        vk::PhysicalDeviceCoverageReductionModeFeaturesNV{
+            .coverageReductionMode = true,
+        },
         vk::PhysicalDeviceCustomBorderColorFeaturesEXT{
             .customBorderColors = true,
             .customBorderColorWithoutFormat = true,
@@ -546,6 +633,9 @@ bool Instance::CreateDevice() {
         },
     };
 
+    if (!coverage_reduction) {
+        device_chain.unlink<vk::PhysicalDeviceCoverageReductionModeFeaturesNV>();
+    }
     if (!custom_border_color) {
         device_chain.unlink<vk::PhysicalDeviceCustomBorderColorFeaturesEXT>();
     }
@@ -610,6 +700,8 @@ bool Instance::CreateDevice() {
 
     graphics_queue = device->getQueue(queue_family_index, 0);
     present_queue = device->getQueue(queue_family_index, 0);
+    xr_queue_index = queue_count > 1 ? 1 : 0;
+    xr_queue = device->getQueue(queue_family_index, xr_queue_index);
 
     if (calibrated_timestamps) {
         const auto [time_domains_result, time_domains] =
@@ -657,6 +749,11 @@ void Instance::CreateAllocator() {
                                                   : VmaAllocatorCreateFlags{},
         .physicalDevice = physical_device,
         .device = *device,
+#ifdef ENABLE_BACHATA_RUNTIME
+        // The default block is a quarter of a gigabyte, which the kernel drivers of phones and
+        // headsets back with real pages whether anything has been placed in it or not.
+        .preferredLargeHeapBlockSize = 32ULL << 20,
+#endif
         .pVulkanFunctions = &functions,
         .instance = *instance,
         .vulkanApiVersion = TargetVulkanApiVersion,
@@ -794,7 +891,7 @@ void Instance::CollectToolingInfo() const {
     }
 }
 
-u64 Instance::GetDeviceMemoryUsage() const {
+u64 Instance::GetDeviceMemoryUsage(u64* budget) const {
     vk::PhysicalDeviceMemoryBudgetPropertiesEXT memory_budget_props{};
     vk::PhysicalDeviceMemoryProperties2 props = {
         .pNext = &memory_budget_props,
@@ -802,8 +899,13 @@ u64 Instance::GetDeviceMemoryUsage() const {
     physical_device.getMemoryProperties2(&props);
 
     u64 total_usage = 0;
+    u64 total_budget = 0;
     for (const size_t heap : valid_heaps) {
         total_usage += memory_budget_props.heapUsage[heap];
+        total_budget += memory_budget_props.heapBudget[heap];
+    }
+    if (budget != nullptr) {
+        *budget = total_budget;
     }
     return total_usage;
 }

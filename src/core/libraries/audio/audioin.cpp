@@ -7,6 +7,7 @@
 #include "audioin_error.h"
 #include "common/logging/log.h"
 #include "core/libraries/audio/audioin.h"
+#include "input/scripted_input.h"
 #include "core/libraries/error_codes.h"
 #include "core/libraries/libs.h"
 
@@ -221,7 +222,21 @@ int PS4_SYSV_ABI sceAudioInInput(s32 handle, void* dest) {
     }
 
     std::scoped_lock lock{port->mutex};
-    return port->impl->Read(dest);
+    const int frames = port->impl->Read(dest);
+    const float level = Input::ScriptedMicrophoneLevel();
+    if (frames > 0 && level > 0.0f) {
+        static thread_local u32 random_state = 0x2545f491;
+        auto* samples = static_cast<s16*>(dest);
+        const u32 count = static_cast<u32>(frames) * port->channels_num;
+        for (u32 i = 0; i < count; ++i) {
+            random_state ^= random_state << 13;
+            random_state ^= random_state >> 17;
+            random_state ^= random_state << 5;
+            const float unit = static_cast<float>(random_state >> 8) / 8388608.0f - 1.0f;
+            samples[i] = static_cast<s16>(unit * level * 1.7320508f * 32767.0f);
+        }
+    }
+    return frames;
 }
 
 int PS4_SYSV_ABI sceAudioInGetSilentState(s32 handle) {

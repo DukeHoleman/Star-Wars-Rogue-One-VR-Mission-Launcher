@@ -4,10 +4,12 @@
 #include "common/debug.h"
 #include "core/debug_state.h"
 #include "core/emulator_settings.h"
+#include "core/vr/htl6_clip_diag.h"
 #include "core/memory.h"
 #include "shader_recompiler/resource.h"
 #include "shader_recompiler/runtime_info.h"
 #include "video_core/amdgpu/liverpool.h"
+#include "video_core/amdgpu/htl_pm4_stats.h"
 #include "video_core/buffer_cache/buffer.h"
 #include "video_core/buffer_cache/buffer_cache.h"
 #include "video_core/renderer_vulkan/liverpool_to_vk.h"
@@ -191,28 +193,84 @@ void Rasterizer::Draw(bool is_indexed, u32 index_offset) {
     }
 
     const auto& regs = liverpool->regs;
-    const GraphicsPipeline* pipeline = pipeline_cache.GetGraphicsPipeline();
+    static const bool early_prepass = [] {
+        const char* value = std::getenv("SHADPS4_HTL_PERF_EARLY_PREPASS");
+        return value && std::string_view{value} == "1";
+    }();
+    static const bool verify_prepass = [] {
+        const char* value = std::getenv("SHADPS4_HTL_PERF_VERIFY_PREPASS");
+        return value && std::string_view{value} == "1";
+    }();
+    static const bool skip_htl_prepass = [] {
+        const char* value = std::getenv("SHADPS4_HTL9_SKIP_PREPASS");
+        return value && std::string_view{value} == "1";
+    }();
+    static const u32* known_prepass_code = nullptr;
+    static u32 verified_candidates = 0;
+    static bool early_rejected = false;
+    bool early_candidate = false;
+    if (early_prepass && !early_rejected && skip_htl_prepass &&
+        Core::Vr::Htl6::TraceEnabled() && Core::Vr::Htl6::Gameplay() &&
+        regs.depth_control.depth_enable && regs.depth_control.depth_write_enable &&
+        regs.stage_enable.raw == AmdGpu::ShaderStageEnable::VgtStages::Vs &&
+        !regs.ps_program.Address<u32*>() && known_prepass_code &&
+        regs.vs_program.Address<u32*>() == known_prepass_code) {
+        early_candidate = AmdGpu::GetParams(regs.vs_program).hash == 0x74c1c24eaef4e324ull;
+    }
+    if (early_candidate && !verify_prepass && verified_candidates >= 256) return;
+    const GraphicsPipeline* pipeline;
+    { HtlPm4::Sample sample{0xf0}; pipeline = pipeline_cache.GetGraphicsPipeline(); }
+    if (early_candidate) {
+        const auto* vs = pipeline ? pipeline->GetStages()[static_cast<u32>(Shader::SwStage::Vertex)] : nullptr;
+        const auto* fs = pipeline ? pipeline->GetStages()[static_cast<u32>(Shader::SwStage::Fragment)] : nullptr;
+        if (!vs || vs->pgm_hash != 0x74c1c24eaef4e324ull || fs) {
+            early_rejected = true;
+            LOG_WARNING(Render_Vulkan, "HTL early prepass disabled: pipeline mismatch");
+        } else if (++verified_candidates == 256) {
+            LOG_INFO(Render_Vulkan, "HTL early prepass: 256 candidates matched the pipeline");
+        }
+    }
     if (!pipeline) {
         return;
     }
 
-    PrepareRenderState(pipeline);
-    if (!BindResources(pipeline)) {
+    // Guest shader identity comes from BinaryInfo::shader_hash in both trees; the
+    // internal pipeline hash is not used. The live title still needs to confirm it.
+    if (skip_htl_prepass && Core::Vr::Htl6::TraceEnabled() && Core::Vr::Htl6::Gameplay() &&
+        regs.depth_control.depth_enable && regs.depth_control.depth_write_enable) {
+        const auto* vs = pipeline->GetStages()[static_cast<u32>(Shader::SwStage::Vertex)];
+        const auto* fs = pipeline->GetStages()[static_cast<u32>(Shader::SwStage::Fragment)];
+        if (vs && vs->pgm_hash == 0x74c1c24eaef4e324ull && !fs) {
+            if (early_prepass && regs.stage_enable.raw == AmdGpu::ShaderStageEnable::VgtStages::Vs &&
+                !regs.ps_program.Address<u32*>()) known_prepass_code = regs.vs_program.Address<u32*>();
+            static u64 skipped = 0;
+            if (++skipped <= 5) {
+                LOG_INFO(Render_Vulkan, "HTL v021 skipped candidate depth-only VS={:#x} count={}",
+                         vs->pgm_hash, skipped);
+            }
+            return;
+        }
+    }
+
+    { HtlPm4::Sample sample{0xf1}; PrepareRenderState(pipeline); }
+    bool resources_bound;
+    { HtlPm4::Sample sample{0xf2}; resources_bound = BindResources(pipeline); }
+    if (!resources_bound) {
         return;
     }
-    const auto state = BeginRendering(pipeline);
+    const auto state = [&] { HtlPm4::Sample sample{0xf3}; return BeginRendering(pipeline); }();
 
-    BindVertexBuffers(pipeline);
+    { HtlPm4::Sample sample{0xf4}; BindVertexBuffers(pipeline); }
     if (is_indexed) {
-        BindIndexBuffer(index_offset);
+        HtlPm4::Sample sample{0xf5}; BindIndexBuffer(index_offset);
     }
 
     if (needs_barrier) {
         runtime.FlushBarriers();
     }
 
-    pipeline->BindResources(set_writes, push_data);
-    UpdateDynamicState(pipeline, is_indexed);
+    { HtlPm4::Sample sample{0xf6}; pipeline->BindResources(set_writes, push_data); }
+    { HtlPm4::Sample sample{0xf7}; UpdateDynamicState(pipeline, is_indexed); }
     scheduler.BeginRendering(state);
 
     const auto& vs_info = pipeline->GetStage(Shader::SwStage::Vertex);
@@ -220,7 +278,7 @@ void Rasterizer::Draw(bool is_indexed, u32 index_offset) {
     const auto [vertex_offset, instance_offset] = GetDrawOffsets(regs, vs_info, fetch_shader);
 
     const auto cmdbuf = scheduler.CommandBuffer();
-    cmdbuf.bindPipeline(vk::PipelineBindPoint::eGraphics, pipeline->Handle());
+    scheduler.BindGraphicsPipeline(pipeline->Handle());
 
     if (is_indexed) {
         cmdbuf.drawIndexed(regs.num_indices, regs.num_instances.NumInstances(), 0,
@@ -289,7 +347,7 @@ void Rasterizer::DrawIndirect(bool is_indexed, VAddr arg_address, u32 offset, u3
     scheduler.BeginRendering(state);
 
     const auto cmdbuf = scheduler.CommandBuffer();
-    cmdbuf.bindPipeline(vk::PipelineBindPoint::eGraphics, pipeline->Handle());
+    scheduler.BindGraphicsPipeline(pipeline->Handle());
 
     if (is_indexed) {
         ASSERT(sizeof(VkDrawIndexedIndirectCommand) == stride);

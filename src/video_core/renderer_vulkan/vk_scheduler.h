@@ -13,6 +13,7 @@
 #include "video_core/amdgpu/regs_color.h"
 #include "video_core/amdgpu/regs_primitive.h"
 #include "video_core/renderer_vulkan/vk_resource_pool.h"
+#include "video_core/renderer_vulkan/graphics_bind_tracker.h"
 #include "video_core/renderer_vulkan/vk_semaphore.h"
 #include "vulkan/vulkan.hpp"
 
@@ -409,6 +410,9 @@ public:
         return sessions.back().primary;
     }
 
+    void BindGraphicsPipeline(vk::Pipeline pipeline);
+    void InvalidateGraphicsPipeline() { graphics_bind_tracker.Invalidate(); }
+
     /// Returns the current command buffer tick.
     [[nodiscard]] u64 CurrentTick() const noexcept {
         return work_semaphore.CurrentTick();
@@ -459,6 +463,7 @@ private:
     Semaphore work_semaphore;
     CommandPool command_pool;
     DynamicState dynamic_state;
+    GraphicsBindTracker<vk::Pipeline> graphics_bind_tracker;
     SessionFunc on_session{};
     SubmitFunc on_submit{};
     struct Session {
@@ -473,6 +478,8 @@ private:
     };
     std::queue<PendingOp> pending_ops;
     std::recursive_mutex pending_ops_mutex;
+    u64 pending_poll_count{};
+    u64 pending_poll_refresh_count{};
     std::queue<PendingOp> priority_pending_ops;
     std::mutex priority_pending_ops_mutex;
     std::condition_variable_any priority_pending_ops_cv;
