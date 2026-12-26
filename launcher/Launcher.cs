@@ -47,6 +47,7 @@ namespace RogueOneVr
             new Item("Epilogue", "6  Ending", "")
         };
 
+        const string Yours = "Music, sounds and artwork come from your own copy of the game. None of it is included in this launcher.";
         const string Project = "https://github.com/DukeHoleman/shadPS4-Rogue_One_VR_Mission";
         readonly Page setup = new Page(true), play = new Page(false), credits = new Page(true);
         readonly FolderRow game, update, dlc, modules;
@@ -111,11 +112,13 @@ namespace RogueOneVr
             stopBuild.SetBounds(552, 490, 128, 54);
             stopBuild.Click += delegate { stopUpdate = true; if (builder != null) builder.Stop = true; };
             Label note = Look.Label("Takes about 10 GB in the launcher's own folder. Your files are only read, never changed.", 9f, FontStyle.Regular, Look.Dim);
-            note.SetBounds(41, 556, 640, 20);
+            note.SetBounds(41, 554, 640, 18);
+            Label yours = Look.Label(Yours, 9f, FontStyle.Regular, Look.Dim);
+            yours.SetBounds(41, 572, 700, 18);
             sound2 = new Push("", Kind.Normal);
             sound2.SetBounds(564, 34, 116, 32);
             sound2.Click += delegate { SwitchMusic(); };
-            setup.Controls.AddRange(new Control[] { sound2, big, setupTitle, build, back, step, percent, bar, stopBuild, note });
+            setup.Controls.AddRange(new Control[] { sound2, big, setupTitle, build, back, step, percent, bar, stopBuild, note, yours });
 
             // ---- Playing ----
             play.SetBounds(0, 0, 1000, 600);
@@ -157,9 +160,11 @@ namespace RogueOneVr
             log.Click += delegate { if (File.Exists(Places.Log)) Open(Places.Log); else Tell("There is no log yet. Play once first."); };
             sound.Click += delegate { SwitchMusic(); };
             Label version = Look.Label("Version " + Updater.Current, 8.5f, FontStyle.Regular, Look.Dim);
-            version.SetBounds(41, 562, 80, 20);
+            version.SetBounds(41, 553, 80, 18);
+            Label yours2 = Look.Label(Yours, 8f, FontStyle.Regular, Look.Dim);
+            yours2.SetBounds(41, 574, 700, 18);
             Link project = new Link("Project page on GitHub", Project, 8.5f, FontStyle.Regular);
-            project.SetBounds(126, 560, 150, 20);
+            project.SetBounds(126, 551, 150, 20);
             Push thanks = new Push("CREDITS", Kind.Normal);
             thanks.SetBounds(892, 552, 88, 32);
             thanks.Click += delegate { ShowCredits(); };
@@ -167,7 +172,7 @@ namespace RogueOneVr
             newVersion.SetBounds(704, 552, 180, 32);
             newVersion.Visible = false;
             newVersion.Click += delegate { StartUpdate(); };
-            play.Controls.AddRange(new Control[] { title, l1, size, l4, player, playNote, debugLabel, place, screen, start, again, open, log, sound, version, project, newVersion, thanks });
+            play.Controls.AddRange(new Control[] { title, l1, size, l4, player, playNote, debugLabel, place, screen, start, again, open, log, sound, version, yours2, project, newVersion, thanks });
             MakeCredits();
 
             Controls.AddRange(new Control[] { setup, play, credits });
@@ -223,12 +228,12 @@ namespace RogueOneVr
                 card.Controls.Add(what);
                 y += 47 + 19 * lines;
             }
-            Label note = Look.Label("None of them are responsible for this build. Please report its problems on its own page, not to them.\nLicence: GPL-2.0-or-later. Star Wars and Battlefront belong to their owners. No game files are included.", 9f, FontStyle.Regular, Look.Dim);
-            note.SetBounds(41, 468, 640, 40);
+            Label note = Look.Label("None of them are responsible for this build. Please report its problems on its own page, not to them.\nLicence: GPL-2.0-or-later. Star Wars and Battlefront belong to their owners.\n" + Yours, 9f, FontStyle.Regular, Look.Dim);
+            note.SetBounds(41, 464, 700, 56);
             Push home = new Push("BACK", Kind.Normal), page = new Push("PROJECT PAGE", Kind.Normal);
-            home.SetBounds(40, 516, 128, 44);
+            home.SetBounds(40, 530, 128, 44);
             home.Click += delegate { ShowPage(false); };
-            page.SetBounds(180, 516, 160, 44);
+            page.SetBounds(180, 530, 160, 44);
             page.Click += delegate { Open(Project); };
             credits.Controls.AddRange(new Control[] { big, under2, card, note, home, page });
             credits.Visible = false;
