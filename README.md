@@ -132,7 +132,7 @@ Rolling only works with **ROLL** switched on, see below. The sticks change place
 
 **ROLL** (also under **CONTROLS**, for the gamepad and the flight stick) lets you roll the X-wing with the left stick sideways, or by twisting a flight stick. The original mission has the input for it but never uses it. The further you go, the faster it rolls, and when you let go it stays as it is. The original always pulls the ship back to level: switched off, it does so again. It is off at first: rolling in VR can make you feel sick.
 
-**Auto Level** works while **ROLL** is on. Hold its button for 3 seconds and the X-wing comes back to level and stays there. Press it once, or roll further than 45 degrees, and it is off again. The button is R3, or button 10 on the T.Flight Hotas 4, and can be changed under **CONTROLS**.
+**Auto Level** works while **ROLL** is on. Hold its button for 1.5 seconds and the X-wing comes back to level and stays there. Press it once, or roll further than 45 degrees, and it is off again. The button is R3, or button 10 on the T.Flight Hotas 4, and can be changed under **CONTROLS**.
 
 ### Flight stick
 

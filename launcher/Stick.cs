@@ -697,7 +697,7 @@ namespace RogueOneVr
             level.Font = Look.Make(8.5f, FontStyle.Bold);
             level.SetBounds(168, y, 152, 34);
             level.Chosen2 = delegate { set.Pad.Level = level.Value; Save(); };
-            Label how = Look.Label("Hold 3 s: on\nPress: off", 8f, FontStyle.Regular, Look.Dim);
+            Label how = Look.Label("Hold 1.5 s: on\nPress: off", 8f, FontStyle.Regular, Look.Dim);
             how.SetBounds(330, y + 2, 104, 32);
             sticks.Controls.AddRange(new Control[] { name, level, how });
             pad.SetBounds(492, 92, 468, 372);
