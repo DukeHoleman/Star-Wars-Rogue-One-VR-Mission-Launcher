@@ -13,6 +13,7 @@
 #include "core/libraries/audio/audioout_error.h"
 #include "core/libraries/audio3d/audio3d.h"
 #include "core/libraries/audio3d/audio3d_error.h"
+#include "core/libraries/audio3d/recorder.h"
 #include "core/libraries/error_codes.h"
 #include "core/libraries/libs.h"
 
@@ -406,6 +407,7 @@ s32 PS4_SYSV_ABI sceAudio3dObjectReserve(const OrbisAudio3dPortId port_id,
     *object_id = port.next_object_id;
     port.objects.emplace(*object_id, ObjectState{});
     LOG_INFO(Lib_Audio3d, "reserved object_id = {}", *object_id);
+    Recorder::Instance().Write(Recorder::Kind::Taken, *object_id, {}, nullptr, 0);
 
     return ORBIS_OK;
 }
@@ -563,6 +565,7 @@ s32 PS4_SYSV_ABI sceAudio3dObjectUnreserve(const OrbisAudio3dPortId port_id,
         return ORBIS_AUDIO3D_ERROR_INVALID_OBJECT;
     }
 
+    Recorder::Instance().Write(Recorder::Kind::GivenBack, object_id, {}, nullptr, 0);
     if (!obj.pcm_queue.empty()) {
         obj.unreserved = true;
         return ORBIS_OK;
@@ -586,7 +589,26 @@ static float EndLevel(const AudioData& data) {
     return level;
 }
 
+static void Record(Recorder& recorder, u32 object, float gain, const float (&place)[3],
+                   const AudioData& data) {
+    s16 samples[256]{};
+    const u32 frames = std::min<u32>(256, data.num_samples);
+    for (u32 i = 0; i < frames; ++i) {
+        const u32 at = i * data.num_channels;
+        samples[i] = data.format == OrbisAudio3dFormat::ORBIS_AUDIO3D_FORMAT_S16
+                         ? reinterpret_cast<const s16*>(data.sample_buffer)[at]
+                         : static_cast<s16>(
+                               std::clamp(reinterpret_cast<const float*>(data.sample_buffer)[at],
+                                          -1.0f, 1.0f) *
+                               32767.0f);
+    }
+    recorder.Write(Recorder::Kind::Sound, object, {gain, place[0], place[1], place[2]}, samples,
+                   256);
+}
+
 static u32 ProcessMixQueue(Port& port) {
+    auto& recorder = Recorder::Instance();
+    ++recorder.entry;
     const u32 granularity = port.parameters.granularity;
     const u32 out_samples = granularity * AUDIO3D_OUTPUT_NUM_CHANNELS;
 
@@ -760,6 +782,23 @@ static u32 ProcessMixQueue(Port& port) {
         const u32 direction =
             attribute(OrbisAudio3dAttributeId::ORBIS_AUDIO3D_ATTRIBUTE_AMBISONICS, ~0u);
         const u32 ear = attribute(OrbisAudio3dAttributeId::ORBIS_AUDIO3D_ATTRIBUTE_PASSTHROUGH, 0);
+        float place[3]{};
+        float spread = 0.0f;
+        if (const auto it = obj.persistent_attributes.find(
+                static_cast<u32>(OrbisAudio3dAttributeId::ORBIS_AUDIO3D_ATTRIBUTE_POSITION));
+            it != obj.persistent_attributes.end() && it->second.size() >= sizeof(place)) {
+            std::memcpy(place, it->second.data(), sizeof(place));
+        }
+        if (const auto it = obj.persistent_attributes.find(
+                static_cast<u32>(OrbisAudio3dAttributeId::ORBIS_AUDIO3D_ATTRIBUTE_SPREAD));
+            it != obj.persistent_attributes.end() && it->second.size() >= sizeof(spread)) {
+            std::memcpy(&spread, it->second.data(), sizeof(spread));
+        }
+        // Without a place it is in the middle of the head.
+        const bool has_place = std::abs(place[0]) + std::abs(place[1]) + std::abs(place[2]) > 1e-4f;
+        if (recorder.on && has_data) {
+            Record(recorder, obj_id, gain, place, obj.pcm_queue.front());
+        }
         if (has_data && direction < AmbisonicsToEars::NumChannels) {
             port.stat_directions |= 1u << direction;
             if (float* const out = port.ears.Channel(direction, granularity)) {
@@ -770,6 +809,29 @@ static u32 ProcessMixQueue(Port& port) {
             }
         } else if (has_data && (ear == 1 || ear == 2)) {
             mix_part(obj.pcm_queue, from_gain, gain, mix_float + (ear - 1), 2);
+        } else if (has_data && has_place) {
+            const AudioData data = obj.pcm_queue.front();
+            obj.pcm_queue.pop_front();
+            const auto to = AmbisonicsToEars::From(place[0], place[1], place[2], spread);
+            auto shares = to;
+            auto before = obj.last_shares.value_or(to);
+            for (u32 i = 0; i < AmbisonicsToEars::Parts; ++i) {
+                shares[i] *= gain;
+                before[i] *= from_gain;
+            }
+            const u32 frames = std::min(granularity, data.num_samples);
+            if (data.format == OrbisAudio3dFormat::ORBIS_AUDIO3D_FORMAT_S16) {
+                const auto* const src = reinterpret_cast<const s16*>(data.sample_buffer);
+                port.ears.Add([src](u32 i) { return src[i] / 32768.0f; }, frames, granularity,
+                              before, shares);
+            } else {
+                const auto* const src = reinterpret_cast<const float*>(data.sample_buffer);
+                port.ears.Add([src](u32 i) { return src[i]; }, frames, granularity, before, shares);
+            }
+            std::free(data.sample_buffer);
+            obj.last_shares = to;
+            ++port.stat_placed;
+            port.stat_beside += std::abs(place[0]) > std::abs(place[2]) ? 1 : 0;
         } else {
             mix_in(obj.pcm_queue, from_gain, gain);
         }
@@ -794,13 +856,15 @@ static u32 ProcessMixQueue(Port& port) {
         LOG_INFO(Lib_AudioOut,
                  "3D sound: {} objects at most, {} entries refused, {} holes ({} abrupt, {} "
                  "went on), {} waits, peak "
-                 "{:.2f}, turned down to {:.2f}, directions {:#x}",
+                 "{:.2f}, turned down to {:.2f}, directions {:#x}, {} "
+                 "placed, {} of them beside",
                  port.stat_objects, port.stat_refused, port.stat_holes, port.stat_abrupt,
                  port.stat_resumed, port.stat_waits, port.stat_peak, port.stat_gain,
-                 port.stat_directions);
+                 port.stat_directions, port.stat_placed, port.stat_beside);
         port.stat_entries = port.stat_refused = port.stat_holes = port.stat_waits = 0;
         port.stat_abrupt = port.stat_resumed = 0;
         port.stat_objects = port.stat_directions = 0;
+        port.stat_placed = port.stat_beside = 0;
         port.stat_peak = 0.0f;
         port.stat_gain = 1.0f;
     }
@@ -811,6 +875,10 @@ static u32 ProcessMixQueue(Port& port) {
     }
 
     std::free(mix_float);
+    if (recorder.on && granularity == 256) {
+        recorder.Write(Recorder::Kind::Heard, 0, {port.limiter.gain, 0.0f, 0.0f, 0.0f}, mix_s16,
+                       out_samples);
+    }
 
     port.mixed_queue.push_back(AudioData{.sample_buffer = reinterpret_cast<u8*>(mix_s16),
                                          .num_samples = granularity,

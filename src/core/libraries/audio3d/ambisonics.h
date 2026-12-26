@@ -8,12 +8,14 @@
 // right.
 //
 // What is made of them here is what two ears hear: a round head with the ears at the sides, flat
-// straight ahead and duller behind. Height is not told apart.
+// straight ahead and duller behind. Height is not told apart. Sounds that have a place are split into
+// such parts here too.
 
 #pragma once
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstring>
 #include <vector>
 
@@ -35,6 +37,54 @@ public:
         Prepare(frames);
         left_over = Taps + frames;
         return lines[part].data() + Taps - 1;
+    }
+
+    static constexpr u32 Parts = 7;
+    using Shares = std::array<float, Parts>;
+
+    /// How much of a sound at one place goes to each part. x is right, y up, z ahead; "spread" is
+    /// the angle over which it seems to come from, all around for 2 pi.
+    static Shares From(float x, float y, float z, float spread) {
+        const float flat = std::sqrt(x * x + z * z);
+        const float away = std::sqrt(flat * flat + y * y);
+        Shares shares{0.70710678f};
+        if (flat < 1e-6f) {
+            return shares;
+        }
+        const float ahead = z / flat;
+        const float left = -x / flat;
+        const float level = flat / away;
+        const float half = std::clamp(spread, 0.0f, 6.2831853f) * 0.5f;
+        const auto narrow = [half](float order) {
+            const float at = half * order;
+            return at < 1e-3f ? 1.0f : std::sin(at) / at;
+        };
+        const float one = narrow(1.0f) * level;
+        const float two = narrow(2.0f) * level * level;
+        const float three = narrow(3.0f) * level * level * level;
+        const float ahead2 = ahead * ahead - left * left;
+        const float left2 = 2.0f * ahead * left;
+        shares[1] = one * ahead;
+        shares[2] = one * left;
+        shares[3] = two * ahead2;
+        shares[4] = two * left2;
+        shares[5] = three * (ahead2 * ahead - left2 * left);
+        shares[6] = three * (left2 * ahead + ahead2 * left);
+        return shares;
+    }
+
+    /// Adds a sound that moves from one place to another meanwhile.
+    template <class Sample>
+    void Add(const Sample& sample, u32 count, u32 frames, const Shares& from, const Shares& to) {
+        Prepare(frames);
+        left_over = Taps + frames;
+        for (u32 part = 0; part < Parts; ++part) {
+            float* const out = lines[part].data() + Taps - 1;
+            const float step = (to[part] - from[part]) / static_cast<float>(count);
+            for (u32 i = 0; i < count; ++i) {
+                out[i] += sample(i) * (from[part] + step * static_cast<float>(i + 1));
+            }
+        }
     }
 
     /// Adds what the ears hear to left and right, after each other in "stereo".
@@ -67,7 +117,6 @@ public:
     }
 
 private:
-    static constexpr u32 Parts = 7;
     static constexpr u32 None = Parts;
     static constexpr std::array<u32, NumChannels> PartOf = {
         0, 1, 2, None, None, None, None, 3, 4, None, None, None, None, None, 5, 6};

@@ -163,7 +163,11 @@ DecoderResult AjmMp3Decoder::ProcessData(std::span<u8>& in_buf, SparseOutputBuff
         std::memcpy(&raw_header, pkt->data, sizeof(raw_header));
         m_header = std::byteswap(raw_header);
         AjmDecMp3ParseFrame info{};
-        auto res = ParseMp3Header(pkt->data, pkt->size, true, &info);
+        // The tag that tells a sound's length has no more than 16 bits to know it by, so about one
+        // sound in eighty has something like it by chance, and loses up to 65535 samples there.
+        // Titles whose sounds have none say so.
+        const bool tag_expected = False(m_flags & AjmMp3CodecFlags::IgnoreOfl);
+        auto res = ParseMp3Header(pkt->data, pkt->size, tag_expected, &info);
         ASSERT(res == ORBIS_OK);
 
         m_frame_samples = info.samples_per_channel;

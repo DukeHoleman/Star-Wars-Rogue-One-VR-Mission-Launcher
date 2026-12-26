@@ -107,6 +107,7 @@ struct ObjectState {
     float last_level{0.0f}; ///< How loud the very end of the last entry was.
     u32 gap{0};             ///< Entries mixed without any data since.
     bool playing{false};
+    std::optional<AmbisonicsToEars::Shares> last_shares; ///< Where it was at the end of that.
 };
 
 // An AudioOut port opened by the game through sceAudio3dAudioOutOpen
@@ -145,6 +146,8 @@ struct Port {
     u32 stat_objects{0};
     float stat_peak{0.0f};
     float stat_gain{1.0f};
+    u32 stat_placed{0};     ///< Entries of objects with a place of their own, and of those
+    u32 stat_beside{0};     ///< the ones clearly to one side.
     u32 stat_directions{0}; ///< Which parts of directional sound there were, a bit each.
     AudioOut::Limiter limiter;
     AmbisonicsToEars ears;
