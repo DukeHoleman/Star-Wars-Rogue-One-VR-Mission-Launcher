@@ -178,6 +178,8 @@ namespace RogueOneVr
         protected override void OnEnabledChanged(EventArgs e) { Invalidate(); base.OnEnabledChanged(e); }
         protected override void OnTextChanged(EventArgs e) { Invalidate(); base.OnTextChanged(e); }
 
+        protected override void OnClick(EventArgs e) { RogueOneVr.Click.Press(); base.OnClick(e); }
+
         protected override void OnKeyDown(KeyEventArgs e)
         {
             if (e.KeyCode == Keys.Enter || e.KeyCode == Keys.Space) { e.Handled = true; OnClick(EventArgs.Empty); }
@@ -222,6 +224,40 @@ namespace RogueOneVr
         protected override void OnPaint(PaintEventArgs e)
         {
             Look.Words(e.Graphics, Text, Font, new Rectangle(1, 0, Width - 1, Height), Chosen ? Look.Gold : Look.Text, TextFormatFlags.Left | TextFormatFlags.NoPadding);
+        }
+    }
+
+    /// <summary>The name on the first page. The first line is as wide as the boxes below it, the others are centred.</summary>
+    class Heading : Control
+    {
+        public Heading()
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.SupportsTransparentBackColor | ControlStyles.ResizeRedraw, true);
+            SetStyle(ControlStyles.Selectable, false);
+            BackColor = Color.Transparent;
+            Text = "Rogue One: X-Wing VR Mission";
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            const TextFormatFlags how = TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPadding;
+            float size = 36f;
+            Font big = Look.Make(size, FontStyle.Bold);
+            while (size > 8f && TextRenderer.MeasureText(e.Graphics, "Rogue One: X-Wing", big, Size.Empty, TextFormatFlags.NoPadding).Width > Width - 2)
+            {
+                big.Dispose();
+                size -= 0.5f;
+                big = Look.Make(size, FontStyle.Bold);
+            }
+            using (big)
+            using (Font second = Look.Make(size * 0.72f, FontStyle.Bold))
+            using (Font third = Look.Make(9.5f, FontStyle.Regular))
+            {
+                int one = Height * 48 / 100, two = Height * 32 / 100;
+                Look.Words(e.Graphics, "Rogue One: X-Wing", big, new Rectangle(0, 0, Width, one), Look.Text, how);
+                Look.Words(e.Graphics, "VR Mission", second, new Rectangle(0, one, Width, two), Look.Text, how);
+                Look.Words(e.Graphics, "Unofficial launcher for shadPS4", third, new Rectangle(0, one + two, Width, Height - one - two), Look.Dim, how);
+            }
         }
     }
 
@@ -304,7 +340,7 @@ namespace RogueOneVr
                 t.AutoSize = false;
                 t.Size = new Size(Width - 3, m.Font.Height + 15);
                 t.TextAlign = ContentAlignment.MiddleLeft;
-                t.Click += delegate { Index = me; };
+                t.Click += delegate { RogueOneVr.Click.Press(); Index = me; };
                 t.MouseEnter += delegate { RogueOneVr.Click.Play(); };
                 m.Items.Add(t);
             }
@@ -317,8 +353,10 @@ namespace RogueOneVr
 
         protected override void OnKeyDown(KeyEventArgs e)
         {
+            int old = at;
             if (e.KeyCode == Keys.Up) Index--;
             if (e.KeyCode == Keys.Down) Index++;
+            if (at != old) RogueOneVr.Click.Play();
             base.OnKeyDown(e);
         }
 
@@ -348,8 +386,10 @@ namespace RogueOneVr
             {
                 Rectangle r = new Rectangle(i * (one + gap), 0, one, Height);
                 bool on = i == at;
-                Look.Box(e.Graphics, r, i == under || (on && Focused && ShowFocusCues) ? Look.BoxOver : Look.Box1, on ? Look.Gold : i == under ? Look.Dim : Look.Line, on ? Thick : Thick / 2);
-                Look.Words(e.Graphics, names[i], Font, r, on ? Look.Gold : Look.Text, TextFormatFlags.HorizontalCenter);
+                bool lit = i == under || (on && Focused && ShowFocusCues);
+                // The one that is on is white. What is pointed at has the gold line, as everywhere.
+                Look.Box(e.Graphics, r, on ? Look.White : lit ? Look.BoxOver : Look.Box1, lit ? Look.Gold : on ? Color.Transparent : Look.Line, lit ? Thick : Thick / 2);
+                Look.Words(e.Graphics, names[i], Font, r, on ? Look.Black : Look.Text, TextFormatFlags.HorizontalCenter);
             }
         }
 
@@ -371,8 +411,10 @@ namespace RogueOneVr
 
         protected override void OnKeyDown(KeyEventArgs e)
         {
+            int old = at;
             if (e.KeyCode == Keys.Left) Index--;
             if (e.KeyCode == Keys.Right) Index++;
+            if (at != old) RogueOneVr.Click.Play();
             base.OnKeyDown(e);
         }
     }

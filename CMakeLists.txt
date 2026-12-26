@@ -812,6 +812,7 @@ set(COMMON src/common/logging/classes.cpp
            src/common/concepts.h
            src/common/cstring.h
            src/common/debug.h
+           src/common/ea_sound_to_wav.h
            src/common/decoder.cpp
            src/common/decoder.h
            src/common/elf_info.h

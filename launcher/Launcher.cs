@@ -51,7 +51,7 @@ namespace RogueOneVr
         readonly Page setup = new Page(true), play = new Page(false), credits = new Page(true);
         readonly FolderRow game, update, dlc, modules;
         readonly Push build, start, stopBuild, newVersion, back, sound, sound2;
-        readonly Label step, percent, playNote, setupTitle, title, under, debugLabel;
+        readonly Label step, percent, playNote, setupTitle, debugLabel;
         readonly Bar bar = new Bar();
         readonly Choice size = new Choice("Resolution for each eye", Sizes), place = new Choice("Start at", Starts);
         readonly Either screen = new Either("Play on", "VR HEADSET", "MONITOR");
@@ -119,10 +119,8 @@ namespace RogueOneVr
 
             // ---- Playing ----
             play.SetBounds(0, 0, 1000, 600);
-            title = Look.Label("Rogue One VR", 26f, FontStyle.Bold, Look.Text);
-            title.SetBounds(36, 48, 390, 52);
-            under = Look.Label("Unofficial launcher for shadPS4", 9.5f, FontStyle.Regular, Look.Dim);
-            under.SetBounds(41, 102, 360, 20);
+            Heading title = new Heading();
+            title.SetBounds(40, 22, 360, 112);
             Label l1 = Look.Label("RESOLUTION FOR EACH EYE", 9f, FontStyle.Bold, Look.Text);
             l1.SetBounds(41, 150, 340, 20);
             size.SetBounds(40, 172, 360, 42);
@@ -169,7 +167,7 @@ namespace RogueOneVr
             newVersion.SetBounds(704, 552, 180, 32);
             newVersion.Visible = false;
             newVersion.Click += delegate { StartUpdate(); };
-            play.Controls.AddRange(new Control[] { title, under, l1, size, l3, screen, l4, player, playNote, debugLabel, place, start, again, open, log, sound, version, project, newVersion, thanks });
+            play.Controls.AddRange(new Control[] { title, l1, size, l3, screen, l4, player, playNote, debugLabel, place, start, again, open, log, sound, version, project, newVersion, thanks });
             MakeCredits();
 
             Controls.AddRange(new Control[] { setup, play, credits });

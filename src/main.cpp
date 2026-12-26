@@ -14,6 +14,7 @@
 
 #include "common/arch.h"
 #include "common/at9_to_wav.h"
+#include "common/ea_sound_to_wav.h"
 #include "common/key_manager.h"
 #include "common/logging/log.h"
 #include "common/memory_patcher.h"
@@ -109,6 +110,10 @@ int main(int argc, char* argv[]) {
     std::vector<std::filesystem::path> at9_to_wav;
     app.add_option("--at9-to-wav", at9_to_wav, "Turn an .at9 sound into a .wav file")
         ->expected(2);
+    std::vector<std::filesystem::path> ea_sound_to_wav;
+    app.add_option("--ea-sound-to-wav", ea_sound_to_wav,
+                   "Turn a short EALayer3 sound into a .wav file")
+        ->expected(2);
     app.add_option("--mount", mounts, "Mount source to destination");
     app.add_option("-e,--env", env_vars, "Environment variables to pass to the guest");
 
@@ -151,6 +156,9 @@ int main(int argc, char* argv[]) {
 
     if (at9_to_wav.size() == 2) {
         return Common::At9ToWav(at9_to_wav[0], at9_to_wav[1]) ? 0 : 1;
+    }
+    if (ea_sound_to_wav.size() == 2) {
+        return Common::EaSoundToWav(ea_sound_to_wav[0], ea_sound_to_wav[1]) ? 0 : 1;
     }
 
     if (waitPid)
