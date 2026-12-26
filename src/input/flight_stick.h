@@ -256,7 +256,7 @@ inline PadState Play(const Settings& settings, const Reading& reading,
                 }
                 // The throttle has a notch in its middle, and a twisted grip never rests well.
                 const bool exact = settings.no_dead_zone;
-                const float middle = pad == Pad::LeftX   ? (exact ? 0.06f : 0.10f)
+                const float middle = pad == Pad::LeftX   ? (exact ? 0.025f : 0.10f)
                                      : pad == Pad::LeftY ? 0.08f
                                                          : (exact ? 0.012f : 0.04f);
                 sticks[i] = WithoutMiddle(value, middle);

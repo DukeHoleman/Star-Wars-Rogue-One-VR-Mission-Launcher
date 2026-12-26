@@ -117,7 +117,7 @@ This is the size the game really draws, not a picture scaled up afterwards. If t
 
 **NO DEAD ZONE** (press **CONTROLS**, with **CONTROLLER** chosen) is for the gamepad only. The game ignores the first 22% of its sticks. Switched on, they work from the middle. If the X-wing then turns by itself, your gamepad's stick is worn: switch it off again.
 
-**ROLL** (also under **CONTROLS**, for the gamepad and the flight stick) lets you roll the X-wing with the left stick sideways, or by twisting a flight stick. The original mission has the input for it but never uses it. The further you go, the faster it rolls, and when you let go it stays as it is. The original always pulls the ship back to level; that ends with your first roll. It is off at first: rolling in VR can make you feel sick.
+**ROLL** (also under **CONTROLS**, for the gamepad and the flight stick) lets you roll the X-wing with the left stick sideways, or by twisting a flight stick. The original mission has the input for it but never uses it. The further you go, the faster it rolls, and when you let go it stays as it is. The original always pulls the ship back to level: switched off, it does so again. It is off at first: rolling in VR can make you feel sick.
 
 ### Flight stick
 

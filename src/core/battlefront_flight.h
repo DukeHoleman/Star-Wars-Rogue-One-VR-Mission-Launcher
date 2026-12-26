@@ -174,15 +174,16 @@ inline InputValue input_value;
 /// How far the player wants to roll, -1 to 1, to the right.
 inline float RollOf(float value) {
     // A thumb that pushes the energy up or down is never quite straight. A grip that is twisted
-    // does nothing else.
-    const float middle = Input::FlightStick::stick_plays ? 0.05f : 0.35f;
+    // does nothing else, and flight_stick.h has seen to its middle.
+    const float middle = Input::FlightStick::stick_plays ? 0.0f : 0.35f;
     const float size = std::min(std::abs(value), 1.0f);
     return size <= middle ? 0.0f : std::copysign((size - middle) / (1.0f - middle), value);
 }
 
-/// Before one of the forces that level the X-wing is applied. Once the player has rolled the ship
-/// they are gone, and it stays as it is left; until then it flies as it always did. The first is
-/// there each time, and becomes the player's own.
+/// Before one of the forces that level the X-wing is applied. They are gone, so that it stays as
+/// the player leaves it. The first is there each time, and becomes the player's own.
+/// (The title keeps two of the ship, a client's and a server's. Nothing here may depend on which
+/// one it is or on what came before: where they differ, the cockpit shakes.)
 #ifdef _WIN32
 __attribute__((sysv_abi))
 #endif
@@ -193,18 +194,15 @@ inline void Roll(const u8* entity, const u8* input, float* torque, const float* 
     u32 action;
     float strength;
     std::memcpy(&action, data + 0x154, sizeof(action));
-    std::memcpy(&strength, data + 0x158, sizeof(strength)); // as strong as it turns
+    std::memcpy(&strength, data + 0x158, sizeof(strength)); // of turning left and right
+    strength *= 1.4f;
     const float roll = RollOf(input_value(input, action));
     if (!std::isfinite(roll)) {
         return;
     }
-    static std::atomic<const u8*> rolled{nullptr};
-    if (rolled != entity) {
-        if (roll == 0.0f) {
-            return;
-        }
-        rolled = entity;
-        hooks.tell("The X-wing rolls, and is not levelled any more", reinterpret_cast<u64>(entity));
+    static std::atomic_bool told{false};
+    if (roll != 0.0f && !told.exchange(true)) {
+        hooks.tell("The X-wing rolls", reinterpret_cast<u64>(entity));
     }
     for (int i = 0; i < 3; ++i) {
         torque[i] = second == 0 ? forward[i] * roll * strength : 0.0f;
