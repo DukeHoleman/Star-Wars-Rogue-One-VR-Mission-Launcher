@@ -209,6 +209,18 @@ namespace RogueOneVr
             new Size8("3.0", "8    2880 x 3240    Experimental, needs a very strong graphics card")
         };
 
+        // For testing: places of the mission to begin at. Every next start is at the menu again.
+        static readonly Size8[] Starts =
+        {
+            new Size8("FrontEndFlow", "VR menu (normal)"),
+            new Size8("HangarScene", "1  Hangar"),
+            new Size8("LevelStart", "2  Start of the flight"),
+            new Size8("Asteroids", "3  Asteroids"),
+            new Size8("ChaseScene", "4  Chase"),
+            new Size8("BattleScene", "5  Final battle"),
+            new Size8("Epilogue", "6  Ending")
+        };
+
         readonly Panel setup = new Panel(), play = new Panel();
         readonly FolderRow game, update, dlc, modules;
         readonly Button build, start, stopBuild, newVersion;
@@ -216,6 +228,7 @@ namespace RogueOneVr
         readonly Bar bar = new Bar();
         readonly ComboBox size = new ComboBox();
         readonly TextBox player = new TextBox();
+        readonly ComboBox place = new ComboBox();
         readonly RadioButton headset = new RadioButton(), monitor = new RadioButton();
         readonly LinkLabel back, logLink;
         readonly Dictionary<string, string> saved = new Dictionary<string, string>();
@@ -339,7 +352,22 @@ namespace RogueOneVr
             logLink = Look.Link("Open the log");
             logLink.Location = new Point(420, 362);
             logLink.LinkClicked += delegate { if (File.Exists(Places.Log)) Open(Places.Log); else Tell("There is no log yet. Play once first."); };
-            play.Controls.AddRange(new Control[] { card, start, again, open, logLink });
+            LinkLabel debug = Look.Link("Debug");
+            debug.Location = new Point(560, 362);
+            Label l5 = Look.Label("Start this one time at", 10f, FontStyle.Regular, Look.Text);
+            l5.SetBounds(20, 408, 170, 24);
+            place.DropDownStyle = ComboBoxStyle.DropDownList;
+            place.FlatStyle = FlatStyle.Flat;
+            place.BackColor = Look.Field;
+            place.ForeColor = Look.Text;
+            place.Font = Look.Make(10f, FontStyle.Regular);
+            place.SetBounds(192, 405, 240, 28);
+            place.AccessibleName = "Start at";
+            foreach (Size8 s in Starts) place.Items.Add(s);
+            place.SelectedIndex = 0;
+            l5.Visible = place.Visible = false;
+            debug.LinkClicked += delegate { l5.Visible = place.Visible = !place.Visible; place.SelectedIndex = 0; };
+            play.Controls.AddRange(new Control[] { card, start, again, open, logLink, debug, l5, place });
 
             Controls.AddRange(new Control[] { name, under, setup, play, versionText, newVersion });
             ResumeLayout(false);
@@ -517,6 +545,7 @@ namespace RogueOneVr
                 if (!File.Exists(Places.Emulator)) throw new UserError("The emulator is missing:\n" + Places.Emulator + "\n\nIf your antivirus removed it, allow it and unzip the launcher again.");
                 byte[] now = File.ReadAllBytes(Places.StartFile);
                 byte[] want = StartSettings.WithScale(now, ((Size8)size.SelectedItem).Scale);
+                want = StartSettings.WithStart(want, ((Size8)place.SelectedItem).Scale);
                 if (StartSettings.Sha(now) != StartSettings.Sha(want)) File.WriteAllBytes(Places.StartFile, want);
                 Player.Name = player.Text;
                 player.Text = Player.Name;
@@ -540,6 +569,7 @@ namespace RogueOneVr
                     running = false;
                     start.Enabled = true;
                     start.Text = "Play";
+                    place.SelectedIndex = 0;
                     if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
                     Activate();
                     if (seconds < 15) Tell("The game closed right after it started. \"Open the log\" shows why, in its last lines.");

@@ -207,6 +207,16 @@ namespace RogueOneVr
             if (at < 0 || text.IndexOf(Line, at + 1, StringComparison.Ordinal) >= 0) throw new UserError("The picture setting was not found in the game files.");
             return Latin.GetBytes(text.Remove(at + 23, 3).Insert(at + 23, scale));
         }
+
+        /// <summary>The same, starting at another place of the mission. The name takes the same room, so nothing else moves.</summary>
+        public static byte[] WithStart(byte[] now, string point)
+        {
+            const string Usual = "Game.StartPoint FrontEndFlow\r\n";
+            string text = Latin.GetString(now), line = "Game.StartPoint" + point.PadLeft(13) + "\r\n";
+            int at = text.IndexOf(Usual, StringComparison.Ordinal);
+            if (at < 0 || line.Length != Usual.Length) throw new UserError("The start setting was not found in the game files.");
+            return Latin.GetBytes(text.Remove(at, Usual.Length).Insert(at, line));
+        }
     }
 
     /// <summary>Which parts of the big files are needed. Blocks of 65536 bytes.</summary>
