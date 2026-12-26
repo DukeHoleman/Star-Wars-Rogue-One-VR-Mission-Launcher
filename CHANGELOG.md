@@ -39,6 +39,10 @@
 
 - The game ignores the first 22% of the sticks. **NO DEAD ZONE** under **CONTROLS** makes them work from the middle. It is off at first.
 
+### Better sound in big fights
+
+- When a lot happens at once, the loudest moments are turned down smoothly instead of being cut off, which could crackle.
+
 ### Coming from 1.0
 
 - Unzip 1.1 into a new folder and press **BUILD** there. You no longer need QtLauncher, `Patch-GameFile-to-Boot-to-VR-Mission` or `Install-Resolution-Patches`.
