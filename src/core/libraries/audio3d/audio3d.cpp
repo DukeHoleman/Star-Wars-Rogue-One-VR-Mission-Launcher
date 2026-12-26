@@ -13,9 +13,9 @@
 #include "core/libraries/audio/audioout_error.h"
 #include "core/libraries/audio3d/audio3d.h"
 #include "core/libraries/audio3d/audio3d_error.h"
-#include "core/libraries/audio3d/recorder.h"
 #include "core/libraries/error_codes.h"
 #include "core/libraries/libs.h"
+#include "core/vr/vr_runtime.h"
 
 namespace Libraries::Audio3d {
 
@@ -407,7 +407,6 @@ s32 PS4_SYSV_ABI sceAudio3dObjectReserve(const OrbisAudio3dPortId port_id,
     *object_id = port.next_object_id;
     port.objects.emplace(*object_id, ObjectState{});
     LOG_INFO(Lib_Audio3d, "reserved object_id = {}", *object_id);
-    Recorder::Instance().Write(Recorder::Kind::Taken, *object_id, {}, nullptr, 0);
 
     return ORBIS_OK;
 }
@@ -565,7 +564,6 @@ s32 PS4_SYSV_ABI sceAudio3dObjectUnreserve(const OrbisAudio3dPortId port_id,
         return ORBIS_AUDIO3D_ERROR_INVALID_OBJECT;
     }
 
-    Recorder::Instance().Write(Recorder::Kind::GivenBack, object_id, {}, nullptr, 0);
     if (!obj.pcm_queue.empty()) {
         obj.unreserved = true;
         return ORBIS_OK;
@@ -589,26 +587,7 @@ static float EndLevel(const AudioData& data) {
     return level;
 }
 
-static void Record(Recorder& recorder, u32 object, float gain, const float (&place)[3],
-                   const AudioData& data) {
-    s16 samples[256]{};
-    const u32 frames = std::min<u32>(256, data.num_samples);
-    for (u32 i = 0; i < frames; ++i) {
-        const u32 at = i * data.num_channels;
-        samples[i] = data.format == OrbisAudio3dFormat::ORBIS_AUDIO3D_FORMAT_S16
-                         ? reinterpret_cast<const s16*>(data.sample_buffer)[at]
-                         : static_cast<s16>(
-                               std::clamp(reinterpret_cast<const float*>(data.sample_buffer)[at],
-                                          -1.0f, 1.0f) *
-                               32767.0f);
-    }
-    recorder.Write(Recorder::Kind::Sound, object, {gain, place[0], place[1], place[2]}, samples,
-                   256);
-}
-
 static u32 ProcessMixQueue(Port& port) {
-    auto& recorder = Recorder::Instance();
-    ++recorder.entry;
     const u32 granularity = port.parameters.granularity;
     const u32 out_samples = granularity * AUDIO3D_OUTPUT_NUM_CHANNELS;
 
@@ -744,6 +723,7 @@ static u32 ProcessMixQueue(Port& port) {
 
     mix_in(port.bed_queue, 1.0f, 1.0f);
 
+    const auto ears_turn = Core::Vr::Conjugate(Core::Vr::Runtime::Instance().HeadTurn());
     for (auto& [obj_id, obj] : port.objects) {
         float gain = 0.0f;
         const auto gain_key =
@@ -796,9 +776,6 @@ static u32 ProcessMixQueue(Port& port) {
         }
         // Without a place it is in the middle of the head.
         const bool has_place = std::abs(place[0]) + std::abs(place[1]) + std::abs(place[2]) > 1e-4f;
-        if (recorder.on && has_data) {
-            Record(recorder, obj_id, gain, place, obj.pcm_queue.front());
-        }
         if (has_data && direction < AmbisonicsToEars::NumChannels) {
             port.stat_directions |= 1u << direction;
             if (float* const out = port.ears.Channel(direction, granularity)) {
@@ -812,7 +789,10 @@ static u32 ProcessMixQueue(Port& port) {
         } else if (has_data && has_place) {
             const AudioData data = obj.pcm_queue.front();
             obj.pcm_queue.pop_front();
-            const auto to = AmbisonicsToEars::From(place[0], place[1], place[2], spread);
+            // The place is as seen by a head that looks straight ahead: turning it is up to us. It
+            // has z ahead, the headset behind.
+            const auto seen = Core::Vr::Rotate(ears_turn, {place[0], place[1], -place[2]});
+            const auto to = AmbisonicsToEars::From(seen.x, seen.y, -seen.z, spread);
             auto shares = to;
             auto before = obj.last_shares.value_or(to);
             for (u32 i = 0; i < AmbisonicsToEars::Parts; ++i) {
@@ -875,10 +855,6 @@ static u32 ProcessMixQueue(Port& port) {
     }
 
     std::free(mix_float);
-    if (recorder.on && granularity == 256) {
-        recorder.Write(Recorder::Kind::Heard, 0, {port.limiter.gain, 0.0f, 0.0f, 0.0f}, mix_s16,
-                       out_samples);
-    }
 
     port.mixed_queue.push_back(AudioData{.sample_buffer = reinterpret_cast<u8*>(mix_s16),
                                          .num_samples = granularity,

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cmath>
 #include <cstring>
@@ -95,14 +96,10 @@ public:
             HandleTiming(current_time);
         }
 
-        KeepCushion();
         if ((output_count++ & 0xF) == 0) { // Check every 16 outputs
             ManageAudioQueue();
         }
-
-        if (!SDL_PutAudioStreamData(stream, internal_buffer, internal_buffer_size)) [[unlikely]] {
-            LOG_ERROR(Lib_AudioOut, "Failed to output to SDL audio stream: {}", SDL_GetError());
-        }
+        Queue();
 
         last_output_time.store(current_time, std::memory_order_release);
     }
@@ -111,10 +108,11 @@ public:
         if (!stream || internal_buffer_size == 0) {
             return false;
         }
-        // Somebody has to set a pace: with 80 ms waiting it is not the title.
+        // Somebody has to set a pace: with 50 ms too much waiting it is not the title.
         const u32 frame_bytes = internal_buffer_size / buffer_frames;
         const int queued = SDL_GetAudioStreamQueued(stream);
-        if (queued < 0 || static_cast<u32>(queued) / frame_bytes > sample_rate * 80 / 1000) {
+        if (queued < 0 || static_cast<float>(static_cast<u32>(queued) / frame_bytes) >
+                              (reserve + 0.050f) * static_cast<float>(sample_rate)) {
             return false;
         }
         at_once = true;
@@ -270,32 +268,101 @@ private:
         }
     }
 
+    /// The device asks for sound, and "missing" bytes of it are not there: the title is late.
+    /// Fades out what was played last instead of breaking off, which is a crack. SDL says exactly
+    /// how much is missing; what it says is queued never gets to nothing, as it keeps some back.
+    static void SDLCALL DeviceAsks(void* self, SDL_AudioStream*, int missing, int) {
+        auto& port = *static_cast<SDLPortBackend*>(self);
+        const int frame_bytes = static_cast<int>(port.internal_buffer_size / port.buffer_frames);
+        if (missing > 0 && port.started && frame_bytes > 0) {
+            port.MakeUp(static_cast<u32>((missing + frame_bytes - 1) / frame_bytes));
+        }
+    }
+
+    void MakeUp(u32 frames) {
+        const u32 channels = internal_buffer_size / buffer_frames / sizeof(float);
+        std::array<float, 64 * 8> block;
+        while (frames > 0) {
+            const u32 count = std::min(frames, 64u);
+            for (u32 i = 0; i < count; ++i) {
+                const u32 done = short_frames + i;
+                const float level =
+                    done < FadeFrames ? 1.0f - static_cast<float>(done + 1) / FadeFrames : 0.0f;
+                for (u32 c = 0; c < channels; ++c) {
+                    block[i * channels + c] = last_frame[c] * level;
+                }
+            }
+            SDL_PutAudioStreamData(stream, block.data(),
+                                   static_cast<int>(count * channels * sizeof(float)));
+            short_frames += count;
+            frames -= count;
+        }
+    }
+
     /// The device plays by its own clock, and the title is late now and then. Without anything in
     /// reserve either makes the sound break up until it happens to have fallen far enough behind.
-    /// So keep about 30 ms, by playing up to 0.5% faster or slower: too little to be heard.
-    void KeepCushion() {
+    /// So keep some, by playing up to 0.5% faster or slower: too little to be heard. It starts out
+    /// as 30 ms and grows on a PC where that turns out not to be enough.
+    void Queue() {
         const int frame_bytes = static_cast<int>(internal_buffer_size / buffer_frames);
-        const float target = 0.030f * static_cast<float>(sample_rate);
-        const int queued = SDL_GetAudioStreamQueued(stream);
-        if (queued < 0 || frame_bytes == 0) {
+        if (frame_bytes == 0) {
             return;
         }
-        const float level = static_cast<float>(queued / frame_bytes);
-        if (queued == 0) {
-            const std::vector<u8> silence(static_cast<size_t>(target) * frame_bytes, 0);
+        auto* const samples = static_cast<float*>(internal_buffer);
+        const u32 channels = static_cast<u32>(frame_bytes) / sizeof(float);
+        SDL_LockAudioStream(stream);
+        if (!started) {
+            const std::vector<u8> silence(
+                static_cast<size_t>(reserve * static_cast<float>(sample_rate)) * frame_bytes, 0);
             SDL_PutAudioStreamData(stream, silence.data(), static_cast<int>(silence.size()));
-            cushion = target;
-            if (output_count > 0 && ++ran_dry <= 200) {
-                LOG_INFO(Lib_AudioOut, "Sound of {} channels ran dry ({} times so far)",
-                         num_channels, ran_dry);
+            cushion = reserve * static_cast<float>(sample_rate);
+            started = true;
+        } else if (short_frames != 0) {
+            const float seconds =
+                static_cast<float>(short_frames) / static_cast<float>(sample_rate);
+            if (seconds < 0.25f) { // longer is a title that loads
+                ++stat_late;
+                stat_latest = std::max(stat_latest, seconds);
+                reserve = std::min(reserve + 0.010f, MostReserve);
             }
-            return;
+            MakeUp(sample_rate / 100); // the rest of fading out, and a little more to keep
+            for (u32 i = 0; i < std::min(FadeFrames, buffer_frames); ++i) {
+                for (u32 c = 0; c < channels; ++c) {
+                    samples[i * channels + c] *= static_cast<float>(i + 1) / FadeFrames;
+                }
+            }
         }
+        short_frames = 0;
+        std::copy_n(samples + size_t{buffer_frames - 1} * channels, std::min(channels, 8u),
+                    last_frame.begin());
+
+        const float target = reserve * static_cast<float>(sample_rate);
+        const float level =
+            static_cast<float>(std::max(SDL_GetAudioStreamQueued(stream), 0) / frame_bytes);
+        stat_least = std::min(stat_least, level);
+        stat_most = std::max(stat_most, level);
         cushion += (level - cushion) * 0.01f;
         const float ratio = 1.0f + std::clamp((cushion - target) / target, -1.0f, 1.0f) * 0.005f;
         if (std::abs(ratio - ratio_set) > 0.0002f &&
             SDL_SetAudioStreamFrequencyRatio(stream, ratio)) {
             ratio_set = ratio;
+        }
+        if (!SDL_PutAudioStreamData(stream, internal_buffer, internal_buffer_size)) [[unlikely]] {
+            LOG_ERROR(Lib_AudioOut, "Failed to output to SDL audio stream: {}", SDL_GetError());
+        }
+        SDL_UnlockAudioStream(stream);
+
+        stat_queued += buffer_frames;
+        if (stat_queued >= sample_rate * 30) {
+            const float to_ms = 1000.0f / static_cast<float>(sample_rate);
+            LOG_INFO(Lib_AudioOut,
+                     "Sound of {} channels in 30 s: late {} times ({:.0f} ms at most), {:.0f} to "
+                     "{:.0f} ms waiting, wanted {:.0f}",
+                     num_channels, stat_late, stat_latest * 1000.0f, stat_least * to_ms,
+                     stat_most * to_ms, reserve * 1000.0f);
+            stat_queued = stat_late = 0;
+            stat_latest = stat_most = 0.0f;
+            stat_least = 1e9f;
         }
     }
 
@@ -382,6 +449,8 @@ private:
         if (!SDL_SetAudioStreamGain(stream, initial_gain)) {
             LOG_WARNING(Lib_AudioOut, "Failed to set initial audio gain: {}", SDL_GetError());
         }
+
+        SDL_SetAudioStreamGetCallback(stream, &SDLPortBackend::DeviceAsks, this);
 
         // Start playback
         if (!SDL_ResumeAudioStreamDevice(stream)) {
@@ -565,11 +634,11 @@ private:
         }
 
         const u32 sdl_buffer_size = sdl_buffer_frames * sizeof(float) * num_channels;
-        // Never less than three cushions: clearing the queue is a gap of its own.
-        const u32 cushion_bytes =
-            internal_buffer_size / buffer_frames * static_cast<u32>(0.030f * sample_rate);
+        // Far more than ever has a reason to wait: clearing the queue is a gap of its own.
+        const u32 most_bytes = internal_buffer_size / buffer_frames *
+                               static_cast<u32>((MostReserve + 0.150f) * sample_rate);
         queue_threshold = std::max(std::max(guest_buffer_size, sdl_buffer_size) * QUEUE_MULTIPLIER,
-                                   cushion_bytes * 3 + sdl_buffer_size);
+                                   most_bytes + sdl_buffer_size);
 
         LOG_DEBUG(Lib_AudioOut, "Audio queue threshold: {} bytes (SDL buffer: {} frames)",
                   queue_threshold, sdl_buffer_frames);
@@ -733,9 +802,21 @@ private:
     // SDL audio stream
     SDL_AudioStream* stream{nullptr};
     u32 queue_threshold{0};
-    float cushion{0.0f};
+    static constexpr u32 FadeFrames = 96;
+    static constexpr float MostReserve = 0.090f;
+    float reserve{0.030f}; // seconds of sound to keep waiting
+    float cushion{0.0f};   // frames there were lately
+    // Of the stream's lock:
+    bool started{false};
+    u32 short_frames{0}; // made up since the title's last
+    std::array<float, 8> last_frame{};
+    // For the log:
+    u32 stat_queued{0};
+    u32 stat_late{0};
+    float stat_latest{0.0f};
+    float stat_least{1e9f};
+    float stat_most{0.0f};
     float ratio_set{1.0f};
-    u32 ran_dry{0};
     bool at_once{false};
 };
 

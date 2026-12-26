@@ -963,6 +963,11 @@ DeviceState Runtime::GetHead(HtlTrackingSample* snapshot) {
     return head;
 }
 
+Quat Runtime::HeadTurn() {
+    std::scoped_lock lock{mutex};
+    return title_asked && head.sequence != 0 ? head.pose.orientation : Quat{};
+}
+
 DeviceState Runtime::GetPad() {
     std::scoped_lock lock{mutex};
     if (pad.sequence != 0 && pad_position_tracked) {

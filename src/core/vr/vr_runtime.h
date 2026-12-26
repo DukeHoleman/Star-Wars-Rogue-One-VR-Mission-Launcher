@@ -299,6 +299,9 @@ public:
     /// tells of its refreshes, as often as Config::refresh_rate says otherwise.
     float HeadsetRefreshRate() const;
 
+    /// Where the head is turned, for sound. Unlike GetHead it asks nothing of the headset, and
+    /// it is straight ahead until the title has asked for the head itself.
+    Quat HeadTurn();
     // Guest side, tracker space.
     DeviceState GetHead(HtlTrackingSample* snapshot = nullptr);
     DeviceState GetPad();

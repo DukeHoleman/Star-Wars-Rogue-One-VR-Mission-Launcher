@@ -41,9 +41,9 @@
 
 ### 3D sound that works
 
-- Sounds now come from where they are: left, right, ahead or behind you. Before, everything came from the middle.
-- Voices and passing ships no longer go silent halfway. It depended on where they were around your head.
-- When a lot happens at once, the loudest moments are turned down smoothly instead of being cut off, which could crackle.
+- Sounds come from where they are: left, right, ahead or behind, and they stay there when you turn your head. Before, everything came from the middle.
+- Voices and passing ships no longer go silent halfway.
+- Less crackling when a lot happens at once: the loudest moments are turned down smoothly, and the sound keeps more in reserve on a PC that needs it.
 
 ### Coming from 1.0
 
