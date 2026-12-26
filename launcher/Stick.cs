@@ -115,7 +115,16 @@ namespace RogueOneVr
                     }
                 }
                 catch (Exception) { }
-            return c.Vendor == 0x44f && c.Product == 0xb67b ? "T.Flight Hotas 4" : "Flight stick " + c.Vendor.ToString("X4") + ":" + c.Product.ToString("X4");
+            // Windows does not know its name: some common ones.
+            switch (c.Vendor << 16 | c.Product)
+            {
+                case 0x044fb67b: case 0x044fb67c: return "T.Flight Hotas 4";
+                case 0x044fb108: return "T.Flight Hotas X";
+                case 0x044fb10a: return "T.16000M";
+                case 0x044f0402: return "HOTAS Warthog";
+                case 0x046dc215: return "Extreme 3D Pro";
+            }
+            return "Flight stick " + c.Vendor.ToString("X4") + ":" + c.Product.ToString("X4");
         }
 
         static float Part(uint value, uint low, uint high)
@@ -647,7 +656,7 @@ namespace RogueOneVr
         {
             under.Text = !set.On ? "The gamepad connected to this PC plays." :
                 device == null ? "No flight stick is connected. Plug it in, with its switch on PC." :
-                devices.Count > 1 ? "Flight Stick: " + device.Name : "Flight Stick";   // the name only where there is a choice
+                device.Name;
         }
 
         void ShowAll()
