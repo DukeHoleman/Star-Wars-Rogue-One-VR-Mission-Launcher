@@ -543,6 +543,18 @@ void Emulator::Run(std::filesystem::path file, std::vector<std::string> args,
     if (id == "CUSA00640") {
         if (const auto settings = mnt->ReadFile("/app0/Patch/initfs_Gen4b")) {
             ApplyBattlefrontMemory(BattlefrontScaleInFile(*settings));
+            // Set to start at the VR mission: there is no other menu to go back to, so leaving
+            // the mission closes the game.
+            const std::string_view text{reinterpret_cast<const char*>(settings->data()),
+                                        settings->size()};
+            if (text.contains("Game.Level XP_VR/") &&
+                std::getenv("SHADPS4_VR_EXIT_CLOSES") == nullptr) {
+#ifdef _WIN32
+                _putenv_s("SHADPS4_VR_EXIT_CLOSES", "1");
+#else
+                setenv("SHADPS4_VR_EXIT_CLOSES", "1", 0);
+#endif
+            }
         }
         ApplyBattlefrontMemory(BattlefrontScaleInPatches());
     }

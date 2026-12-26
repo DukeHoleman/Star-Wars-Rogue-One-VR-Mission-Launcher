@@ -6,7 +6,9 @@
 #include <cmath>
 #include <cstdlib>
 #include <mutex>
+#include <optional>
 #include <string_view>
+#include <SDL3/SDL_events.h>
 
 #include "common/elf_info.h"
 #include "common/logging/log.h"
@@ -48,6 +50,8 @@ struct Reprojection {
     s32 video_out_handle{-1};
     s32 display_index[2]{-1, -1};
     u32 submitted_frames{};
+    /// When the title gave the headset up, if that is to close it (SHADPS4_VR_EXIT_CLOSES=1).
+    std::optional<std::chrono::steady_clock::time_point> given_up;
     UserEvent start_event;
     UserEvent end_event;
 };
@@ -83,12 +87,28 @@ void ReportFrameRate(u32 frame_number) {
 
 } // namespace
 
+/// A title that is only here for its VR mission is left when the mission is. It also gives the
+/// headset up to change to a flat picture (the mission's ending), but takes it back at once.
+static void CloseAfterVr() {
+    using namespace std::chrono_literals;
+    auto& given_up = g_reprojection.given_up;
+    if (!given_up || std::chrono::steady_clock::now() - *given_up < 1500ms) {
+        return;
+    }
+    given_up.reset();
+    LOG_INFO(Lib_Hmd, "The title has left VR: closing it");
+    SDL_Event quit{};
+    quit.type = SDL_EVENT_QUIT;
+    SDL_PushEvent(&quit);
+}
+
 void OnVblank() {
     UserEvent start_event;
     UserEvent end_event;
     {
         std::scoped_lock lock{g_reprojection.mutex};
         if (!g_reprojection.initialized) {
+            CloseAfterVr();
             return;
         }
         start_event = g_reprojection.start_event;
@@ -267,7 +287,12 @@ s32 PS4_SYSV_ABI sceHmdReprojectionDebugGetLastInfoMultilayer() {
 
 s32 PS4_SYSV_ABI sceHmdReprojectionFinalize() {
     LOG_INFO(Lib_Hmd, "called");
+    const char* closes = std::getenv("SHADPS4_VR_EXIT_CLOSES");
     std::scoped_lock lock{g_reprojection.mutex};
+    if (g_reprojection.initialized && g_reprojection.submitted_frames > 0 && closes != nullptr &&
+        closes[0] == '1') {
+        g_reprojection.given_up = std::chrono::steady_clock::now();
+    }
     g_reprojection.initialized = false;
     g_reprojection.video_out_handle = -1;
     g_reprojection.start_event = {};
@@ -292,6 +317,7 @@ s32 PS4_SYSV_ABI sceHmdReprojectionInitialize(const OrbisHmdReprojectionResource
              resource->queue_id);
     std::scoped_lock lock{g_reprojection.mutex};
     g_reprojection.initialized = true;
+    g_reprojection.given_up.reset();
     g_reprojection.submitted_frames = 0;
     return ORBIS_OK;
 }
