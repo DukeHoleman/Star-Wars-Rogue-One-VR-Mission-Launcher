@@ -13,6 +13,7 @@
 #include <fmt/ranges.h>
 
 #include "common/arch.h"
+#include "common/at9_to_wav.h"
 #include "common/key_manager.h"
 #include "common/logging/log.h"
 #include "common/memory_patcher.h"
@@ -105,6 +106,9 @@ int main(int argc, char* argv[]) {
 
     app.add_option("--add-game-folder", addGameFolder)->check(CLI::ExistingDirectory);
     app.add_option("--set-addon-folder", setAddonFolder)->check(CLI::ExistingDirectory);
+    std::vector<std::filesystem::path> at9_to_wav;
+    app.add_option("--at9-to-wav", at9_to_wav, "Turn an .at9 sound into a .wav file")
+        ->expected(2);
     app.add_option("--mount", mounts, "Mount source to destination");
     app.add_option("-e,--env", env_vars, "Environment variables to pass to the guest");
 
@@ -143,6 +147,10 @@ int main(int argc, char* argv[]) {
         }
     } catch (const CLI::ParseError& e) {
         return app.exit(e);
+    }
+
+    if (at9_to_wav.size() == 2) {
+        return Common::At9ToWav(at9_to_wav[0], at9_to_wav[1]) ? 0 : 1;
     }
 
     if (waitPid)

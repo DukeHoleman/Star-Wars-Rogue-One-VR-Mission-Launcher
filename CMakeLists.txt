@@ -804,6 +804,7 @@ set(COMMON src/common/logging/classes.cpp
            src/common/aes.h
            src/common/alignment.h
            src/common/arch.h
+           src/common/at9_to_wav.h
            src/common/assert.cpp
            src/common/assert.h
            src/common/bit_field.h
