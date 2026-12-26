@@ -39,9 +39,10 @@
 
 - The game ignores the first 22% of the sticks. **NO DEAD ZONE** under **CONTROLS** makes them work from the middle. It is off at first.
 
-### Better sound in big fights
+### 3D sound that works
 
-- The game no longer stops voices and other sounds halfway because it thinks the console is too busy.
+- Sounds now come from where they are: left, right, ahead or behind you. Before, everything came from the middle.
+- Voices and passing ships no longer go silent halfway. It depended on where they were around your head.
 - When a lot happens at once, the loudest moments are turned down smoothly instead of being cut off, which could crackle.
 
 ### Coming from 1.0
@@ -50,8 +51,7 @@
 
 ### Known problems
 
-- Voices and effects can break up or fade for some seconds in busy fights, and some sounds are cut short.
-- Every sound comes from the middle.
+- Sounds above and below you are not told apart from those at your height.
 - The headset is kept in step with the game only near 60 Hz. Set yours to 60 Hz if it can do that.
 - Tested on one PC: Ryzen 9 5900X, RTX 3080 Ti, Samsung Odyssey+ and Meta Quest 2.
 

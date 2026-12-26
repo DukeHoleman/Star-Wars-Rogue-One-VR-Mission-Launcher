@@ -139,8 +139,7 @@ void Module::LoadModuleToMemory(u32& max_tls_index) {
     ASSERT_MSG(result == ORBIS_OK, "Failed to map trampoline area for module {}", name);
     // (Its last page is kept for the detours of battlefront_flight.h.)
     static constexpr size_t DetourSize = 0x1000;
-    RegisterPatchModule(*out_addr, aligned_base_size, trampoline_addr,
-                        TrampolineSize - DetourSize);
+    RegisterPatchModule(*out_addr, aligned_base_size, trampoline_addr, TrampolineSize - DetourSize);
 #endif
 
     LOG_INFO(Core_Linker, "======== Load Module to Memory ========");
@@ -389,9 +388,6 @@ void Module::LoadModuleToMemory(u32& max_tls_index) {
                     LOG_INFO(Core, "Battlefront's flight controls {}",
                              done ? "are ready" : "are of an unknown version");
                 }
-                const bool done = BattlefrontFlight::InstallSound(base, room);
-                LOG_INFO(Core, "Battlefront's sound limit {}",
-                         done ? "is lifted" : "is of an unknown version");
             }
 #endif
         }

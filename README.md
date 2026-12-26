@@ -34,9 +34,7 @@ Other graphics cards, headsets, refresh rates and releases of the game are untes
 
 **Known problems**
 
-- Voices and effects can break up or fade for some seconds in busy fights.
-- Some sounds are cut short.
-- Every sound comes from the middle: direction is not worked out yet.
+- Sounds above and below you are not told apart from those at your height.
 - The headset is kept in step with the game only near 60 Hz (57 to 63).
 
 ## What you need

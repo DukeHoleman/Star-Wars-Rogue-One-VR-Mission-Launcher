@@ -9,7 +9,6 @@
 
 #include "common/assert.h"
 #include "common/logging/log.h"
-#include "core/battlefront_flight.h"
 #include "core/libraries/audio/audioout.h"
 #include "core/libraries/audio/audioout_error.h"
 #include "core/libraries/audio3d/audio3d.h"
@@ -705,6 +704,22 @@ static u32 ProcessMixQueue(Port& port) {
         std::free(data.sample_buffer);
     };
 
+    // A sound of one channel that goes to only one place: a part of directional sound, or an ear.
+    const auto mix_part = [&](std::deque<AudioData>& queue, const float from_gain, const float gain,
+                              float* out, const u32 step) {
+        const AudioData data = queue.front();
+        queue.pop_front();
+        const u32 frames = std::min(granularity, data.num_samples);
+        for (u32 i = 0; i < frames; i++) {
+            const float value = data.format == OrbisAudio3dFormat::ORBIS_AUDIO3D_FORMAT_S16
+                                    ? reinterpret_cast<const s16*>(data.sample_buffer)[i] / 32768.0f
+                                    : reinterpret_cast<const float*>(data.sample_buffer)[i];
+            out[i * step] +=
+                value * (from_gain + (gain - from_gain) * (float(i + 1) / float(frames)));
+        }
+        std::free(data.sample_buffer);
+    };
+
     mix_in(port.bed_queue, 1.0f, 1.0f);
 
     for (auto& [obj_id, obj] : port.objects) {
@@ -733,9 +748,35 @@ static u32 ProcessMixQueue(Port& port) {
             obj.last_level = EndLevel(obj.pcm_queue.front()) * std::abs(gain);
         }
         obj.playing = has_data;
-        mix_in(obj.pcm_queue, obj.last_gain < 0.0f ? gain : obj.last_gain, gain);
+        const float from_gain = obj.last_gain < 0.0f ? gain : obj.last_gain;
+        const auto attribute = [&](const OrbisAudio3dAttributeId id, const u32 otherwise) {
+            const auto it = obj.persistent_attributes.find(static_cast<u32>(id));
+            u32 value = otherwise;
+            if (it != obj.persistent_attributes.end() && it->second.size() >= sizeof(value)) {
+                std::memcpy(&value, it->second.data(), sizeof(value));
+            }
+            return value;
+        };
+        const u32 direction =
+            attribute(OrbisAudio3dAttributeId::ORBIS_AUDIO3D_ATTRIBUTE_AMBISONICS, ~0u);
+        const u32 ear = attribute(OrbisAudio3dAttributeId::ORBIS_AUDIO3D_ATTRIBUTE_PASSTHROUGH, 0);
+        if (has_data && direction < AmbisonicsToEars::NumChannels) {
+            port.stat_directions |= 1u << direction;
+            if (float* const out = port.ears.Channel(direction, granularity)) {
+                mix_part(obj.pcm_queue, from_gain, gain, out, 1);
+            } else { // height
+                std::free(obj.pcm_queue.front().sample_buffer);
+                obj.pcm_queue.pop_front();
+            }
+        } else if (has_data && (ear == 1 || ear == 2)) {
+            mix_part(obj.pcm_queue, from_gain, gain, mix_float + (ear - 1), 2);
+        } else {
+            mix_in(obj.pcm_queue, from_gain, gain);
+        }
         obj.last_gain = gain;
     }
+
+    port.ears.Finish(mix_float, granularity);
 
     s16* mix_s16 = static_cast<s16*>(std::malloc(out_samples * sizeof(s16)));
 
@@ -749,31 +790,17 @@ static u32 ProcessMixQueue(Port& port) {
     }
     port.limiter.Apply(mix_float, granularity, static_cast<float>(AUDIO3D_SAMPLE_RATE));
     port.stat_gain = std::min(port.stat_gain, port.limiter.gain);
-    const auto& measured = Core::BattlefrontFlight::sound_load;
-    if (const float load = measured.Percent(); load > 0.0f) {
-        port.stat_load = std::max(port.stat_load, load);
-        port.stat_overloaded += load > measured.limit ? 1 : 0;
-    }
     if (++port.stat_entries >= 5625) { // 30 seconds
-        if (port.stat_load > 0.0f) {
-            LOG_INFO(Lib_AudioOut,
-                     "The title measured up to {:.0f}% load for its sound, and {:.0f}% of the time "
-                     "more than the {:.0f}% from which it would drop some ({:.0f} MHz clock)",
-                     port.stat_load, port.stat_overloaded * 100.0f / port.stat_entries,
-                     float(measured.limit), measured.ticks_a_second / 1e6f);
-            port.stat_load = 0.0f;
-            port.stat_overloaded = 0;
-        }
         LOG_INFO(Lib_AudioOut,
                  "3D sound: {} objects at most, {} entries refused, {} holes ({} abrupt, {} "
                  "went on), {} waits, peak "
-                 "{:.2f}, turned down to {:.2f}",
+                 "{:.2f}, turned down to {:.2f}, directions {:#x}",
                  port.stat_objects, port.stat_refused, port.stat_holes, port.stat_abrupt,
-                 port.stat_resumed, port.stat_waits,
-                 port.stat_peak, port.stat_gain);
+                 port.stat_resumed, port.stat_waits, port.stat_peak, port.stat_gain,
+                 port.stat_directions);
         port.stat_entries = port.stat_refused = port.stat_holes = port.stat_waits = 0;
         port.stat_abrupt = port.stat_resumed = 0;
-        port.stat_objects = 0;
+        port.stat_objects = port.stat_directions = 0;
         port.stat_peak = 0.0f;
         port.stat_gain = 1.0f;
     }

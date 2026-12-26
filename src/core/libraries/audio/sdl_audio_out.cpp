@@ -15,6 +15,7 @@
 #include "core/emulator_settings.h"
 #include "core/libraries/audio/audioout.h"
 #include "core/libraries/audio/audioout_backend.h"
+#include "core/libraries/audio/limiter.h"
 #include "core/libraries/kernel/threads.h"
 
 // SIMD support detection
@@ -86,6 +87,10 @@ public:
         UpdateVolumeIfChanged();
         const u64 current_time = Kernel::sceKernelGetProcessTime();
         convert(ptr, internal_buffer, buffer_frames, nullptr);
+        if (ps4_downmix) {
+            // Eight speakers in two are up to three times too loud for them.
+            LimitDownmix(static_cast<float*>(internal_buffer));
+        }
         if (!at_once) {
             HandleTiming(current_time);
         }
@@ -281,8 +286,8 @@ private:
             SDL_PutAudioStreamData(stream, silence.data(), static_cast<int>(silence.size()));
             cushion = target;
             if (output_count > 0 && ++ran_dry <= 200) {
-                LOG_INFO(Lib_AudioOut, "Sound of {} channels ran dry ({} times so far)", num_channels,
-                         ran_dry);
+                LOG_INFO(Lib_AudioOut, "Sound of {} channels ran dry ({} times so far)",
+                         num_channels, ran_dry);
             }
             return;
         }
@@ -291,6 +296,22 @@ private:
         if (std::abs(ratio - ratio_set) > 0.0002f &&
             SDL_SetAudioStreamFrequencyRatio(stream, ratio)) {
             ratio_set = ratio;
+        }
+    }
+
+    void LimitDownmix(float* samples) {
+        for (u32 i = 0; i < buffer_frames * 2; ++i) {
+            stat_peak = std::max(stat_peak, std::abs(samples[i]));
+        }
+        limiter.Apply(samples, buffer_frames, static_cast<float>(sample_rate));
+        stat_gain = std::min(stat_gain, limiter.gain);
+        stat_frames += buffer_frames;
+        if (stat_frames >= sample_rate * 30) {
+            LOG_INFO(Lib_AudioOut, "Main sound: peak {:.2f}, turned down to {:.2f}", stat_peak,
+                     stat_gain);
+            stat_frames = 0;
+            stat_peak = 0.0f;
+            stat_gain = 1.0f;
         }
     }
 
@@ -686,6 +707,10 @@ private:
     const bool is_std;
     // Set when the output device is stereo and we fold 5.1/7.1 ourselves.
     bool ps4_downmix{false};
+    Limiter limiter;
+    u32 stat_frames{0};
+    float stat_peak{0.0f};
+    float stat_gain{1.0f};
     const std::array<int, 8> channel_layout;
 
     alignas(64) u64 period_us{0};
