@@ -224,7 +224,8 @@ inline void Roll(const u8* entity, const u8* input, float* torque, const float* 
         }
     }
     for (int i = 0; i < 3; ++i) {
-        torque[i] = torque[i] * level + (second == 0 ? forward[i] * roll * strength : 0.0f);
+        // (To the right is the other way around the axis that points forward.)
+        torque[i] = torque[i] * level - (second == 0 ? forward[i] * roll * strength : 0.0f);
     }
 }
 
