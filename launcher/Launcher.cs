@@ -53,7 +53,7 @@ namespace RogueOneVr
         readonly Label step, percent, playNote, setupTitle, title, under, debugLabel;
         readonly Bar bar = new Bar();
         readonly Choice size = new Choice("Resolution for each eye", Sizes), place = new Choice("Start at", Starts);
-        readonly Either screen = new Either("Play on", "VR headset", "Monitor");
+        readonly Either screen = new Either("Play on", "VR HEADSET", "MONITOR");
         readonly Entry player = new Entry("Player name", 11.5f);
         readonly Dictionary<string, string> saved = new Dictionary<string, string>();
         Release found;
@@ -94,10 +94,10 @@ namespace RogueOneVr
                 setup.Controls.Add(r);
                 y += 98;
             }
-            build = new Push("Build", Kind.Main);
+            build = new Push("BUILD", Kind.Main);
             build.SetBounds(40, 490, 500, 54);
             build.Click += delegate { StartBuild(); };
-            back = new Push("Back", Kind.Normal);
+            back = new Push("BACK", Kind.Normal);
             back.SetBounds(552, 490, 128, 54);
             back.Click += delegate { ShowPage(false); };
             step = Look.Label("", 10f, FontStyle.Regular, Look.Text);
@@ -106,7 +106,7 @@ namespace RogueOneVr
             percent.TextAlign = ContentAlignment.TopRight;
             percent.SetBounds(440, 488, 100, 22);
             bar.SetBounds(40, 516, 500, 14);
-            stopBuild = new Push("Cancel", Kind.Normal);
+            stopBuild = new Push("CANCEL", Kind.Normal);
             stopBuild.SetBounds(552, 490, 128, 54);
             stopBuild.Click += delegate { stopUpdate = true; if (builder != null) builder.Stop = true; };
             Label note = Look.Label("Takes about 10 GB in the launcher's own folder. Your files are only read, never changed.", 9f, FontStyle.Regular, Look.Dim);
@@ -119,14 +119,14 @@ namespace RogueOneVr
             title.SetBounds(36, 48, 390, 52);
             under = Look.Label("Unofficial launcher for shadPS4", 9.5f, FontStyle.Regular, Look.Dim);
             under.SetBounds(41, 102, 360, 20);
-            Label l1 = Look.Label("Resolution for each eye", 9.5f, FontStyle.Regular, Look.Dim);
+            Label l1 = Look.Label("RESOLUTION FOR EACH EYE", 9f, FontStyle.Bold, Look.Text);
             l1.SetBounds(41, 150, 340, 20);
             size.SetBounds(40, 172, 360, 42);
-            Label l3 = Look.Label("Play on", 9.5f, FontStyle.Regular, Look.Dim);
+            Label l3 = Look.Label("PLAY ON", 9f, FontStyle.Bold, Look.Text);
             l3.SetBounds(41, 228, 340, 20);
             screen.SetBounds(40, 250, 360, 42);
             screen.Changed = ShowHelp;
-            Label l4 = Look.Label("Player name", 9.5f, FontStyle.Regular, Look.Dim);
+            Label l4 = Look.Label("PLAYER NAME", 9f, FontStyle.Bold, Look.Text);
             l4.SetBounds(41, 306, 340, 20);
             player.SetBounds(40, 328, 360, 42);
             player.Box.MaxLength = Player.Longest;
@@ -136,19 +136,19 @@ namespace RogueOneVr
             start.Font = Look.Make(19f, FontStyle.Bold);
             start.SetBounds(40, 432, 360, 68);
             start.Click += delegate { StartGame(); };
-            debugLabel = Look.Label("Debug: start this one time at", 9f, FontStyle.Regular, Look.Blue);
+            debugLabel = Look.Label("Debug: start this one time at", 9f, FontStyle.Regular, Look.Gold);
             debugLabel.SetBounds(41, 382, 360, 18);
             place.Font = Look.Make(9.5f, FontStyle.Regular);
             place.SetBounds(40, 400, 360, 28);
             debugLabel.Visible = place.Visible = false;
-            Push again = new Push("Set up", Kind.Quiet), open = new Push("Folder", Kind.Quiet), log = new Push("Log", Kind.Quiet);
-            sound = new Push("", Kind.Quiet);
+            Push again = new Push("SET UP", Kind.Normal), open = new Push("FOLDER", Kind.Normal), log = new Push("LOG", Kind.Normal);
+            sound = new Push("", Kind.Normal);
             int x = 40;
             foreach (Push p in new[] { again, open, log, sound })
             {
-                int w = p == sound ? 116 : p == log ? 64 : 82;
+                int w = p == sound ? 116 : p == log ? 58 : 80;
                 p.SetBounds(x, 512, w, 32);
-                x += w + 5;
+                x += w + (p == again ? 9 : 8);
             }
             again.Click += delegate { ShowPage(true); };
             open.Click += delegate { Open(Places.Root); };
@@ -217,7 +217,7 @@ namespace RogueOneVr
 
         void ShowSound()
         {
-            sound.Text = MusicOn ? "Music: on" : "Music: off";
+            sound.Text = MusicOn ? "MUSIC: ON" : "MUSIC: OFF";
             if (MusicOn && play.Visible && !running) Music.Play(); else Music.Stop();
         }
 
@@ -277,7 +277,7 @@ namespace RogueOneVr
         {
             if (build == null || modules == null) return;   // still being made
             build.Enabled = !busy && game.Ready && update.Ready && dlc.Ready && modules.Ready;
-            build.Text = build.Enabled || busy ? "Build" : "Choose the folders first";
+            build.Text = build.Enabled || busy ? "BUILD" : "CHOOSE THE FOLDERS FIRST";
             if (setup.Visible) ShowArt();
         }
 
@@ -446,7 +446,7 @@ namespace RogueOneVr
                 Later(delegate
                 {
                     found = r;
-                    newVersion.Text = "Update to version " + r.Version;
+                    newVersion.Text = "UPDATE TO " + r.Version;
                     newVersion.Visible = true;
                 });
             });

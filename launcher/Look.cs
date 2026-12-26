@@ -17,14 +17,16 @@ namespace RogueOneVr
     static class Look
     {
         public static readonly Color Back = Color.FromArgb(8, 11, 18);
-        public static readonly Color Text = Color.FromArgb(236, 240, 247);
-        public static readonly Color Dim = Color.FromArgb(158, 169, 188);
-        public static readonly Color Field = Color.FromArgb(24, 30, 43);
-        public static readonly Color FieldOver = Color.FromArgb(36, 45, 63);
-        public static readonly Color Line = Color.FromArgb(58, 70, 94);
-        public static readonly Color Accent = Color.FromArgb(226, 78, 44);
-        public static readonly Color AccentOver = Color.FromArgb(243, 102, 66);
-        public static readonly Color Blue = Color.FromArgb(118, 190, 255);
+        public static readonly Color Text = Color.FromArgb(240, 242, 246);
+        public static readonly Color Dim = Color.FromArgb(172, 180, 194);
+        // The boxes of the game's own menu: dark, with a gold line and gold words.
+        public static readonly Color Box1 = Color.FromArgb(35, 31, 32);
+        public static readonly Color BoxOver = Color.FromArgb(56, 50, 48);
+        public static readonly Color Gold = Color.FromArgb(255, 200, 28);
+        public static readonly Color GoldDim = Color.FromArgb(190, 158, 66);
+        public static readonly Color White = Color.FromArgb(250, 250, 251);
+        public static readonly Color Black = Color.FromArgb(28, 25, 26);
+        public static readonly Color Line = Color.FromArgb(92, 98, 112);
         public static readonly Color Good = Color.FromArgb(106, 211, 146);
         public static readonly Color Bad = Color.FromArgb(255, 132, 116);
 
@@ -56,13 +58,14 @@ namespace RogueOneVr
             return p;
         }
 
-        public static void Box(Graphics g, Rectangle area, Color fill, Color line, float radius)
+        public static void Box(Graphics g, Rectangle area, Color fill, Color line, float thick)
         {
+            float t = line.A > 0 ? Math.Max(1f, thick) : 0;
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            using (GraphicsPath p = Round(new RectangleF(area.X + 0.5f, area.Y + 0.5f, area.Width - 1.5f, area.Height - 1.5f), radius))
+            using (GraphicsPath p = Round(new RectangleF(area.X + t / 2, area.Y + t / 2, area.Width - t - 0.5f, area.Height - t - 0.5f), 2.5f))
             {
                 using (SolidBrush b = new SolidBrush(fill)) g.FillPath(b, p);
-                if (line.A > 0) using (Pen n = new Pen(line)) g.DrawPath(n, p);
+                if (t > 0) using (Pen n = new Pen(line, t)) g.DrawPath(n, p);
             }
         }
 
@@ -163,7 +166,9 @@ namespace RogueOneVr
             Cursor = Cursors.Hand;
         }
 
-        protected float Radius { get { return Font.Height * 0.32f; } }
+        /// <summary>How thick the gold line is.</summary>
+        protected float Thick { get { return Math.Max(2f, Height / 21f); } }
+        protected bool Chosen { get { return Enabled && (Over || Down || (Focused && ShowFocusCues)); } }
         protected override void OnMouseEnter(EventArgs e) { Over = true; Invalidate(); base.OnMouseEnter(e); }
         protected override void OnMouseLeave(EventArgs e) { Over = Down = false; Invalidate(); base.OnMouseLeave(e); }
         protected override void OnMouseDown(MouseEventArgs e) { if (e.Button == MouseButtons.Left) { Down = true; Focus(); Invalidate(); } base.OnMouseDown(e); }
@@ -180,37 +185,25 @@ namespace RogueOneVr
         }
 
         protected override bool IsInputKey(Keys k) { return (k & Keys.KeyCode) == Keys.Enter || base.IsInputKey(k); }
-
-        /// <summary>The ring around what the keyboard is on.</summary>
-        protected Color Edge(Color usual) { return Focused && ShowFocusCues ? Look.Blue : usual; }
     }
 
-    enum Kind { Main, Normal, Quiet }
+    enum Kind { Main, Normal }
 
     class Push : Drawn
     {
-        readonly Kind kind;
-
         public Push(string text, Kind kind)
         {
-            this.kind = kind;
             Text = text;
             AccessibleRole = AccessibleRole.PushButton;
-            Font = Look.Make(kind == Kind.Main ? 15f : 9.5f, kind == Kind.Main ? FontStyle.Bold : FontStyle.Regular);
+            Font = Look.Make(kind == Kind.Main ? 15f : 9f, FontStyle.Bold);
         }
 
         protected override void OnPaint(PaintEventArgs e)
         {
-            Color fill, line = Color.Transparent, word = Enabled ? Look.Text : Look.Dim;
-            if (kind == Kind.Main)
-            {
-                fill = !Enabled ? Look.Field : Down ? Look.Accent : Over ? Look.AccentOver : Look.Accent;
-                line = Enabled ? Color.Transparent : Look.Line;
-                word = Enabled ? Color.White : Look.Dim;
-            }
-            else if (kind == Kind.Normal) { fill = Over && Enabled ? Look.FieldOver : Look.Field; line = Look.Line; }
-            else { fill = Over && Enabled ? Color.FromArgb(150, Look.FieldOver) : Color.Transparent; word = Over && Enabled ? Look.Text : Look.Dim; }
-            Look.Box(e.Graphics, ClientRectangle, fill, Edge(line), Radius);
+            // White with black words. The one that is chosen looks like the boxes.
+            Color word = !Enabled ? Color.FromArgb(120, 122, 128) : Chosen ? Look.Gold : Look.Black;
+            Color fill = !Enabled ? Color.FromArgb(196, 199, 206) : Chosen ? Look.Box1 : Look.White;
+            Look.Box(e.Graphics, ClientRectangle, fill, Chosen ? Look.Gold : Color.Transparent, Math.Min(4f, Thick));
             Look.Words(e.Graphics, Text, Font, ClientRectangle, word, TextFormatFlags.HorizontalCenter);
         }
     }
@@ -223,15 +216,15 @@ namespace RogueOneVr
 
     class DarkMenu : ProfessionalColorTable
     {
-        public override Color ToolStripDropDownBackground { get { return Look.Field; } }
-        public override Color MenuBorder { get { return Look.Line; } }
-        public override Color MenuItemBorder { get { return Look.FieldOver; } }
-        public override Color MenuItemSelected { get { return Look.FieldOver; } }
-        public override Color MenuItemSelectedGradientBegin { get { return Look.FieldOver; } }
-        public override Color MenuItemSelectedGradientEnd { get { return Look.FieldOver; } }
-        public override Color ImageMarginGradientBegin { get { return Look.Field; } }
-        public override Color ImageMarginGradientMiddle { get { return Look.Field; } }
-        public override Color ImageMarginGradientEnd { get { return Look.Field; } }
+        public override Color ToolStripDropDownBackground { get { return Look.Box1; } }
+        public override Color MenuBorder { get { return Look.Gold; } }
+        public override Color MenuItemBorder { get { return Look.BoxOver; } }
+        public override Color MenuItemSelected { get { return Look.BoxOver; } }
+        public override Color MenuItemSelectedGradientBegin { get { return Look.BoxOver; } }
+        public override Color MenuItemSelectedGradientEnd { get { return Look.BoxOver; } }
+        public override Color ImageMarginGradientBegin { get { return Look.Box1; } }
+        public override Color ImageMarginGradientMiddle { get { return Look.Box1; } }
+        public override Color ImageMarginGradientEnd { get { return Look.Box1; } }
     }
 
     /// <summary>A list to choose one thing from.</summary>
@@ -246,7 +239,7 @@ namespace RogueOneVr
             this.items = items;
             AccessibleName = name;
             AccessibleRole = AccessibleRole.ComboBox;
-            Font = Look.Make(11.5f, FontStyle.Regular);
+            Font = Look.Make(11.5f, FontStyle.Bold);
         }
 
         public int Index { get { return at; } set { at = Math.Max(0, Math.Min(items.Length - 1, value)); AccessibleDescription = items[at].Text; Invalidate(); } }
@@ -255,13 +248,13 @@ namespace RogueOneVr
         protected override void OnPaint(PaintEventArgs e)
         {
             Graphics g = e.Graphics;
-            Look.Box(g, ClientRectangle, Over ? Look.FieldOver : Look.Field, Edge(Look.Line), Radius);
+            Look.Box(g, ClientRectangle, Chosen ? Look.BoxOver : Look.Box1, Look.Gold, Thick);
             int pad = Font.Height / 2, arrow = Font.Height;
             Rectangle r = new Rectangle(pad, 0, Width - pad * 2 - arrow, Height);
-            Look.Words(g, items[at].Text, Font, r, Look.Text, TextFormatFlags.Left);
-            Look.Words(g, items[at].Note, small, r, Look.Dim, TextFormatFlags.Right);
+            Look.Words(g, items[at].Text, Font, r, Look.Gold, TextFormatFlags.Left);
+            Look.Words(g, items[at].Note, small, r, Look.GoldDim, TextFormatFlags.Right);
             float x = Width - pad - arrow * 0.32f, y = Height / 2f, s = arrow * 0.2f;
-            using (Pen p = new Pen(Look.Dim, Math.Max(1.4f, arrow / 14f))) g.DrawLines(p, new[] { new PointF(x - s, y - s / 2), new PointF(x, y + s / 2), new PointF(x + s, y - s / 2) });
+            using (Pen p = new Pen(Look.Gold, Math.Max(1.6f, arrow / 11f))) g.DrawLines(p, new[] { new PointF(x - s, y - s / 2), new PointF(x, y + s / 2), new PointF(x + s, y - s / 2) });
         }
 
         protected override void OnClick(EventArgs e)
@@ -271,14 +264,16 @@ namespace RogueOneVr
             m.Renderer = new ToolStripProfessionalRenderer(new DarkMenu());
             m.ShowImageMargin = false;
             m.Font = Look.Make(10.5f, FontStyle.Regular);
-            m.BackColor = Look.Field;
+            m.BackColor = Look.Box1;
             m.MinimumSize = new Size(Width, 0);
             for (int i = 0; i < items.Length; i++)
             {
                 int me = i;
                 ToolStripMenuItem t = new ToolStripMenuItem(items[i].Text + (items[i].Note == "" ? "" : "     " + items[i].Note));
-                t.ForeColor = i == at ? Look.Blue : Look.Text;
-                t.Padding = new Padding(2, 5, 2, 5);
+                t.ForeColor = i == at ? Look.Gold : Look.Text;
+                t.AutoSize = false;
+                t.Size = new Size(Width - 3, m.Font.Height + 15);
+                t.TextAlign = ContentAlignment.MiddleLeft;
                 t.Click += delegate { Index = me; };
                 m.Items.Add(t);
             }
@@ -303,30 +298,38 @@ namespace RogueOneVr
     class Either : Drawn
     {
         readonly string[] names;
-        int at;
+        int at, under = -1;
         public Action Changed = delegate { };
 
         public Either(string name, params string[] names)
         {
             this.names = names;
             AccessibleName = name;
-            Font = Look.Make(10.5f, FontStyle.Regular);
+            Font = Look.Make(10.5f, FontStyle.Bold);
         }
 
         public int Index { get { return at; } set { at = Math.Max(0, Math.Min(names.Length - 1, value)); AccessibleDescription = names[at]; Invalidate(); Changed(); } }
 
         protected override void OnPaint(PaintEventArgs e)
         {
-            Look.Box(e.Graphics, ClientRectangle, Look.Field, Edge(Look.Line), Radius);
-            int one = Width / names.Length, gap = Math.Max(3, Height / 12);
+            int gap = Math.Max(4, Height / 7), one = (Width - gap * (names.Length - 1)) / names.Length;
             for (int i = 0; i < names.Length; i++)
             {
-                Rectangle r = new Rectangle(i * one, 0, one, Height), inner = Rectangle.Inflate(r, -gap, -gap);
-                if (i == at) Look.Box(e.Graphics, inner, Color.FromArgb(52, 78, 116), Color.Transparent, Radius * 0.8f);
-                Look.Words(e.Graphics, names[i], Font, r, i == at ? Color.White : Look.Dim, TextFormatFlags.HorizontalCenter);
+                Rectangle r = new Rectangle(i * (one + gap), 0, one, Height);
+                bool on = i == at;
+                Look.Box(e.Graphics, r, on ? (Focused && ShowFocusCues ? Look.BoxOver : Look.Box1) : i == under ? Color.FromArgb(226, 228, 233) : Look.White, on ? Look.Gold : Color.Transparent, Thick);
+                Look.Words(e.Graphics, names[i], Font, r, on ? Look.Gold : Look.Black, TextFormatFlags.HorizontalCenter);
             }
         }
 
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            int now = e.X * names.Length / Math.Max(1, Width);
+            if (now != under) { under = now; Invalidate(); }
+            base.OnMouseMove(e);
+        }
+
+        protected override void OnMouseLeave(EventArgs e) { under = -1; base.OnMouseLeave(e); }
         protected override void OnMouseClick(MouseEventArgs e) { Index = e.X * names.Length / Math.Max(1, Width); base.OnMouseClick(e); }
         protected override bool IsInputKey(Keys k) { return k == Keys.Left || k == Keys.Right || base.IsInputKey(k); }
 
@@ -350,8 +353,8 @@ namespace RogueOneVr
             BackColor = Color.Transparent;
             Font = Look.Make(size, FontStyle.Regular);
             Box.BorderStyle = BorderStyle.None;
-            Box.BackColor = Look.Field;
-            Box.ForeColor = Look.Text;
+            Box.BackColor = Look.Box1;
+            Box.ForeColor = Look.Gold;
             Box.Font = Font;
             Box.AccessibleName = name;
             Box.GotFocus += delegate { Invalidate(); };
@@ -370,7 +373,7 @@ namespace RogueOneVr
 
         protected override void OnPaint(PaintEventArgs e)
         {
-            Look.Box(e.Graphics, ClientRectangle, Look.Field, Box.Focused ? Look.Blue : Look.Line, Font.Height * 0.32f);
+            Look.Box(e.Graphics, ClientRectangle, Look.Box1, Look.Gold, Math.Max(Box.Focused ? 2f : 1.4f, Height / (Box.Focused ? 17f : 21f)));
         }
     }
 
@@ -389,9 +392,9 @@ namespace RogueOneVr
 
         protected override void OnPaint(PaintEventArgs e)
         {
-            Look.Box(e.Graphics, ClientRectangle, Look.Field, Look.Line, Height / 2f);
+            Look.Box(e.Graphics, ClientRectangle, Look.Box1, Look.GoldDim, 1f);
             int w = (int)(Width * at);
-            if (w > Height) Look.Box(e.Graphics, new Rectangle(0, 0, w, Height), Look.Accent, Color.Transparent, Height / 2f);
+            if (w > 3) Look.Box(e.Graphics, new Rectangle(0, 0, w, Height), Look.Gold, Color.Transparent, 0);
         }
     }
 
@@ -405,7 +408,7 @@ namespace RogueOneVr
         readonly string title, missing;
         readonly bool optional;
         readonly Entry box;
-        readonly Push browse = new Push("Browse", Kind.Normal);
+        readonly Push browse = new Push("BROWSE", Kind.Normal);
         readonly Font head = Look.Make(10.5f, FontStyle.Bold), small = Look.Make(8.5f, FontStyle.Regular);
 
         public FolderRow(string key, string title, string help, bool optional, string missing, Func<string, string> find)
@@ -457,7 +460,7 @@ namespace RogueOneVr
         {
             Graphics g = e.Graphics;
             float unit = Height / 88f;
-            Look.Box(g, ClientRectangle, Color.FromArgb(200, 14, 19, 30), Color.FromArgb(120, Look.Line), 7 * unit);
+            Look.Box(g, ClientRectangle, Color.FromArgb(205, 14, 17, 25), Color.FromArgb(110, Look.Line), 1f);
             int pad = (int)(16 * unit), line = (int)(22 * unit);
             string state = Found != null ? "Found" : Folder != "" ? missing : optional ? "Optional" : "";
             Color color = Found != null ? Look.Good : Folder != "" ? Look.Bad : Look.Dim;
@@ -468,13 +471,8 @@ namespace RogueOneVr
 
         void Browse()
         {
-            using (FolderBrowserDialog d = new FolderBrowserDialog())
-            {
-                d.ShowNewFolderButton = false;
-                d.Description = title + "\n\nYou can also paste the path into the box, or drag the folder onto it.";
-                if (Directory.Exists(Folder)) d.SelectedPath = Folder;
-                if (d.ShowDialog(FindForm()) == DialogResult.OK) Folder = d.SelectedPath;
-            }
+            string chosen = Picker.Folder(FindForm(), "Choose the folder: " + title, Folder);
+            if (chosen != null) Folder = chosen;
         }
     }
 }
