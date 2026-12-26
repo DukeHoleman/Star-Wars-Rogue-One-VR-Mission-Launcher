@@ -413,7 +413,8 @@ inline bool Used(const PadState& before, const PadState& after) {
 /// Whose turn it is, the flight stick's or a gamepad's. (Not guarded against several threads.)
 class Turn {
 public:
-    explicit Turn(const Settings& settings) : plain{settings} {
+    /// It begins with what the player chose, and either can be used from then on.
+    explicit Turn(const Settings& settings) : plain{settings}, stick{settings.on} {
         // A use is judged by how far something really moved, and the throttle is one of them.
         plain.no_dead_zone = false;
         plain.direct_throttle = false;
@@ -456,7 +457,7 @@ private:
     Settings plain;
     PadState counted = AtRest();
     PadState latest = AtRest();
-    bool stick{true};
+    bool stick;
 };
 
 } // namespace Input::FlightStick

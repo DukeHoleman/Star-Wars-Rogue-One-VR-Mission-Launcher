@@ -182,10 +182,6 @@ inline void Run(Settings settings) {
             continue;
         }
         bool all = false;
-        if (!controller->ReadState().connected) {
-            controller->ConnectController(nullptr);
-            all = true;
-        }
         const PadState state = Play(settings, reading, dead_zone[0]);
         {
             std::scoped_lock lock{mutex};
@@ -201,6 +197,10 @@ inline void Run(Settings settings) {
                 if (!played) {
                     LOG_INFO(Input, "The flight stick was used: it plays");
                 }
+            }
+            if (turn.StickPlays() && !controller->ReadState().connected) {
+                controller->ConnectController(nullptr);
+                all = true;
             }
             if (turn.StickPlays()) {
                 Send(*controller, state, sent, all);
@@ -234,7 +234,8 @@ inline void Start(std::string_view title) {
         gamepad_axes[i] = settings.gamepad_axes[i];
     }
     gamepad_level = settings.gamepad_level;
-    const bool stick = settings.on && settings.vendor != 0;
+    // (Also while the gamepad is chosen: whichever is used plays.)
+    const bool stick = settings.vendor != 0;
     if (stick) {
         device_id = static_cast<u32>(settings.vendor) << 16 | settings.product;
     }

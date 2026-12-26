@@ -572,6 +572,20 @@ s32 PS4_SYSV_ABI sceAudio3dObjectUnreserve(const OrbisAudio3dPortId port_id,
     return ORBIS_OK;
 }
 
+/// The loudest of the last few samples of an entry: next to nothing when a sound came to its end.
+static float EndLevel(const AudioData& data) {
+    const u32 total = data.num_samples * data.num_channels;
+    const u32 last = std::min<u32>(total, 16 * data.num_channels);
+    float level = 0.0f;
+    for (u32 i = total - last; i < total; ++i) {
+        level = std::max(
+            level, data.format == OrbisAudio3dFormat::ORBIS_AUDIO3D_FORMAT_S16
+                       ? std::abs(reinterpret_cast<const s16*>(data.sample_buffer)[i] / 32768.0f)
+                       : std::abs(reinterpret_cast<const float*>(data.sample_buffer)[i]));
+    }
+    return level;
+}
+
 static u32 ProcessMixQueue(Port& port) {
     const u32 granularity = port.parameters.granularity;
     const u32 out_samples = granularity * AUDIO3D_OUTPUT_NUM_CHANNELS;
@@ -706,6 +720,16 @@ static u32 ProcessMixQueue(Port& port) {
         port.stat_objects = std::max<u32>(port.stat_objects, static_cast<u32>(port.objects.size()));
         if (obj.playing && !has_data && !obj.unreserved && gain != 0.0f) {
             ++port.stat_holes;
+            port.stat_abrupt += obj.last_level > 0.01f ? 1 : 0;
+            obj.gap = 1;
+        } else if (has_data) {
+            port.stat_resumed += obj.gap > 0 && obj.gap < 20 ? 1 : 0;
+            obj.gap = 0;
+        } else if (obj.gap > 0) {
+            ++obj.gap;
+        }
+        if (has_data) {
+            obj.last_level = EndLevel(obj.pcm_queue.front()) * std::abs(gain);
         }
         obj.playing = has_data;
         mix_in(obj.pcm_queue, obj.last_gain < 0.0f ? gain : obj.last_gain, gain);
@@ -726,11 +750,14 @@ static u32 ProcessMixQueue(Port& port) {
     port.stat_gain = std::min(port.stat_gain, port.limiter.gain);
     if (++port.stat_entries >= 5625) { // 30 seconds
         LOG_INFO(Lib_AudioOut,
-                 "3D sound: {} objects at most, {} entries refused, {} holes, {} waits, peak "
+                 "3D sound: {} objects at most, {} entries refused, {} holes ({} abrupt, {} "
+                 "went on), {} waits, peak "
                  "{:.2f}, turned down to {:.2f}",
-                 port.stat_objects, port.stat_refused, port.stat_holes, port.stat_waits,
+                 port.stat_objects, port.stat_refused, port.stat_holes, port.stat_abrupt,
+                 port.stat_resumed, port.stat_waits,
                  port.stat_peak, port.stat_gain);
         port.stat_entries = port.stat_refused = port.stat_holes = port.stat_waits = 0;
+        port.stat_abrupt = port.stat_resumed = 0;
         port.stat_objects = 0;
         port.stat_peak = 0.0f;
         port.stat_gain = 1.0f;

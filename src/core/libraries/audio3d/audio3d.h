@@ -104,6 +104,8 @@ struct ObjectState {
     std::unordered_map<u32, std::vector<u8>> persistent_attributes;
     bool unreserved{false};
     float last_gain{-1.0f}; ///< Gain at the end of the last entry; below 0 before the first.
+    float last_level{0.0f}; ///< How loud the very end of the last entry was.
+    u32 gap{0};             ///< Entries mixed without any data since.
     bool playing{false};
 };
 
@@ -181,6 +183,8 @@ struct Port {
     u32 stat_entries{0};
     u32 stat_refused{0};
     u32 stat_holes{0};
+    u32 stat_abrupt{0}; ///< Of those, the ones in the middle of something heard.
+    u32 stat_resumed{0}; ///< And the ones where it went on within a tenth of a second.
     u32 stat_waits{0};
     u32 stat_objects{0};
     float stat_peak{0.0f};
