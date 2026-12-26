@@ -215,6 +215,7 @@ namespace RogueOneVr
         readonly Label step, percent, playNote, versionText, setupTitle;
         readonly Bar bar = new Bar();
         readonly ComboBox size = new ComboBox();
+        readonly TextBox player = new TextBox();
         readonly RadioButton headset = new RadioButton(), monitor = new RadioButton();
         readonly LinkLabel back, logLink;
         readonly Dictionary<string, string> saved = new Dictionary<string, string>();
@@ -301,7 +302,7 @@ namespace RogueOneVr
             Label l2 = Look.Label("If the game drops below 60 fps, choose a lower one.", 9f, FontStyle.Regular, Look.Dim);
             l2.SetBounds(20, 80, 660, 20);
             Label l3 = Look.Label("Play on", 10.5f, FontStyle.Bold, Look.Text);
-            l3.SetBounds(20, 116, 400, 22);
+            l3.SetBounds(20, 116, 360, 22);
             headset.Text = "VR headset";
             monitor.Text = "Monitor";
             int x = 22;
@@ -313,9 +314,18 @@ namespace RogueOneVr
                 r.CheckedChanged += delegate { ShowHelp(); };
                 x += 160;
             }
+            Label l4 = Look.Label("Player name", 10.5f, FontStyle.Bold, Look.Text);
+            l4.SetBounds(400, 116, 278, 22);
+            player.BorderStyle = BorderStyle.FixedSingle;
+            player.BackColor = Look.Field;
+            player.ForeColor = Look.Text;
+            player.Font = Look.Make(11f, FontStyle.Regular);
+            player.MaxLength = Player.Longest;
+            player.SetBounds(402, 142, 276, 28);
+            player.AccessibleName = "Player name";
             playNote = Look.Label("", 9f, FontStyle.Regular, Look.Dim);
             playNote.SetBounds(20, 176, 660, 62);
-            card.Controls.AddRange(new Control[] { l1, size, l2, l3, headset, monitor, playNote });
+            card.Controls.AddRange(new Control[] { l1, size, l2, l3, headset, monitor, l4, player, playNote });
             start = Look.Button("Play", true);
             start.Font = Look.Make(17f, FontStyle.Bold);
             start.SetBounds(20, 276, 700, 66);
@@ -340,6 +350,7 @@ namespace RogueOneVr
             for (int i = 0; i < Sizes.Length; i++) if (Value("resolution") == Sizes[i].Scale) size.SelectedIndex = i;
             monitor.Checked = Value("play_on") == "monitor";
             headset.Checked = !monitor.Checked;
+            player.Text = Player.Name;
             ShowHelp();
             Working(false);
             versionText.Text = "Version " + Updater.Current;
@@ -507,6 +518,8 @@ namespace RogueOneVr
                 byte[] now = File.ReadAllBytes(Places.StartFile);
                 byte[] want = StartSettings.WithScale(now, ((Size8)size.SelectedItem).Scale);
                 if (StartSettings.Sha(now) != StartSettings.Sha(want)) File.WriteAllBytes(Places.StartFile, want);
+                Player.Name = player.Text;
+                player.Text = Player.Name;
                 p = Process.Start(Command(Places.Emulator, Path.Combine(Places.Game, "eboot.bin"), headset.Checked));
             }
             catch (Exception e)
@@ -595,7 +608,11 @@ namespace RogueOneVr
                 stopUpdate = true;
                 if (builder != null) builder.Stop = true;
             }
-            else Write();
+            else
+            {
+                Write();
+                try { if (Builder.State() != 0 && !running) Player.Name = player.Text; } catch (Exception) { }
+            }
         }
     }
 
