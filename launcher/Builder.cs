@@ -7,11 +7,9 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
-using Microsoft.Win32.SafeHandles;
 
 namespace RogueOneVr
 {
@@ -36,6 +34,8 @@ namespace RogueOneVr
         public static string GameHome { get { return Path.Combine(Root, "game"); } }
         public static string Game { get { return Path.Combine(GameHome, Title); } }
         public static string StartFile { get { return Path.Combine(Game, "Patch", "initfs_Gen4b"); } }
+        /// <summary>Tells the emulator what the big files hold, see packed_file.h.</summary>
+        public static string PartList { get { return Path.Combine(Game, "vr-parts.txt"); } }
         public static string Built { get { return Path.Combine(GameHome, "built.txt"); } }
         public static string User { get { return Path.Combine(Root, "user"); } }
         public static string Addons { get { return Path.Combine(User, "addcont", Title); } }
@@ -218,6 +218,7 @@ namespace RogueOneVr
         {
             public string Name;
             public long Length;
+            public long Kept;
             public List<long[]> Parts = new List<long[]>();   // from, to
         }
 
@@ -255,8 +256,9 @@ namespace RogueOneVr
                         at = from + long.Parse(n[1]);
                         long[] part = { from * Block, Math.Min(at * Block, b.Length) };
                         b.Parts.Add(part);
-                        list.Kept += part[1] - part[0];
+                        b.Kept += part[1] - part[0];
                     }
+                    list.Kept += b.Kept;
                     list.Files.Add(b);
                 }
             }
@@ -285,9 +287,6 @@ namespace RogueOneVr
         readonly byte[] two = new byte[4 << 20];
         long total = 1, sofar;
         string doing = "";
-
-        [DllImport("kernel32.dll", SetLastError = true)]
-        static extern bool DeviceIoControl(SafeFileHandle h, uint code, IntPtr i, uint il, IntPtr o, uint ol, out uint n, IntPtr ov);
 
         static bool OnWindows { get { return Environment.OSVersion.Platform == PlatformID.Win32NT; } }
 
@@ -355,10 +354,10 @@ namespace RogueOneVr
             }
         }
 
+        /// <summary>From here on in both files.</summary>
         void SamePart(FileStream x, FileStream y, long from, long to, string name)
         {
             x.Seek(from, SeekOrigin.Begin);
-            y.Seek(from, SeekOrigin.Begin);
             for (long left = to - from; left > 0;)
             {
                 int n = (int)Math.Min(left, one.Length);
@@ -458,10 +457,8 @@ namespace RogueOneVr
             if (OnWindows)
             {
                 DriveInfo drive = new DriveInfo(Path.GetPathRoot(Places.Root));
-                if (drive.DriveFormat != "NTFS" && drive.DriveFormat != "ReFS")
-                    throw new UserError("The launcher is on " + drive.Name + ", which is formatted as " + drive.DriveFormat + ".\n\nMove the launcher's folder to a drive formatted as NTFS.");
                 long need = smallBytes + extraBytes + list.Kept + (300L << 20);
-                if (!Directory.Exists(Places.Game) && drive.AvailableFreeSpace < need)
+                if (!File.Exists(Places.PartList) && !File.Exists(Places.StartFile) && drive.AvailableFreeSpace < need)
                     throw new UserError(string.Format("Not enough room on {0}\n\nNeeded: {1:0.0} GB. Free: {2:0.0} GB.", drive.Name, need / 1e9, drive.AvailableFreeSpace / 1e9));
             }
             total = 2 * (smallBytes + extraBytes + list.Kept);
@@ -489,7 +486,7 @@ namespace RogueOneVr
                 using (FileStream x = File.OpenRead(Source(b.Name)))
                 using (FileStream y = File.OpenRead(t))
                 {
-                    if (y.Length != b.Length) throw new IOException("Wrong length: " + t);
+                    if (y.Length != b.Kept) throw new IOException("Wrong length: " + t);
                     foreach (long[] p in b.Parts) SamePart(x, y, p[0], p[1], t);
                 }
             }
@@ -498,6 +495,7 @@ namespace RogueOneVr
             Say("Finishing...");
             Directory.CreateDirectory(Path.GetDirectoryName(Places.StartFile));
             File.WriteAllBytes(Places.StartFile, start);
+            File.Copy(Places.PieceList, Places.PartList, true);
             Directory.CreateDirectory(Places.Modules);
             foreach (string n in ModuleNames)
             {
@@ -508,30 +506,21 @@ namespace RogueOneVr
             if (!File.Exists(config))
                 // The rest is filled in by the emulator. The gamepad has to work while the headset has the focus.
                 File.WriteAllText(config, "{\n  \"Input\": {\n    \"background_controller_input\": true\n  }\n}\n");
-            File.WriteAllText(Places.Built, list.Id);
+            File.WriteAllText(Places.Built, Finished(list.Id));
             Report("Done.", 1);
         }
 
+        /// <summary>Only the needed parts, one after the other. The emulator puts them in their places.</summary>
         void CopyParts(PieceList.Big b)
         {
             string t = P(Places.Game, b.Name);
             Directory.CreateDirectory(Path.GetDirectoryName(t));
-            if (File.Exists(t)) File.SetAttributes(t, FileAttributes.Normal);
+            if (File.Exists(t)) { File.SetAttributes(t, FileAttributes.Normal); File.Delete(t); }
             using (FileStream from = new FileStream(Source(b.Name), FileMode.Open, FileAccess.Read, FileShare.Read))
             using (FileStream to = new FileStream(t, FileMode.Create, FileAccess.Write))
-            {
-                if (OnWindows)
-                {
-                    // The file keeps its full length, but what is never written takes no room on the drive.
-                    uint n;
-                    if (!DeviceIoControl(to.SafeFileHandle, 0x900C4, IntPtr.Zero, 0, IntPtr.Zero, 0, out n, IntPtr.Zero))
-                        throw new IOException("Windows could not make a space-saving file here (error " + Marshal.GetLastWin32Error() + ").");
-                }
-                to.SetLength(b.Length);
                 foreach (long[] p in b.Parts)
                 {
                     from.Seek(p[0], SeekOrigin.Begin);
-                    to.Seek(p[0], SeekOrigin.Begin);
                     for (long left = p[1] - p[0]; left > 0;)
                     {
                         int n = (int)Math.Min(left, one.Length);
@@ -541,15 +530,17 @@ namespace RogueOneVr
                         Moved(n);
                     }
                 }
-            }
         }
+
+        /// <summary>What a finished build is marked with. "packed": how the big files are kept.</summary>
+        static string Finished(string id) { return "packed " + id; }
 
         /// <summary>0: nothing built. 1: built, but for an older list of parts. 2: ready.</summary>
         public static int State()
         {
             if (!File.Exists(Places.Built) || !File.Exists(Places.StartFile) || !File.Exists(Path.Combine(Places.Game, "eboot.bin"))) return 0;
             if (!File.Exists(Places.PieceList)) return 2;
-            return File.ReadAllText(Places.Built).Trim() == PieceList.Mark(File.ReadAllBytes(Places.PieceList)) ? 2 : 1;
+            return File.ReadAllText(Places.Built).Trim() == Finished(PieceList.Mark(File.ReadAllBytes(Places.PieceList))) ? 2 : 1;
         }
     }
 }

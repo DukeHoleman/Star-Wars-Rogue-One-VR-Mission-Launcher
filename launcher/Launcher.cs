@@ -277,7 +277,7 @@ namespace RogueOneVr
             stopBuild = Look.Button("Cancel", false);
             stopBuild.SetBounds(616, 410, 104, 34);
             stopBuild.Click += delegate { stopUpdate = true; if (builder != null) builder.Stop = true; };
-            Label note = Look.Label("The build takes about 10 GB in this folder. Windows shows about 42 GB under \"Size\": look at \"Size on disk\".", 9f, FontStyle.Regular, Look.Dim);
+            Label note = Look.Label("The build takes about 10 GB in this folder. You can move the whole folder afterwards.", 9f, FontStyle.Regular, Look.Dim);
             note.SetBounds(20, 458, 700, 20);
             back = Look.Link("Back");
             back.Location = new Point(20, 484);
