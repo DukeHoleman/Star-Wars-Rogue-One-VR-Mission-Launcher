@@ -180,9 +180,9 @@ inline float RollOf(float value) {
     return size <= middle ? 0.0f : std::copysign((size - middle) / (1.0f - middle), value);
 }
 
-/// Before one of the forces that level the X-wing is applied. While the player rolls it gives way,
-/// so that a little holds the ship at an angle and a lot turns it over. The first is there always,
-/// and takes the player's along.
+/// Before one of the forces that level the X-wing is applied. Once the player has rolled the ship
+/// they are gone, and it stays as it is left; until then it flies as it always did. The first is
+/// there each time, and becomes the player's own.
 #ifdef _WIN32
 __attribute__((sysv_abi))
 #endif
@@ -195,18 +195,19 @@ inline void Roll(const u8* entity, const u8* input, float* torque, const float* 
     std::memcpy(&action, data + 0x154, sizeof(action));
     std::memcpy(&strength, data + 0x158, sizeof(strength)); // as strong as it turns
     const float roll = RollOf(input_value(input, action));
-    if (roll == 0.0f || !std::isfinite(roll)) {
+    if (!std::isfinite(roll)) {
         return;
     }
-    static std::atomic_bool told{false};
-    if (!told.exchange(true)) {
-        hooks.tell("The X-wing rolls", reinterpret_cast<u64>(entity));
+    static std::atomic<const u8*> rolled{nullptr};
+    if (rolled != entity) {
+        if (roll == 0.0f) {
+            return;
+        }
+        rolled = entity;
+        hooks.tell("The X-wing rolls, and is not levelled any more", reinterpret_cast<u64>(entity));
     }
     for (int i = 0; i < 3; ++i) {
-        torque[i] *= 1.0f - std::abs(roll);
-        if (second == 0) {
-            torque[i] += forward[i] * roll * strength;
-        }
+        torque[i] = second == 0 ? forward[i] * roll * strength : 0.0f;
     }
 }
 

@@ -483,7 +483,7 @@ namespace RogueOneVr
             roll = new Push("", Kind.Normal);
             roll.SetBounds(128, 520, 110, 40);
             roll.Click += delegate { set.Roll = !set.Roll; Save(); };
-            Explain(roll, "The X-wing can roll, which the original cannot: left stick sideways, or twist the flight stick. Not for a weak stomach.");
+            Explain(roll, "The X-wing can roll, which the original cannot: left stick sideways, or twist the flight stick. It stays as you leave it.");
             profileTitle = Look.Label("PROFILE", 8.5f, FontStyle.Bold, Look.Text);
             profileTitle.SetBounds(500, 500, 300, 18);
             profile.Font = Look.Make(10f, FontStyle.Bold);
