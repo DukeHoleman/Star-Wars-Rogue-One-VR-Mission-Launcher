@@ -1,0 +1,49 @@
+# What is new
+
+## 1.1
+
+**The big one: Rogue One VR now has its own launcher.** No QtLauncher, no patching by hand. Choose your files once, press **BUILD**, then **PLAY**.
+
+### New: the launcher
+
+- Builds a small copy with only what the mission needs: about 9 GB instead of more than 40. Your own files are only read, never changed.
+- Everything stays in one folder that you can move anywhere.
+- Shows whether your VR headset is found, and which one it is.
+- Eight picture sizes, up to 2880x3240 for each eye.
+- Choose your own player name.
+- The game starts at the VR mission's menu, and leaving the mission closes it.
+- Looks for new versions and installs them when you say so. Your built game, settings and saves stay.
+- Styled after the game's own menu. The music, sounds and artwork come from your own copy of the game: none of it is in the download.
+
+### New: flight stick support
+
+- Made for the Thrustmaster **T.Flight Hotas 4**, with a ready profile: *Duke's Default (T.Flight Hotas 4)*. Other sticks that Windows shows as a joystick may work too, starting from the *Standard* profile.
+- The throttle sets Energy Distribution directly: it is always where your throttle is.
+- No dead zone: the stick works from its middle.
+- Give every control the job you want, reverse any axis, and save your own profiles.
+- Flight stick and gamepad can both stay connected. Whichever you used last plays, and it switches while you fly.
+
+### New: roll the X-wing
+
+- The original mission has an input for rolling that it never uses. Switch **ROLL** on under **CONTROLS** and it works: left stick sideways on a gamepad, or twist the flight stick.
+- With it on, the ship no longer levels itself: it stays as you leave it.
+- It is off at first, so you can play the mission the way it was made. Rolling in VR can make you feel sick.
+
+### New: no dead zone for gamepads
+
+- The game ignores the first 22% of the sticks. **NO DEAD ZONE** under **CONTROLS** makes them work from the middle. It is off at first.
+
+### Coming from 1.0
+
+- Unzip 1.1 into a new folder and press **BUILD** there. You no longer need QtLauncher, `Patch-GameFile-to-Boot-to-VR-Mission` or `Install-Resolution-Patches`.
+
+### Known problems
+
+- Voices and effects can break up or fade for some seconds in busy fights, and some sounds are cut short.
+- Every sound comes from the middle.
+- The headset is kept in step with the game only near 60 Hz. Set yours to 60 Hz if it can do that.
+- Tested on one PC: Ryzen 9 5900X, RTX 3080 Ti, Samsung Odyssey+ and Meta Quest 2.
+
+## 1.0
+
+The first version: the whole mission playable in a VR headset, as a custom version for shadPS4 QtLauncher.

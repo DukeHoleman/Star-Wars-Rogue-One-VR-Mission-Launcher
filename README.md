@@ -10,6 +10,10 @@ A Windows build of [shadPS4](https://github.com/shadps4-emu/shadPS4) that plays 
 - Opens directly at the VR mission's menu. Leaving the mission closes the game.
 - Eight picture sizes, up to 2880x3240 for each eye.
 - Shows whether your headset is found, and which one it is.
+- Plays with a gamepad or a flight stick, and switches between them while you fly.
+- Optional: roll the X-wing, which the original mission never let you do.
+
+What is new in each version: [CHANGELOG.md](CHANGELOG.md).
 
 This is an unofficial fork. It is not connected to the shadPS4 team, Sony, EA, DICE or Lucasfilm. Please don't report its problems to shadPS4.
 
