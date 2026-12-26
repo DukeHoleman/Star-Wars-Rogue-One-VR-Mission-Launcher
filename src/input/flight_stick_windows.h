@@ -126,7 +126,6 @@ inline void Run(Settings settings) {
     auto& mutex = shared.mutex;
     auto& turn = shared.turn;
     auto& sent = shared.sent;
-    device_id = static_cast<u32>(settings.vendor) << 16 | settings.product;
     gamepad_used = [] {
         std::scoped_lock lock{shared.mutex};
         if (shared.turn.GamepadUsed()) {
@@ -227,7 +226,13 @@ inline void Start(std::string_view title) {
         return;
     }
     const Settings settings = ParseSettings(file);
+    for (size_t i = 0; i < gamepad_axes.size(); ++i) {
+        gamepad_axes[i] = settings.gamepad_axes[i];
+    }
     const bool stick = settings.on && settings.vendor != 0;
+    if (stick) {
+        device_id = static_cast<u32>(settings.vendor) << 16 | settings.product;
+    }
     if (title == "CUSA00640" &&
         (settings.gamepad_no_dead_zone || settings.roll ||
          (stick && (settings.no_dead_zone || settings.direct_throttle)))) {

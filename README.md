@@ -119,6 +119,15 @@ This is the size the game really draws, not a picture scaled up afterwards. If t
 | F8 | Both eyes or one (picture on the monitor) |
 | F9 / F10 | Zoom out / in (picture on the monitor) |
 
+**Gamepad:** press **CONTROLS** and choose **CONTROLLER** to say which stick does what, or to reverse one. **SAVE** keeps it as a profile. Two come with the launcher:
+
+| Profile | Left stick | Right stick |
+|---|---|---|
+| *Default* | Energy Distribution, and roll sideways | Aim |
+| *Alternate* | Energy Distribution, and aim left and right | Aim up and down, and roll sideways |
+
+Rolling only works with **ROLL** switched on, see below. The sticks change places in the menus too; the D-pad always works there.
+
 **NO DEAD ZONE** (press **CONTROLS**, with **CONTROLLER** chosen) is for the gamepad only. The game ignores the first 22% of its sticks. Switched on, they work from the middle. If the X-wing then turns by itself, your gamepad's stick is worn: switch it off again.
 
 **ROLL** (also under **CONTROLS**, for the gamepad and the flight stick) lets you roll the X-wing with the left stick sideways, or by twisting a flight stick. The original mission has the input for it but never uses it. The further you go, the faster it rolls, and when you let go it stays as it is. The original always pulls the ship back to level: switched off, it does so again. It is off at first: rolling in VR can make you feel sick.
@@ -130,7 +139,7 @@ The mission itself only knows the gamepad. The launcher can have a flight stick 
 1. Plug it in. In the launcher, press **CONTROLS** and choose **FLIGHT STICK**.
 2. Move the stick and press its buttons to see what they do.
 3. Click a white box to give something else that job, or **REVERSE** to turn an axis around. Leave *Aim up and down* as it is and reverse the stick in the game's own options instead: otherwise the stick in the cockpit moves the wrong way.
-4. **SAVE** keeps your controls as a profile. Two come with the launcher: *Duke's Default (T.Flight Hotas 4)*, and *Standard*, which any other stick begins with. Check that one before you fly.
+4. **SAVE** keeps your controls as a profile. Two come with the launcher: *Default (T.Flight Hotas 4)*, and *Standard*, which any other stick begins with. Check that one before you fly.
 
 The stick works from its very middle, and Energy Distribution is always where your throttle is. Both are done in memory: no game file is changed.
 

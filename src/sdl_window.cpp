@@ -421,6 +421,19 @@ void WindowSDL::OnKeyboardMouseInput(const SDL_Event* event) {
 }
 
 void WindowSDL::OnGamepadEvent(const SDL_Event* event) {
+    // The player may want the sticks to do each other's work. (A flight stick that passes for a
+    // gamepad has a mapping of its own.)
+    SDL_Event changed;
+    if (event->type == SDL_EVENT_GAMEPAD_AXIS_MOTION) {
+        const u32 flight_stick = Input::FlightStick::device_id.load();
+        const auto which = event->gaxis.which;
+        if (flight_stick == 0 || (static_cast<u32>(SDL_GetJoystickVendorForID(which)) << 16 |
+                                  SDL_GetJoystickProductForID(which)) != flight_stick) {
+            changed = *event;
+            Input::FlightStick::GamepadAxis(changed.gaxis.axis, changed.gaxis.value);
+            event = &changed;
+        }
+    }
     bool input_down = event->type == SDL_EVENT_GAMEPAD_AXIS_MOTION ||
                       event->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN;
     Input::InputEvent input_event = Input::InputBinding::GetInputEventFromSDLEvent(*event);

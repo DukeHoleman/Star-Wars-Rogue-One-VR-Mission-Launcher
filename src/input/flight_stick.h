@@ -9,6 +9,7 @@
 //   right_x=X+                a stick's axis: X Y Z R U V, + the same way or - the other way
 //   left_y=Z+                 (a controller's stick is at its greatest to the right and down)
 //   gamepad_no_dead_zone=1   for whoever plays with a gamepad, also without a flight stick
+//   pad_left_x=RX+           the game's stick from the gamepad's: LX LY RX RY, + or - as below
 //   roll=1                   Battlefront's X-wing rolls with the left stick sideways, for both
 //   no_dead_zone=1            begin where the title begins to listen
 //   direct_throttle=1         left_y sets the engine and is no stick
@@ -44,6 +45,23 @@ inline std::atomic<void (*)()> gamepad_used{nullptr};
 
 /// Vendor and product of the flight stick, in case it passes for a gamepad too.
 inline std::atomic<u32> device_id{0};
+
+/// The gamepad's stick axes as the player wants them, by the number SDL gives them: left x and y,
+/// right x and y. What each one is for the title, with the highest bit if it is turned around.
+constexpr u8 TurnedAround = 0x80;
+inline std::array<std::atomic<u8>, 4> gamepad_axes{0, 1, 2, 3};
+
+/// Changes an axis and its value (-32768 to 32767) to what the title is to get.
+inline void GamepadAxis(u8& axis, s16& value) {
+    if (axis >= gamepad_axes.size()) {
+        return; // a trigger
+    }
+    const u8 wanted = gamepad_axes[axis];
+    axis = wanted & 3;
+    if ((wanted & TurnedAround) != 0) {
+        value = static_cast<s16>(std::min(-static_cast<int>(value), 32767));
+    }
+}
 
 /// The size of the round middle of a stick that the title ignores, and of the cross through it.
 /// The title's own code writes them here. The third is how large the first may be: 1 leaves it as
@@ -91,6 +109,8 @@ struct Settings {
     bool no_dead_zone{};
     bool gamepad_no_dead_zone{};
     bool roll{};
+    /// For each of the gamepad's stick axes the one that the title gets, see GamepadAxis.
+    std::array<u8, 4> gamepad_axes{0, 1, 2, 3};
     bool direct_throttle{};
     std::array<Source, PadCount> sources{};
 };
@@ -150,6 +170,7 @@ inline Settings ParseSettings(std::istream& in) {
         }
         return static_cast<u16>(value);
     };
+    std::array<int, 4> gamepad{-1, -1, -1, -1};
     for (std::string line; std::getline(in, line);) {
         while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) {
             line.pop_back();
@@ -173,6 +194,15 @@ inline Settings ParseSettings(std::istream& in) {
         } else if (key == "device" && value.size() == 9 && value[4] == ':') {
             settings.vendor = hex(value.substr(0, 4));
             settings.product = hex(value.substr(5));
+        } else if (key.starts_with("pad_") && value.size() == 3) {
+            const auto name = std::ranges::find(PadNames, key.substr(4));
+            const size_t to = static_cast<size_t>(name - PadNames.begin());
+            const size_t side = std::string_view{"LR"}.find(value[0]);
+            const size_t way = std::string_view{"XY"}.find(value[1]);
+            if (to < PadAxes && side < 2 && way < 2) {
+                gamepad[side * 2 + way] =
+                    static_cast<int>(to) | (value[2] == '-' ? TurnedAround : 0);
+            }
         } else {
             const auto name = std::ranges::find(PadNames, key);
             if (name != PadNames.end()) {
@@ -180,6 +210,10 @@ inline Settings ParseSettings(std::istream& in) {
                     ParseSource(value);
             }
         }
+    }
+    // Each one has to do something, and with four of each none is there twice.
+    if (std::ranges::find(gamepad, -1) == gamepad.end()) {
+        std::ranges::copy(gamepad, settings.gamepad_axes.begin());
     }
     return settings;
 }

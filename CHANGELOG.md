@@ -17,7 +17,7 @@
 
 ### New: flight stick support
 
-- Made for the Thrustmaster **T.Flight Hotas 4**, with a ready profile: *Duke's Default (T.Flight Hotas 4)*. Other sticks that Windows shows as a joystick may work too, starting from the *Standard* profile.
+- Made for the Thrustmaster **T.Flight Hotas 4**, with a ready profile: *Default (T.Flight Hotas 4)*. Other sticks that Windows shows as a joystick may work too, starting from the *Standard* profile.
 - The throttle sets Energy Distribution directly: it is always where your throttle is.
 - No dead zone: the stick works from its middle.
 - Give every control the job you want, reverse any axis, and save your own profiles.
@@ -28,6 +28,11 @@
 - The original mission has an input for rolling that it never uses. Switch **ROLL** on under **CONTROLS** and it works: left stick sideways on a gamepad, or twist the flight stick.
 - With it on, the ship no longer levels itself: it stays as you leave it.
 - It is off at first, so you can play the mission the way it was made. Rolling in VR can make you feel sick.
+
+### New: choose your gamepad's sticks
+
+- Say which stick does what under **CONTROLS**, reverse any of them, and save your own profiles.
+- Two profiles are ready: *Default*, and *Alternate*, which aims left and right with the left stick and rolls with the right one.
 
 ### New: no dead zone for gamepads
 

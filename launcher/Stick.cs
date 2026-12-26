@@ -175,9 +175,10 @@ namespace RogueOneVr
     /// <summary>What does what. Kept in user\flightstick.ini.</summary>
     class StickSettings
     {
-        public const string Dukes = "Duke's Default (T.Flight Hotas 4)", Standard = "Standard";
+        public const string Hotas = "Default (T.Flight Hotas 4)", Standard = "Standard";
         public bool On, GamepadNoDeadZone, Roll;
         public string Device = "", Profile = Standard;
+        public readonly PadSettings Pad = new PadSettings();
         public readonly Dictionary<string, string> Map = new Dictionary<string, string>();
 
         static string PathOf { get { return Path.Combine(Places.User, "flightstick.ini"); } }
@@ -188,9 +189,9 @@ namespace RogueOneVr
         public static bool IsHotas4(string device) { return device == "044f:b67b" || device == "044f:b67c"; }
 
         /// <summary>What a device begins with.</summary>
-        public static string BuiltIn(string device) { return IsHotas4(device) ? Dukes : Standard; }
+        public static string BuiltIn(string device) { return IsHotas4(device) ? Hotas : Standard; }
 
-        static bool IsBuiltIn(string name) { return name.Equals(Dukes, StringComparison.OrdinalIgnoreCase) || name.Equals(Standard, StringComparison.OrdinalIgnoreCase); }
+        static bool IsBuiltIn(string name) { return name.Equals(Hotas, StringComparison.OrdinalIgnoreCase) || name.Equals(Standard, StringComparison.OrdinalIgnoreCase); }
 
         /// <summary>For any other flight stick: what is under the fingers first, then the rest in order.</summary>
         static readonly string[] Others =
@@ -211,7 +212,7 @@ namespace RogueOneVr
         void Usually(string name)
         {
             Map.Clear();
-            foreach (string l in name == Dukes ? Hotas4 : Others) Map[l.Substring(0, l.IndexOf('='))] = l.Substring(l.IndexOf('=') + 1);
+            foreach (string l in name == Hotas ? Hotas4 : Others) Map[l.Substring(0, l.IndexOf('='))] = l.Substring(l.IndexOf('=') + 1);
         }
 
         void Take(string path)
@@ -223,7 +224,8 @@ namespace RogueOneVr
                 string k = line.Substring(0, i).Trim(), v = line.Substring(i + 1).Trim();
                 if (k == "on") On = v == "1";
                 else if (k == "device") Device = v;
-                else if (k == "profile") Profile = v == "Duke's Default" ? Dukes : v;
+                else if (k == "profile") Profile = v.StartsWith("Duke's Default") ? Hotas : v;   // as it was called at first
+                else if (k.StartsWith("pad_")) Pad.Take(k, v);
                 else if (k == "roll") Roll = v == "1";
                 else if (k == "gamepad_no_dead_zone") GamepadNoDeadZone = v == "1";
                 else if (Map.ContainsKey(k)) Map[k] = v;
@@ -235,6 +237,7 @@ namespace RogueOneVr
             StickSettings s = new StickSettings();
             s.Profile = "";
             try { if (Exists) s.Take(PathOf); } catch (IOException) { }
+            if (!PadSettings.Profiles().Contains(s.Pad.Profile)) s.Pad.Profile = PadSettings.Default;
             if (!Profiles().Contains(s.Profile)) s.Profile = BuiltIn(s.Device);
             return s;
         }
@@ -249,7 +252,7 @@ namespace RogueOneVr
         public void Save()
         {
             Directory.CreateDirectory(Places.User);
-            File.WriteAllText(PathOf, "on=" + (On ? "1" : "0") + "\r\ndevice=" + Device + "\r\nprofile=" + Profile + "\r\ngamepad_no_dead_zone=" + (GamepadNoDeadZone ? "1" : "0") + "\r\nroll=" + (Roll ? "1" : "0") + "\r\n" + Controls(), new UTF8Encoding(false));
+            File.WriteAllText(PathOf, "on=" + (On ? "1" : "0") + "\r\ndevice=" + Device + "\r\nprofile=" + Profile + "\r\ngamepad_no_dead_zone=" + (GamepadNoDeadZone ? "1" : "0") + "\r\nroll=" + (Roll ? "1" : "0") + "\r\npad_profile=" + Pad.Profile + "\r\n" + Pad.Controls() + Controls(), new UTF8Encoding(false));
         }
 
         /// <summary>Another device than before: its own profile, unless the player chose one he made.</summary>
@@ -274,7 +277,7 @@ namespace RogueOneVr
             catch (Exception) { }
             all.Sort(StringComparer.CurrentCultureIgnoreCase);
             all.Insert(0, Standard);
-            all.Insert(0, Dukes);
+            all.Insert(0, Hotas);
             return all;
         }
 
@@ -358,6 +361,106 @@ namespace RogueOneVr
         }
     }
 
+    /// <summary>Which of the gamepad's sticks does what. Kept in the same file.</summary>
+    class PadSettings
+    {
+        public const string Default = "Default", Alternate = "Alternate";
+        public static readonly string[] Keys = { "pad_right_x", "pad_right_y", "pad_left_y", "pad_left_x" };
+        public static readonly string[] Axes = { "LX", "LY", "RX", "RY" };
+        public string Profile = Default;
+        /// <summary>For each stick of the game the gamepad's, + the same way or - the other way.</summary>
+        public readonly Dictionary<string, string> Map = new Dictionary<string, string>();
+
+        static string Folder { get { return Path.Combine(Path.Combine(Places.User, "controls"), "gamepad"); } }
+
+        public PadSettings() { Usually(Default); }
+
+        static bool IsBuiltIn(string name) { return name.Equals(Default, StringComparison.OrdinalIgnoreCase) || name.Equals(Alternate, StringComparison.OrdinalIgnoreCase); }
+
+        void Usually(string name)
+        {
+            bool other = name == Alternate;
+            Map["pad_left_x"] = other ? "RX+" : "LX+";    // roll
+            Map["pad_left_y"] = "LY+";                    // energy
+            Map["pad_right_x"] = other ? "LX+" : "RX+";   // left and right
+            Map["pad_right_y"] = "RY+";                   // up and down
+        }
+
+        public void Take(string key, string value)
+        {
+            if (key == "pad_profile") Profile = value;
+            else if (Map.ContainsKey(key) && value.Length == 3 && Array.IndexOf(Axes, value.Substring(0, 2)) >= 0) Map[key] = value;
+        }
+
+        /// <summary>What did it before takes over what this one did.</summary>
+        public void Choose(string key, string axis)
+        {
+            string old = Map[key].Substring(0, 2);
+            foreach (string k in Keys) if (k != key && Map[k].StartsWith(axis)) Map[k] = old + Map[k][2];
+            Map[key] = axis + Map[key][2];
+        }
+
+        public void Reverse(string key) { Map[key] = Map[key].Substring(0, 2) + (Map[key][2] == '-' ? "+" : "-"); }
+
+        public string Controls()
+        {
+            StringBuilder b = new StringBuilder();
+            foreach (string k in Keys) b.Append(k).Append('=').Append(Map[k]).Append("\r\n");
+            return b.ToString();
+        }
+
+        public static List<string> Profiles()
+        {
+            List<string> all = new List<string>();
+            try
+            {
+                if (Directory.Exists(Folder)) foreach (string f in Directory.GetFiles(Folder, "*.ini"))
+                    if (!IsBuiltIn(Path.GetFileNameWithoutExtension(f))) all.Add(Path.GetFileNameWithoutExtension(f));
+            }
+            catch (Exception) { }
+            all.Sort(StringComparer.CurrentCultureIgnoreCase);
+            all.Insert(0, Alternate);
+            all.Insert(0, Default);
+            return all;
+        }
+
+        public void UseProfile(string name)
+        {
+            Usually(name);
+            if (!IsBuiltIn(name))
+                foreach (string line in File.ReadAllLines(Path.Combine(Folder, name + ".ini"), Encoding.UTF8))
+                {
+                    int i = line.IndexOf('=');
+                    if (i > 0) Take(line.Substring(0, i).Trim(), line.Substring(i + 1).Trim());
+                }
+            Profile = name;
+        }
+
+        public bool Differs()
+        {
+            PadSettings s = new PadSettings();
+            try { s.UseProfile(Profile); } catch (Exception) { return true; }
+            return s.Controls() != Controls();
+        }
+
+        public bool Fixed { get { return IsBuiltIn(Profile); } }
+        public static bool Taken(string name) { return IsBuiltIn(name); }
+
+        public void SaveProfile(string name)
+        {
+            Directory.CreateDirectory(Folder);
+            File.WriteAllText(Path.Combine(Folder, name + ".ini"), Controls(), new UTF8Encoding(false));
+            Profile = name;
+        }
+
+        public void DeleteProfile()
+        {
+            if (Fixed) return;
+            File.Delete(Path.Combine(Folder, Profile + ".ini"));
+            UseProfile(Default);
+        }
+    }
+
     /// <summary>A bar from its middle, with what its ends mean.</summary>
     class Level : Control
     {
@@ -407,7 +510,10 @@ namespace RogueOneVr
         readonly Label profileTitle;
         bool naming;
         readonly Either which = new Either("Play with", "CONTROLLER", "FLIGHT STICK");
-        readonly Card moves = new Card(), presses = new Card(), pad = new Card();
+        readonly Card moves = new Card(), presses = new Card(), sticks = new Card(), pad = new Card();
+        readonly Dictionary<string, Choice> padAxis = new Dictionary<string, Choice>();
+        readonly Dictionary<string, Push> padTurn = new Dictionary<string, Push>();
+        Label padRoll;
         bool opening;
         readonly Timer clock = new Timer();
         StickSettings set = StickSettings.Load();
@@ -420,7 +526,12 @@ namespace RogueOneVr
 
         const string Free = "Move the stick and press its buttons to see what they do. Click a white box to change it.";
 
-        const string Own = "These are the game's own controls.";
+        const string Own = "Choose which stick does what. Choosing one that is in use swaps the two.";
+
+        // The gamepad and the flight stick each have profiles of their own.
+        string ProfileNow { get { return set.On ? set.Profile : set.Pad.Profile; } }
+        bool FixedNow { get { return set.On ? set.Fixed : set.Pad.Fixed; } }
+        List<string> ProfilesNow() { return set.On ? StickSettings.Profiles() : PadSettings.Profiles(); }
 
         public StickPage() : base(true)
         {
@@ -491,8 +602,8 @@ namespace RogueOneVr
             profile.Chosen2 = delegate
             {
                 string bad = null;
-                try { set.UseProfile(profile.Value); }
-                catch (Exception e) { set.UseProfile(StickSettings.BuiltIn(set.Device)); bad = "This profile could not be read: " + e.Message; }
+                try { if (set.On) set.UseProfile(profile.Value); else set.Pad.UseProfile(profile.Value); }
+                catch (Exception e) { if (set.On) set.UseProfile(StickSettings.BuiltIn(set.Device)); else set.Pad.UseProfile(PadSettings.Default); bad = "This profile could not be read: " + e.Message; }
                 Stop();
                 Save();
                 if (bad != null) tell.Text = bad;
@@ -510,8 +621,8 @@ namespace RogueOneVr
             drop.Click += delegate
             {
                 if (naming) { Stop(); return; }
-                if (MessageBox.Show(FindForm(), "Delete the profile \"" + set.Profile + "\"?", "Rogue One VR Launcher", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
-                try { set.DeleteProfile(); } catch (Exception e) { tell.Text = e.Message; }
+                if (MessageBox.Show(FindForm(), "Delete the profile \"" + ProfileNow + "\"?", "Rogue One VR Launcher", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
+                try { if (set.On) set.DeleteProfile(); else set.Pad.DeleteProfile(); } catch (Exception e) { tell.Text = e.Message; }
                 Save();
             };
             other = new Push("OTHER DEVICE", Kind.Normal);
@@ -525,7 +636,7 @@ namespace RogueOneVr
                 Stop();
                 Save();
             };
-            Controls.AddRange(new Control[] { big, under, which, moves, presses, pad, tell, done, middle, roll, profileTitle, profile, name, keep, drop, other });
+            Controls.AddRange(new Control[] { big, under, which, moves, presses, sticks, pad, tell, done, middle, roll, profileTitle, profile, name, keep, drop, other });
             clock.Interval = 33;
             clock.Tick += delegate { Tick(); };
             Visible = false;
@@ -544,7 +655,7 @@ namespace RogueOneVr
             {
                 Stop();
                 naming = true;
-                name.Box.Text = set.Fixed ? "" : set.Profile;
+                name.Box.Text = FixedNow ? "" : ProfileNow;
                 tell.Text = "Type a name for this profile, then press SAVE.   (Esc: do not save)";
                 tell.ForeColor = Look.Gold;
                 ShowAll();
@@ -554,33 +665,60 @@ namespace RogueOneVr
             }
             string n = StickSettings.Clean(name.Box.Text);
             if (n == "") { tell.Text = "Type a name first."; return; }
-            if (StickSettings.Taken(n)) { tell.Text = "\"" + n + "\" comes with the launcher and cannot be changed. Choose another name."; return; }
-            foreach (string p in StickSettings.Profiles())
-                if (p.Equals(n, StringComparison.OrdinalIgnoreCase) && p != set.Profile &&
+            if (set.On ? StickSettings.Taken(n) : PadSettings.Taken(n)) { tell.Text = "\"" + n + "\" comes with the launcher and cannot be changed. Choose another name."; return; }
+            foreach (string p in ProfilesNow())
+                if (p.Equals(n, StringComparison.OrdinalIgnoreCase) && p != ProfileNow &&
                     MessageBox.Show(FindForm(), "Replace the profile \"" + p + "\"?", "Rogue One VR Launcher", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
-            try { set.SaveProfile(n); } catch (Exception e) { tell.Text = "This could not be saved: " + e.Message; return; }
+            try { if (set.On) set.SaveProfile(n); else set.Pad.SaveProfile(n); } catch (Exception e) { tell.Text = "This could not be saved: " + e.Message; return; }
             Stop();
             Save();
         }
 
-        /// <summary>What the gamepad does, as the game itself tells it.</summary>
+        /// <summary>The gamepad: its sticks can change places, the rest is as the game itself tells it.</summary>
         void MakePad()
         {
-            pad.SetBounds(40, 92, 920, 372);
+            sticks.SetBounds(40, 92, 440, 372);
+            int y = PadRow(18, "pad_right_x", "Aim left and right");
+            y = PadRow(y, "pad_right_y", "Aim up and down");
+            Label hint = Look.Label("Leave this as default (not reversed) and reverse the stick in the game,\nfor proper control and animation.", 8f, FontStyle.Regular, Look.Gold);
+            hint.SetBounds(14, y - 34, 412, 30);
+            sticks.Controls.Add(hint);
+            y = PadRow(y + 18, "pad_left_y", "Energy Distribution");
+            PadRow(y, "pad_left_x", "Roll");
+            pad.SetBounds(492, 92, 468, 372);
             string[] lines =
             {
-                "Aim=Right stick", "Energy Distribution=Left stick", "Fire=R2", "Soft Lock=L2 (hold)", "Shield=L1", "Missile=R1", "Boost=\u25B3  Triangle",
-                "Select=\u2715  Cross", "Back=\u25CB  Circle", "Options Menu=OPTIONS", "Reset the view=OPTIONS (hold)", "Shield=Swipe left on the touchpad", "Boost=Swipe up on the touchpad", "Missile=Swipe right on the touchpad"
+                "Fire=R2", "Soft Lock=L2 (hold)", "Shield=L1, or swipe left on the touchpad", "Missile=R1, or swipe right on the touchpad",
+                "Boost=\u25B3  Triangle, or swipe up on the touchpad", "Select=\u2715  Cross", "Back=\u25CB  Circle", "Options Menu=OPTIONS", "Reset the view=OPTIONS (hold)"
             };
             for (int i = 0; i < lines.Length; i++)
             {
-                int eq = lines[i].IndexOf('='), x = 24 + i / 7 * 440, y = 18 + i % 7 * 50;
-                Label what = Look.Label(lines[i].Substring(0, eq), 11f, FontStyle.Bold, Look.Text), key = Look.Label(lines[i].Substring(eq + 1), 11f, FontStyle.Regular, Look.Gold);
-                what.SetBounds(x, y, 190, 28);
-                key.SetBounds(x + 196, y, 236, 28);
+                int eq = lines[i].IndexOf('='), top = 14 + i * 39;
+                Label what = Look.Label(lines[i].Substring(0, eq), 10.5f, FontStyle.Bold, Look.Text), key = Look.Label(lines[i].Substring(eq + 1), 10f, FontStyle.Regular, Look.Gold);
+                what.SetBounds(18, top, 130, 28);
+                key.SetBounds(150, top, 314, 28);
                 pad.Controls.Add(what);
                 pad.Controls.Add(key);
             }
+        }
+
+        int PadRow(int y, string key, string title)
+        {
+            Label l = Look.Label(title, 10.5f, FontStyle.Bold, Look.Text);
+            l.SetBounds(13, y + 5, 154, 24);
+            if (key == "pad_left_x") padRoll = l;
+            Choice c = new Choice(title, new[] { new Item("LX", "LEFT STICK X", ""), new Item("LY", "LEFT STICK Y", ""), new Item("RX", "RIGHT STICK X", ""), new Item("RY", "RIGHT STICK Y", "") });
+            c.Font = Look.Make(8.5f, FontStyle.Bold);
+            c.SetBounds(168, y, 152, 34);
+            c.Chosen2 = delegate { set.Pad.Choose(key, c.Value); Save(); };
+            Push turn = new Push("REVERSE", Kind.Normal);
+            turn.Font = Look.Make(8f, FontStyle.Bold);
+            turn.SetBounds(328, y, 96, 34);
+            turn.Click += delegate { set.Pad.Reverse(key); Save(); };
+            padAxis[key] = c;
+            padTurn[key] = turn;
+            sticks.Controls.AddRange(new Control[] { l, c, turn });
+            return y + 78;
         }
 
         Push Chooser(StickRow r, float size)
@@ -671,17 +809,23 @@ namespace RogueOneVr
 
         void ShowAll()
         {
-            moves.Visible = presses.Visible = profileTitle.Visible = keep.Visible = set.On;
-            profile.Visible = set.On && !naming;
-            name.Visible = set.On && naming;
-            drop.Visible = set.On && (naming || !set.Fixed);
+            moves.Visible = presses.Visible = set.On;
+            profile.Visible = !naming;
+            name.Visible = naming;
+            drop.Visible = naming || !FixedNow;
             drop.Text = naming ? "CANCEL" : "DELETE";
             middle.Text = set.GamepadNoDeadZone ? "NO DEAD ZONE: ON" : "NO DEAD ZONE: OFF";
-            List<string> all = StickSettings.Profiles();
-            bool changed = set.Differs();
+            List<string> all = ProfilesNow();
+            bool changed = set.On ? set.Differs() : set.Pad.Differs();
             profileTitle.Text = changed ? "PROFILE (CHANGED, NOT SAVED)" : "PROFILE";
-            profile.Fill(all.ConvertAll(delegate(string p) { return new Item(p, p, ""); }).ToArray(), Math.Max(0, all.IndexOf(set.Profile)));
-            pad.Visible = middle.Visible = !set.On;
+            profile.Fill(all.ConvertAll(delegate(string p) { return new Item(p, p, ""); }).ToArray(), Math.Max(0, all.IndexOf(ProfileNow)));
+            sticks.Visible = pad.Visible = middle.Visible = !set.On;
+            foreach (string k in PadSettings.Keys)
+            {
+                padAxis[k].Value = set.Pad.Map[k].Substring(0, 2);
+                padTurn[k].Text = set.Pad.Map[k].EndsWith("-") ? "REVERSED" : "REVERSE";
+            }
+            padRoll.Text = set.Roll ? "Roll" : "Roll (off)";
             roll.Text = set.Roll ? "ROLL: ON" : "ROLL: OFF";
             roll.Left = set.On ? middle.Left : middle.Right + (middle.Left - done.Right);
             other.Visible = set.On && devices.Count > 1;
