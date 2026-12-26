@@ -4,13 +4,16 @@ A Windows build of [shadPS4](https://github.com/shadps4-emu/shadPS4) that plays 
 
 **Built on [AstroQuest](https://github.com/bigmak94/AstroQuest) by bigmak94.** Its PlayStation VR support was moved to shadPS4 0.21 and then changed for Battlefront. See [Thanks](#thanks).
 
-- Plays in a real headset through OpenXR.
-- Plays on the monitor with a simulated headset if there is none.
-- Works as a custom version in shadPS4 QtLauncher. What the mission needs is built in.
-- Starts the game directly at the VR mission's menu.
-- Eight picture sizes, up to 2880x3240 for each eye, chosen in QtLauncher.
+- Plays in a real PC VR headset through OpenXR.
+- Comes with its own launcher: choose your files once, press **BUILD**, then **PLAY**.
+- Makes a small copy with only what the mission needs, about 9 GB instead of more than 40.
+- Opens directly at the VR mission's menu. Leaving the mission closes the game.
+- Eight picture sizes, up to 2880x3240 for each eye.
+- Shows whether your headset is found, and which one it is.
 
 This is an unofficial fork. It is not connected to the shadPS4 team, Sony, EA, DICE or Lucasfilm. Please don't report its problems to shadPS4.
+
+**No game files are included.** The launcher's music, sounds and artwork come from your own copy of the game too. None of it is in the download.
 
 ## State
 
@@ -35,76 +38,94 @@ Other graphics cards, headsets, refresh rates and releases of the game are untes
 ## What you need
 
 - Windows 10 or 11, 64-bit, and the [Visual C++ runtime](https://aka.ms/vs/17/release/vc_redist.x64.exe)
-- [shadPS4 QtLauncher](https://github.com/shadps4-emu/shadps4-qtlauncher/releases), set up with your console's system modules
-- Your own copy of *Star Wars Battlefront* (CUSA00640) with update 01.12
-- The *Rogue One: X-wing VR Mission* add-on, in the launcher's add-on folder under `CUSA00640`
+- A PC VR headset whose software supports OpenXR with Vulkan
 - A controller
+- About 10 GB of free space
+- Dumped from your own console:
+  - *Star Wars Battlefront* (CUSA00640) with update 01.12
+  - The free *Rogue One: X-wing VR Mission* add-on
+  - The system modules listed below
 
-No game files, system modules or keys are included here.
+### System modules
+
+These come from your PS4's firmware. Put them in one folder, usually called `sys_modules`. **The mission uses only the first three:**
+
+| File | |
+|---|---|
+| `libSceRtc.sprx` | Used. The launcher needs this one to accept the folder |
+| `libSceSystemGesture.sprx` | Used |
+| `libSceLibcInternal.sprx` | Used |
+| `libSceNgs2.sprx` | Not used by the mission so far |
+| `libSceJson.sprx` | Not used by the mission so far |
+| `libSceJson2.sprx` | Not used by the mission so far |
+| `libSceUlt.sprx` | Not used by the mission so far |
+| `libSceXml.sprx` | Not used by the mission so far |
+| `libSceFont.sprx` | Not used by the mission so far |
+| `libSceFontFt.sprx` | Not used by the mission so far |
+| `libSceFreeTypeOt.sprx` | Not used by the mission so far |
+| `libSceAudiodec.sprx` | Not used by the mission so far |
+
+The launcher copies those it finds and ignores everything else in the folder. If `libSceSystemGesture` or `libSceLibcInternal` is missing, the emulator uses a replacement of its own. The mission has not been tested that way, so get all three if you can.
 
 ## Installing
 
-1. Unzip everything into a folder of its own. Keep the files together.
-2. In QtLauncher open **Version Manager**, choose **Add Custom**, pick `shadPS4-Rogue_One_VR_Mission.exe` and give it a name. It is then the selected version.
-3. Run `Patch-GameFile-to-Boot-to-VR-Mission.cmd` (see below). This is needed once.
-4. Run `Install-Resolution-Patches.cmd` (see below) if you want a sharper picture.
-5. For a real headset, start its software first and set it to 60 Hz if it can do that.
-6. Start Battlefront in QtLauncher.
+1. Download `Rogue_One_VR_Launcher.zip` from [Releases](../../releases/latest) and unzip it into a normal folder, not *Program Files*.
+2. Start `Rogue One VR Launcher.exe`. Windows may warn you because the program is not signed: choose **More info > Run anyway**.
+3. Choose your folders. Each one says **Found** when it is right.
 
-Without the launcher: `shadPS4-Rogue_One_VR_Mission.exe -g "C:\path\to\CUSA00640\eboot.bin"`
+   | Box | Folder |
+   |---|---|
+   | Battlefront (PS4) | Your game, `CUSA00640`. The one with `Data` in it |
+   | Update 01.12 | Only if your update is in a folder of its own |
+   | Rogue One: X-wing VR Mission | The add-on's folder, or the `addcont` folder it is in |
+   | PS4 system modules | The folder with the files listed above |
 
-### Patch-GameFile-to-Boot-to-VR-Mission
+4. Press **BUILD** and wait. This is needed once.
 
-**What it does:** makes Battlefront open at the X-wing VR mission's menu instead of its normal menu. It changes one settings file in your copy of the game, `Patch\initfs_Gen4b`, and keeps the original beside it as `initfs_Gen4b.original`.
+Your own files are only read, never changed. Everything the launcher makes stays in its own folder, so you can move that folder anywhere. To remove it all, delete the folder.
 
-**How to use it:**
+## Playing
 
-1. Close the game.
-2. Double-click `Patch-GameFile-to-Boot-to-VR-Mission.cmd`.
-3. Paste the path of the game's folder, the one with `eboot.bin` in it (usually called `CUSA00640`), and press Enter. It remembers the folder for next time.
-4. It says *Done* when Battlefront is ready.
+1. Connect your headset and start its software. Set it to 60 Hz if it can do that.
+2. Start the launcher. It says **VR Headset Found** with your headset's name. Without a headset, PLAY stays gray.
+3. Choose a picture size and your player name, and press **PLAY**.
 
-**To go back to the normal menu:** open a command prompt in this folder and run `Patch-GameFile-to-Boot-to-VR-Mission.cmd -Undo`.
+If you use SteamVR, start it before you press PLAY.
 
-### Install-Resolution-Patches
-
-**What it does:** adds the picture sizes to QtLauncher's **Cheats / Patches** window. It only copies a patch file into the launcher's `patches` folder. It does not change the game.
-
-**How to use it:**
-
-1. Open QtLauncher and leave it open.
-2. Double-click `Install-Resolution-Patches.cmd`.
-3. In QtLauncher, right click Battlefront and choose **Cheats / Patches**.
-4. Open the **Patches** tab and pick `Rogue One VR X-Wing Mission.xml`.
-5. Tick **one** size, press **Save** and start the game.
-
-To change the size, close the game, tick another one instead and save. To add the file by hand, copy the folder `patches\Rogue One VR` into the `patches` folder of QtLauncher's user folder.
-
-| Patch | Each eye | |
-|---|---|---|
-| Resolution 1 | 960x1080 | As on the PS4. Also used when nothing is ticked |
-| Resolution 2 | 1152x1296 | |
-| Resolution 3 | 1344x1512 | The most the game itself uses |
-| Resolution 4 | 1440x1620 | About a Samsung Odyssey+ panel |
-| Resolution 5 | 1632x1836 | |
-| Resolution 6 | 1920x2160 | Four times the work of 1. The whole mission was played at this size |
-| Resolution 7 | 2400x2700 | Experimental. Six times the work, and about 1.5 GB more memory |
-| Resolution 8 | 2880x3240 | Experimental. Nine times the work, and about 3 GB more memory |
+| Each eye | |
+|---|---|
+| 960x1080 | As on the PS4 |
+| 1152x1296 | |
+| 1344x1512 | The most the game itself uses |
+| 1440x1620 | About a Samsung Odyssey+ panel |
+| 1632x1836 | |
+| 1920x2160 | Four times the work of the first. The whole mission was played at this size |
+| 2400x2700 | Experimental. Six times the work, and about 1.5 GB more memory |
+| 2880x3240 | Experimental. Nine times the work, and about 3 GB more memory |
 
 This is the size the game really draws, not a picture scaled up afterwards. If the game drops below 60 fps, go down a step.
+
+**Updates:** the launcher looks for a new version here when it starts and offers to install it. Your built game, settings and saves stay.
 
 ## Controls
 
 | | |
 |---|---|
 | Hold OPTIONS, or press Home | Reset the view |
-| Right mouse button and drag, or swipe the touchpad | Look around (simulated headset) |
-| F8 | Both eyes or one (monitor) |
-| F9 / F10 | Zoom out / in (monitor) |
+| F8 | Both eyes or one (picture on the monitor) |
+| F9 / F10 | Zoom out / in (picture on the monitor) |
+
+## If something goes wrong
+
+- **No VR Headset Found:** check that your headset's software is running and that it is the active OpenXR runtime of Windows. The launcher keeps looking by itself.
+- **A folder is not accepted:** the red words beside it say what is missing.
+- **BUILD says a file was changed:** the launcher needs unchanged files of CUSA00640 with update 01.12.
+- **The game closes right after it starts:** press **LOG** in the launcher. The last lines show why.
+- **For testing:** press **Insert** on the launcher's first page. You can then start at another part of the mission, or play on the monitor with a simulated headset. There it shows one eye, zoomed in: a proper flat picture does not exist yet. Look around with the right mouse button.
 
 ## Built-in settings
 
-These apply only to CUSA00640. Set the variable yourself to choose something else.
+These apply only to CUSA00640. The launcher always uses these. If you start the emulator yourself, set the variable to choose something else.
 
 | Setting | Value | Meaning |
 |---|---|---|
@@ -112,31 +133,31 @@ These apply only to CUSA00640. Set the variable yourself to choose something els
 | `SHADPS4_OPENXR` | `1` | Look for a real headset; `0` always uses the monitor |
 | `SHADPS4_VR_FOLLOW_DISPLAY` | `0` | The simulated headset keeps its own time |
 | `SHADPS4_MIRROR_WIDTH` | `3072` | Width of the picture on the monitor |
-| Readbacks | Precise | Used if they are off in the launcher's settings |
+| Readbacks | Precise | Used if they are off in the emulator's settings |
 
-## The change to the game file
+## How the launcher works
 
-The patch tool contains only the changes, not the file. It checks that it has the original first, and changes five places in `Patch\initfs_Gen4b`:
+- `launcher/vr-pieces.txt` lists which parts of the game's large files the mission reads. **BUILD** checks your files, copies only those parts one after another, and keeps the list beside them. The emulator shows them to the game at their old places.
+- In its own copy it changes one settings file, `Patch/initfs_Gen4b`: the level the game starts with, the difficulty the mission's menu would set, the picture size, and no changing of the size while playing.
+- The music and the two menu sounds are made from your built copy the first time they are needed.
 
-- the start level, from the front end to `XP_VR/Levels/Space/Space_VR/Space_VR`, with its start point `FrontEndFlow`
-- the difficulty the mission's own menu would set
-- changing picture size, off: it made the picture shake from side to side
-- the two lengths in the file that follow from that
-
-`FrontEndFlow` can be replaced by one of the mission's other start points: `HangarScene`, `LevelStart`, `Asteroids`, `ChaseScene`, `BattleScene` or `Epilogue`. `BattleScene` is tested.
+The small copy works only with the emulator in this project.
 
 ## Building
 
 You need Visual Studio 2022 with the C++ and Clang tools.
 
 ```
-git clone --recursive <this repository>
-cd <its folder>
+git clone --recursive https://github.com/DukeHoleman/shadPS4-Rogue_One_VR_Mission
+cd shadPS4-Rogue_One_VR_Mission
 cmake -S . -B build -G Ninja -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl -DCMAKE_BUILD_TYPE=Release -DENABLE_OPENXR=ON
 cmake --build build --target shadps4
+launcher\build.cmd
 ```
 
-Run these in an *x64 Native Tools Command Prompt*. GitHub can also build it: **Actions > Windows build > Run workflow**.
+Run these in an *x64 Native Tools Command Prompt*. The launcher is built with the compiler that comes with Windows. It expects the emulator beside it as `app\shadPS4-Rogue_One_VR_Mission.exe`, together with `vr-pieces.txt`, `version.txt` and `LICENSE`.
+
+The tools of version 1.0 for shadPS4 QtLauncher are still in `tools` and `patches`. The launcher does not need them.
 
 ## What was changed
 
@@ -144,7 +165,8 @@ The repository starts from the official tag `v.0.21.0` and keeps its history. On
 
 1. **PlayStation VR support**, largely from AstroQuest: headset, tracking, camera and social screen, and the OpenXR host.
 2. **The Battlefront mission:** the simulated headset, a fix for black flicker, bounds on copies between pictures of different sizes, keeping the game, the display and the headset to the same 60 Hz, 3D sound that plays, and the settings above.
-3. **Picture sizes and stability:** the resolution patches, the memory the largest sizes need, and a fix for a crash in the options menu.
+3. **Picture sizes and stability:** the memory the largest sizes need, and a fix for a crash in the options menu.
+4. **The launcher**, and what it needs from the emulator: the small copy, closing after the mission, and finding the headset.
 
 Some of the fixes are made for this one game, so they are not meant for the official project. AI tools wrote much of this code. It was tested by playing.
 
