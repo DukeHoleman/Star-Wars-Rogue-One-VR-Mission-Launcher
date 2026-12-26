@@ -120,29 +120,29 @@ namespace RogueOneVr
             // ---- Playing ----
             play.SetBounds(0, 0, 1000, 600);
             Heading title = new Heading();
-            title.SetBounds(40, 22, 360, 112);
+            title.SetBounds(40, 34, 360, 112);
             Label l1 = Look.Label("RESOLUTION FOR EACH EYE", 9f, FontStyle.Bold, Look.Text);
-            l1.SetBounds(41, 150, 340, 20);
-            size.SetBounds(40, 172, 360, 42);
-            Label l3 = Look.Label("PLAY ON", 9f, FontStyle.Bold, Look.Text);
-            l3.SetBounds(41, 228, 340, 20);
-            screen.SetBounds(40, 250, 360, 42);
+            l1.SetBounds(41, 172, 340, 20);
+            size.SetBounds(40, 194, 360, 42);
+            // Only with Insert, until there is an ordinary flat picture for the monitor.
+            screen.Font = Look.Make(9f, FontStyle.Bold);
+            screen.SetBounds(40, 388, 360, 32);
             screen.Changed = ShowHelp;
             Label l4 = Look.Label("PLAYER NAME", 9f, FontStyle.Bold, Look.Text);
-            l4.SetBounds(41, 306, 340, 20);
-            player.SetBounds(40, 328, 360, 42);
+            l4.SetBounds(41, 256, 340, 20);
+            player.SetBounds(40, 278, 360, 42);
             player.Box.MaxLength = Player.Longest;
             playNote = Look.Label("", 9f, FontStyle.Regular, Look.Dim);
-            playNote.SetBounds(41, 382, 360, 40);
+            playNote.SetBounds(41, 350, 360, 40);
             start = new Push("PLAY", Kind.Main);
             start.Font = Look.Make(19f, FontStyle.Bold);
             start.SetBounds(40, 432, 360, 68);
             start.Click += delegate { StartGame(); };
-            debugLabel = Look.Label("Debug: start this one time at", 9f, FontStyle.Regular, Look.Gold);
-            debugLabel.SetBounds(41, 382, 360, 18);
+            debugLabel = Look.Label("Debug: start this one time at, and play on", 9f, FontStyle.Regular, Look.Gold);
+            debugLabel.SetBounds(41, 332, 360, 18);
             place.Font = Look.Make(9.5f, FontStyle.Regular);
-            place.SetBounds(40, 400, 360, 28);
-            debugLabel.Visible = place.Visible = false;
+            place.SetBounds(40, 352, 360, 30);
+            debugLabel.Visible = place.Visible = screen.Visible = false;
             Push again = new Push("SET UP", Kind.Normal), open = new Push("FOLDER", Kind.Normal), log = new Push("LOG", Kind.Normal);
             sound = new Push("", Kind.Normal);
             int x = 40;
@@ -167,7 +167,7 @@ namespace RogueOneVr
             newVersion.SetBounds(704, 552, 180, 32);
             newVersion.Visible = false;
             newVersion.Click += delegate { StartUpdate(); };
-            play.Controls.AddRange(new Control[] { title, l1, size, l3, screen, l4, player, playNote, debugLabel, place, start, again, open, log, sound, version, project, newVersion, thanks });
+            play.Controls.AddRange(new Control[] { title, l1, size, l4, player, playNote, debugLabel, place, screen, start, again, open, log, sound, version, project, newVersion, thanks });
             MakeCredits();
 
             Controls.AddRange(new Control[] { setup, play, credits });
@@ -176,7 +176,7 @@ namespace RogueOneVr
             Read();
             foreach (FolderRow r in new[] { game, update, dlc, modules }) if (saved.ContainsKey(r.Key)) r.Folder = saved[r.Key];
             size.Value = Value("resolution");
-            screen.Index = Value("play_on") == "monitor" ? 1 : 0;
+            saved.Remove("play_on");
             player.Box.Text = Player.Name;
             ShowHelp();
             Working(false);
@@ -245,15 +245,15 @@ namespace RogueOneVr
         bool Headset { get { return screen.Index == 0; } }
         bool MusicOn { get { return Value("music") != "off"; } }
 
-        /// <summary>Ctrl+Shift+D shows where to begin, for testing.</summary>
+        /// <summary>Insert shows where to begin and the monitor, for testing.</summary>
         protected override void OnKeyDown(KeyEventArgs e)
         {
-            if (e.Control && e.Shift && e.KeyCode == Keys.D && play.Visible)
+            if (e.KeyData == Keys.Insert && play.Visible)
             {
                 e.Handled = e.SuppressKeyPress = true;
-                debugLabel.Visible = place.Visible = !place.Visible;
+                debugLabel.Visible = screen.Visible = place.Visible = !place.Visible;
                 playNote.Visible = !place.Visible;
-                place.Index = 0;
+                place.Index = screen.Index = 0;
             }
             if (e.KeyCode == Keys.Escape && credits.Visible) { e.Handled = true; ShowPage(false); }
             base.OnKeyDown(e);
@@ -319,7 +319,6 @@ namespace RogueOneVr
         {
             foreach (FolderRow r in new[] { game, update, dlc, modules }) saved[r.Key] = r.Folder;
             saved["resolution"] = size.Value;
-            saved["play_on"] = Headset ? "headset" : "monitor";
             if (Value("music") == "") saved["music"] = "on";
             StringBuilder s = new StringBuilder();
             foreach (KeyValuePair<string, string> p in saved) s.Append(p.Key).Append('=').Append(p.Value).Append("\r\n");
