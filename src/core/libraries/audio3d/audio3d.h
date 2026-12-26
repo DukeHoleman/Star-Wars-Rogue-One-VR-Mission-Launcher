@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <chrono>
 #include <mutex>
 #include <optional>
 #include <vector>
@@ -137,6 +138,11 @@ struct Port {
     // Mixed stereo frames ready to be consumed by sceAudio3dPortPush.
     std::deque<AudioData> mixed_queue;
     // For the log.
+    std::chrono::steady_clock::time_point stat_before{}; ///< When the last entry was mixed.
+    u64 stat_before_waited{0};
+    float stat_longest{0.0f};        ///< Milliseconds from one entry to the next at most, and
+    float stat_longest_waited{0.0f}; ///< how much of that went into waiting for decoded sound.
+    u32 stat_slow{0};                ///< Entries that took longer than they play for.
     u32 stat_entries{0};
     u32 stat_refused{0};
     u32 stat_holes{0};

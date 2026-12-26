@@ -166,6 +166,7 @@ static void AudioOutputThread(std::shared_ptr<PortOut> port, const std::stop_tok
     {
         const auto thread_name = fmt::format("shadPS4:AudioOutputThread:{}", fmt::ptr(port.get()));
         Common::SetCurrentThreadName(thread_name.c_str());
+        Common::SetCurrentThreadPriority(Common::ThreadPriority::VeryHigh);
     }
 
     Common::AccurateTimer timer(

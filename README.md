@@ -34,6 +34,8 @@ Other graphics cards, headsets, refresh rates and releases of the game are untes
 
 **Known problems**
 
+- The sound can crackle for a few seconds in one of the busiest fights.
+- Sounds keep to their side of the ship: they do not follow your head yet when you look around.
 - Sounds above and below you are not told apart from those at your height.
 - The headset is kept in step with the game only near 60 Hz (57 to 63).
 

@@ -41,7 +41,7 @@
 
 ### 3D sound that works
 
-- Sounds come from where they are: left, right, ahead or behind, and they stay there when you turn your head. Before, everything came from the middle.
+- Sounds come from their side of your ship: left, right, ahead or behind. Before, everything came from the middle.
 - Voices and passing ships no longer go silent halfway.
 - Less crackling when a lot happens at once: the loudest moments are turned down smoothly, and the sound keeps more in reserve on a PC that needs it.
 
@@ -51,6 +51,8 @@
 
 ### Known problems
 
+- The sound can crackle for a few seconds in one of the busiest fights.
+- Sounds keep to their side of the ship: they do not follow your head yet when you look around.
 - Sounds above and below you are not told apart from those at your height.
 - The headset is kept in step with the game only near 60 Hz. Set yours to 60 Hz if it can do that.
 - Tested on one PC: Ryzen 9 5900X, RTX 3080 Ti, Samsung Odyssey+ and Meta Quest 2.

@@ -13,6 +13,7 @@
 #include "core/libraries/ajm/ajm_mp3.h"
 #include "core/libraries/error_codes.h"
 
+#include <chrono>
 #include <span>
 #include <utility>
 
@@ -62,6 +63,7 @@ s32 AjmContext::ModuleRegister(AjmCodecType type) {
 
 void AjmContext::WorkerThread(std::stop_token stop) {
     Common::SetCurrentThreadName("shadPS4:AjmWorker");
+    Common::SetCurrentThreadPriority(Common::ThreadPriority::VeryHigh); // sound waits for it
     while (!stop.stop_requested()) {
         auto batch = batch_queue.PopWait(stop);
         if (batch != nullptr && !batch->canceled) {
@@ -112,7 +114,11 @@ s32 AjmContext::BatchWait(const u32 batch_id, const u32 timeout, AjmBatchError* 
     }
 
     if (timeout == ORBIS_AJM_WAIT_INFINITE) {
+        const auto begin = std::chrono::steady_clock::now();
         batch->finished.acquire();
+        waited_ns += static_cast<u64>(std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                          std::chrono::steady_clock::now() - begin)
+                                          .count());
     } else if (!batch->finished.try_acquire_for(std::chrono::milliseconds(timeout))) {
         batch->waiting = false;
         return ORBIS_AJM_ERROR_IN_PROGRESS;

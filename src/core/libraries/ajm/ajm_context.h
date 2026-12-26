@@ -11,6 +11,7 @@
 #include "core/libraries/ajm/ajm_instance.h"
 
 #include <array>
+#include <atomic>
 #include <memory>
 #include <shared_mutex>
 #include <span>
@@ -18,6 +19,9 @@
 #include <utility>
 
 namespace Libraries::Ajm {
+
+/// How long titles have waited for decoded sound altogether, for the log.
+inline std::atomic<u64> waited_ns{0};
 
 class AjmContext {
 public:

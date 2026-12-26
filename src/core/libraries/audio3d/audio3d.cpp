@@ -9,6 +9,8 @@
 
 #include "common/assert.h"
 #include "common/logging/log.h"
+#include "common/thread.h"
+#include "core/libraries/ajm/ajm_context.h"
 #include "core/libraries/audio/audioout.h"
 #include "core/libraries/audio/audioout_error.h"
 #include "core/libraries/audio3d/audio3d.h"
@@ -587,7 +589,38 @@ static float EndLevel(const AudioData& data) {
     return level;
 }
 
+/// A console gives the thread that mixes a title's sound its time before all others. It is the one
+/// that comes here. Without that it queues behind the rest of the title just when a lot happens.
+static void RaiseMixingThread() {
+    static thread_local bool raised = false;
+    if (!raised) {
+        raised = true;
+        Common::SetCurrentThreadPriority(Common::ThreadPriority::VeryHigh);
+    }
+}
+
+static void MeasureMixing(Port& port) {
+    const auto now = std::chrono::steady_clock::now();
+    const u64 waited = Ajm::waited_ns.load();
+    if (port.stat_before != std::chrono::steady_clock::time_point{}) {
+        const float took = std::chrono::duration<float, std::milli>(now - port.stat_before).count();
+        // Two at a time are asked for, so one alone may take twice as long.
+        port.stat_slow += took > 2.5f * 1000.0f * static_cast<float>(port.parameters.granularity) /
+                                      static_cast<float>(AUDIO3D_SAMPLE_RATE)
+                              ? 1
+                              : 0;
+        if (took > port.stat_longest) {
+            port.stat_longest = took;
+            port.stat_longest_waited = static_cast<float>(waited - port.stat_before_waited) / 1e6f;
+        }
+    }
+    port.stat_before = now;
+    port.stat_before_waited = waited;
+}
+
 static u32 ProcessMixQueue(Port& port) {
+    RaiseMixingThread();
+    MeasureMixing(port);
     const u32 granularity = port.parameters.granularity;
     const u32 out_samples = granularity * AUDIO3D_OUTPUT_NUM_CHANNELS;
 
@@ -841,6 +874,11 @@ static u32 ProcessMixQueue(Port& port) {
                  port.stat_objects, port.stat_refused, port.stat_holes, port.stat_abrupt,
                  port.stat_resumed, port.stat_waits, port.stat_peak, port.stat_gain,
                  port.stat_directions, port.stat_placed, port.stat_beside);
+        LOG_INFO(Lib_AudioOut,
+                 "3D sound was slow {} times, {:.0f} ms at most, {:.0f} of them for decoding",
+                 port.stat_slow, port.stat_longest, port.stat_longest_waited);
+        port.stat_slow = 0;
+        port.stat_longest = port.stat_longest_waited = 0.0f;
         port.stat_entries = port.stat_refused = port.stat_holes = port.stat_waits = 0;
         port.stat_abrupt = port.stat_resumed = 0;
         port.stat_objects = port.stat_directions = 0;
