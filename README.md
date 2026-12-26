@@ -105,7 +105,7 @@ If you use SteamVR, start it before you press PLAY.
 
 This is the size the game really draws, not a picture scaled up afterwards. If the game drops below 60 fps, go down a step.
 
-**Updates:** the launcher looks for a new version here when it starts and offers to install it. Your built game, settings and saves stay.
+**Updates:** the launcher looks for a new version here when it starts, or when you press **Check for updates**. If there is one, press **UPDATE TO** to install it. Your built game, settings and saves stay.
 
 ## Controls
 

@@ -54,6 +54,7 @@ namespace RogueOneVr
         readonly Push build, start, stopBuild, newVersion, back, sound, sound2;
         readonly Label step, percent, playNote, setupTitle, debugLabel;
         readonly Light vr = new Light();
+        readonly Link check = new Link("Check for updates", 8.5f, FontStyle.Regular);
         Seen seen = Seen.Looking;
         string headset = "";
         readonly Bar bar = new Bar();
@@ -165,9 +166,11 @@ namespace RogueOneVr
             Label version = Look.Label("Version " + Updater.Current, 8.5f, FontStyle.Regular, Look.Dim);
             version.SetBounds(41, 553, 80, 18);
             Label yours2 = Look.Label(Yours, 8f, FontStyle.Regular, Look.Dim);
-            yours2.SetBounds(41, 574, 700, 18);
+            yours2.SetBounds(41, 574, 640, 18);
             Link project = new Link("Project page on GitHub", Project, 8.5f, FontStyle.Regular);
-            project.SetBounds(126, 551, 150, 20);
+            project.SetBounds(290, 551, 150, 20);
+            check.SetBounds(126, 551, 156, 20);
+            check.Click += delegate { if (found != null) StartUpdate(); else LookForUpdate(true); };
             Push thanks = new Push("CREDITS", Kind.Normal);
             thanks.SetBounds(892, 552, 88, 32);
             thanks.Click += delegate { ShowCredits(); };
@@ -175,7 +178,7 @@ namespace RogueOneVr
             newVersion.SetBounds(704, 552, 180, 32);
             newVersion.Visible = false;
             newVersion.Click += delegate { StartUpdate(); };
-            play.Controls.AddRange(new Control[] { title, l1, size, l4, player, vr, playNote, debugLabel, place, screen, start, again, open, log, sound, version, yours2, project, newVersion, thanks });
+            play.Controls.AddRange(new Control[] { title, l1, size, l4, player, vr, playNote, debugLabel, place, screen, start, again, open, log, sound, version, yours2, check, project, newVersion, thanks });
             MakeCredits();
 
             Controls.AddRange(new Control[] { setup, play, credits });
@@ -190,7 +193,7 @@ namespace RogueOneVr
             ShowVr();
             Working(false);
             ShowPage(Builder.State() != 2);
-            Shown += delegate { ActiveControl = play.Visible ? start : build; ShowSound(); NewIcon(); RogueOneVr.Click.Prepare(game.Found); LookForUpdate(); Headset.Start(delegate(Seen s, string n) { Later(delegate { seen = s; headset = n; ShowVr(); }); }); };
+            Shown += delegate { ActiveControl = play.Visible ? start : build; ShowSound(); NewIcon(); RogueOneVr.Click.Prepare(game.Found); LookForUpdate(false); Headset.Start(delegate(Seen s, string n) { Later(delegate { seen = s; headset = n; ShowVr(); }); }); };
             Resize += delegate { Pause(); };
             Activated += delegate { if (seen != Seen.Found && !Headset.Paused) { Headset.Paused = true; Pause(); } };
             FormClosing += Closing2;
@@ -555,15 +558,21 @@ namespace RogueOneVr
             return i;
         }
 
-        void LookForUpdate()
+        /// <summary>At the start only a newer version is mentioned. When asked for, every answer is.</summary>
+        void LookForUpdate(bool asked)
         {
+            check.Enabled = false;
+            check.Text = "Checking for updates...";
             Thread t = new Thread((ThreadStart)delegate
             {
                 Release r = null;
-                try { r = Updater.Find(); } catch (Exception) { }   // no connection is no reason to bother anyone
-                if (r == null) return;
+                bool reached = true;
+                try { r = Updater.Find(); } catch (Exception) { reached = false; }
                 Later(delegate
                 {
+                    check.Enabled = true;
+                    check.Text = r != null ? "Version " + r.Version + " is available" : reached ? "You have the latest version" : asked ? "Could not check for updates" : "Check for updates";
+                    if (r == null) return;
                     found = r;
                     newVersion.Text = "UPDATE TO " + r.Version;
                     newVersion.Visible = true;

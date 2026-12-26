@@ -231,16 +231,22 @@ namespace RogueOneVr
     class Link : Drawn
     {
         public Link(string text, string page, float size, FontStyle style)
+            : this(text, size, style)
+        {
+            Click += delegate { try { System.Diagnostics.Process.Start(page); } catch (Exception) { } };
+        }
+
+        /// <summary>One that does something in the launcher itself.</summary>
+        public Link(string text, float size, FontStyle style)
         {
             Text = text;
             AccessibleRole = AccessibleRole.Link;
             Font = Look.Make(size, style | FontStyle.Underline);
-            Click += delegate { try { System.Diagnostics.Process.Start(page); } catch (Exception) { } };
         }
 
         protected override void OnPaint(PaintEventArgs e)
         {
-            Look.Words(e.Graphics, Text, Font, new Rectangle(1, 0, Width - 1, Height), Chosen ? Look.Gold : Look.Text, TextFormatFlags.Left | TextFormatFlags.NoPadding);
+            Look.Words(e.Graphics, Text, Font, new Rectangle(1, 0, Width - 1, Height), !Enabled ? Look.Dim : Chosen ? Look.Gold : Look.Text, TextFormatFlags.Left | TextFormatFlags.NoPadding);
         }
     }
 

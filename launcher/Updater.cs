@@ -60,17 +60,8 @@ namespace RogueOneVr
         public static Release Find()
         {
             string text;
-            try
-            {
-                using (WebResponse w = Ask(Api).GetResponse())
-                using (StreamReader r = new StreamReader(w.GetResponseStream(), Encoding.UTF8)) text = r.ReadToEnd();
-            }
-            catch (WebException e)
-            {
-                HttpWebResponse h = e.Response as HttpWebResponse;
-                if (h != null && h.StatusCode == HttpStatusCode.NotFound) return null;
-                throw;
-            }
+            using (WebResponse w = Ask(Api).GetResponse())
+            using (StreamReader r = new StreamReader(w.GetResponseStream(), Encoding.UTF8)) text = r.ReadToEnd();
             Dictionary<string, object> j = (Dictionary<string, object>)new JavaScriptSerializer().DeserializeObject(text);
             Release found = new Release();
             found.Version = Number((string)j["tag_name"]).ToString();
