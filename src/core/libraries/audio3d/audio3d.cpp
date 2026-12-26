@@ -722,15 +722,18 @@ static u32 ProcessMixQueue(Port& port) {
     for (u32 i = 0; i < out_samples; i++) {
         port.stat_peak = std::max(port.stat_peak, std::abs(mix_float[i]));
     }
+    port.limiter.Apply(mix_float, granularity, static_cast<float>(AUDIO3D_SAMPLE_RATE));
+    port.stat_gain = std::min(port.stat_gain, port.limiter.gain);
     if (++port.stat_entries >= 5625) { // 30 seconds
         LOG_INFO(Lib_AudioOut,
                  "3D sound: {} objects at most, {} entries refused, {} holes, {} waits, peak "
-                 "{:.2f}",
+                 "{:.2f}, turned down to {:.2f}",
                  port.stat_objects, port.stat_refused, port.stat_holes, port.stat_waits,
-                 port.stat_peak);
+                 port.stat_peak, port.stat_gain);
         port.stat_entries = port.stat_refused = port.stat_holes = port.stat_waits = 0;
         port.stat_objects = 0;
         port.stat_peak = 0.0f;
+        port.stat_gain = 1.0f;
     }
 
     for (u32 i = 0; i < out_samples; i++) {
