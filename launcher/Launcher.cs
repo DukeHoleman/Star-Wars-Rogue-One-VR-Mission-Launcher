@@ -47,9 +47,10 @@ namespace RogueOneVr
             new Item("Epilogue", "6  Ending", "")
         };
 
-        readonly Page setup = new Page(true), play = new Page(false);
+        const string Project = "https://github.com/DukeHoleman/shadPS4-Rogue_One_VR_Mission";
+        readonly Page setup = new Page(true), play = new Page(false), credits = new Page(true);
         readonly FolderRow game, update, dlc, modules;
-        readonly Push build, start, stopBuild, newVersion, back, sound;
+        readonly Push build, start, stopBuild, newVersion, back, sound, sound2;
         readonly Label step, percent, playNote, setupTitle, title, under, debugLabel;
         readonly Bar bar = new Bar();
         readonly Choice size = new Choice("Resolution for each eye", Sizes), place = new Choice("Start at", Starts);
@@ -111,7 +112,10 @@ namespace RogueOneVr
             stopBuild.Click += delegate { stopUpdate = true; if (builder != null) builder.Stop = true; };
             Label note = Look.Label("Takes about 10 GB in the launcher's own folder. Your files are only read, never changed.", 9f, FontStyle.Regular, Look.Dim);
             note.SetBounds(41, 556, 640, 20);
-            setup.Controls.AddRange(new Control[] { big, setupTitle, build, back, step, percent, bar, stopBuild, note });
+            sound2 = new Push("", Kind.Normal);
+            sound2.SetBounds(564, 34, 116, 32);
+            sound2.Click += delegate { SwitchMusic(); };
+            setup.Controls.AddRange(new Control[] { sound2, big, setupTitle, build, back, step, percent, bar, stopBuild, note });
 
             // ---- Playing ----
             play.SetBounds(0, 0, 1000, 600);
@@ -153,16 +157,22 @@ namespace RogueOneVr
             again.Click += delegate { ShowPage(true); };
             open.Click += delegate { Open(Places.Root); };
             log.Click += delegate { if (File.Exists(Places.Log)) Open(Places.Log); else Tell("There is no log yet. Play once first."); };
-            sound.Click += delegate { saved["music"] = MusicOn ? "off" : "on"; ShowSound(); };
-            Label version = Look.Label("Version " + Updater.Current + "   Built on AstroQuest by bigmak94", 8.5f, FontStyle.Regular, Look.Dim);
-            version.SetBounds(41, 562, 400, 20);
+            sound.Click += delegate { SwitchMusic(); };
+            Label version = Look.Label("Version " + Updater.Current, 8.5f, FontStyle.Regular, Look.Dim);
+            version.SetBounds(41, 562, 80, 20);
+            Link project = new Link("Project page on GitHub", Project, 8.5f, FontStyle.Regular);
+            project.SetBounds(126, 560, 150, 20);
+            Push thanks = new Push("CREDITS", Kind.Normal);
+            thanks.SetBounds(892, 552, 88, 32);
+            thanks.Click += delegate { ShowCredits(); };
             newVersion = new Push("", Kind.Normal);
-            newVersion.SetBounds(780, 544, 200, 38);
+            newVersion.SetBounds(704, 552, 180, 32);
             newVersion.Visible = false;
             newVersion.Click += delegate { StartUpdate(); };
-            play.Controls.AddRange(new Control[] { title, under, l1, size, l3, screen, l4, player, playNote, debugLabel, place, start, again, open, log, sound, version, newVersion });
+            play.Controls.AddRange(new Control[] { title, under, l1, size, l3, screen, l4, player, playNote, debugLabel, place, start, again, open, log, sound, version, project, newVersion, thanks });
+            MakeCredits();
 
-            Controls.AddRange(new Control[] { setup, play });
+            Controls.AddRange(new Control[] { setup, play, credits });
             ResumeLayout(false);
 
             Read();
@@ -173,9 +183,66 @@ namespace RogueOneVr
             ShowHelp();
             Working(false);
             ShowPage(Builder.State() != 2);
-            Shown += delegate { ActiveControl = play.Visible ? start : build; ShowSound(); LookForUpdate(); };
+            Shown += delegate { ActiveControl = play.Visible ? start : build; ShowSound(); NewIcon(); RogueOneVr.Click.Prepare(game.Found); LookForUpdate(); };
             FormClosing += Closing2;
         }
+
+        /// <summary>The same thanks as in the README.</summary>
+        void MakeCredits()
+        {
+            const string hub = "https://github.com/";
+            credits.SetBounds(0, 0, 1000, 600);
+            Label big = Look.Label("Credits", 20f, FontStyle.Bold, Look.Text);
+            big.SetBounds(38, 20, 400, 40);
+            Label under2 = Look.Label("Thank you to everyone whose work this is built on.", 10f, FontStyle.Regular, Look.Dim);
+            under2.SetBounds(41, 60, 640, 22);
+            Card card = new Card();
+            card.SetBounds(40, 92, 640, 364);
+            // Names and pages, how wide each is, and what it is for.
+            object[][] rows =
+            {
+                new object[] { "Most of the PlayStation VR support in this build comes from that project, which brought ASTRO BOT Rescue Mission to PC VR and the Quest 3. Without it, this would not exist. Thank you!",
+                    "AstroQuest", hub + "bigmak94/AstroQuest", 100, "by bigmak94", hub + "bigmak94", 120 },
+                new object[] { "The team and contributors, who made the emulator everything here is built on.", "shadPS4", hub + "shadps4-emu/shadPS4", 100 },
+                new object[] { "The version of shadPS4 that AstroQuest started from.", "zenithblue-oss/shadps4-arm64", hub + "zenithblue-oss/shadps4-arm64", 260 },
+                new object[] { "For their contributions to AstroQuest.",
+                    "evertec82", hub + "evertec82", 90, "elliotttate", hub + "elliotttate", 90, "ODevStudio", hub + "ODevStudio", 100, "Clodo76", hub + "Clodo76", 90 },
+                new object[] { "For Vulkan and the OpenXR SDK (Apache 2.0).", "The Khronos Group", "https://www.khronos.org/", 150, "OpenXR SDK", hub + "KhronosGroup/OpenXR-SDK", 110 }
+            };
+            int y = 14;
+            for (int i = 0; i < rows.Length; i++)
+            {
+                int x = 18, lines = i == 0 ? 2 : 1;
+                for (int k = 1; k < rows[i].Length; k += 3)
+                {
+                    Link l = new Link((string)rows[i][k], (string)rows[i][k + 1], i == 0 ? 11.5f : 10.5f, FontStyle.Bold);
+                    l.SetBounds(x, y, (int)rows[i][k + 2], 24);
+                    x += (int)rows[i][k + 2] + 10;
+                    card.Controls.Add(l);
+                }
+                Label what = Look.Label((string)rows[i][0], 9.5f, FontStyle.Regular, Look.Dim);
+                what.SetBounds(15, y + 25, 606, 19 * lines + 3);
+                card.Controls.Add(what);
+                y += 47 + 19 * lines;
+            }
+            Label note = Look.Label("None of them are responsible for this build. Please report its problems on its own page, not to them.\nLicence: GPL-2.0-or-later. Star Wars and Battlefront belong to their owners. No game files are included.", 9f, FontStyle.Regular, Look.Dim);
+            note.SetBounds(41, 468, 640, 40);
+            Push home = new Push("BACK", Kind.Normal), page = new Push("PROJECT PAGE", Kind.Normal);
+            home.SetBounds(40, 516, 128, 44);
+            home.Click += delegate { ShowPage(false); };
+            page.SetBounds(180, 516, 160, 44);
+            page.Click += delegate { Open(Project); };
+            credits.Controls.AddRange(new Control[] { big, under2, card, note, home, page });
+            credits.Visible = false;
+        }
+
+        void ShowCredits()
+        {
+            credits.Visible = true;
+            setup.Visible = play.Visible = false;
+        }
+
+        void SwitchMusic() { saved["music"] = MusicOn ? "off" : "on"; ShowSound(); }
 
         bool Headset { get { return screen.Index == 0; } }
         bool MusicOn { get { return Value("music") != "off"; } }
@@ -190,11 +257,24 @@ namespace RogueOneVr
                 playNote.Visible = !place.Visible;
                 place.Index = 0;
             }
+            if (e.KeyCode == Keys.Escape && credits.Visible) { e.Handled = true; ShowPage(false); }
             base.OnKeyDown(e);
         }
 
         [DllImport("dwmapi.dll")]
         static extern int DwmSetWindowAttribute(IntPtr window, int what, ref int value, int size);
+
+        [DllImport("shell32.dll")]
+        static extern void SHChangeNotify(int what, uint how, IntPtr one, IntPtr two);
+
+        /// <summary>Windows remembers the icon of a file. Once for each new one it is told to look again.</summary>
+        void NewIcon()
+        {
+            const string icon = "x-wing";
+            if (Value("icon") == icon || Environment.OSVersion.Platform != PlatformID.Win32NT) return;
+            try { SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero); } catch (Exception) { return; }
+            saved["icon"] = icon;
+        }
 
         protected override void OnHandleCreated(EventArgs e)
         {
@@ -204,7 +284,7 @@ namespace RogueOneVr
             try { if (DwmSetWindowAttribute(Handle, 20, ref on, 4) != 0) DwmSetWindowAttribute(Handle, 19, ref on, 4); } catch (Exception) { }
         }
 
-        string artFrom;
+        string artFrom, heard;
         void ShowArt()
         {
             string built = Path.Combine(Places.Addons, Places.Dlc);
@@ -212,13 +292,14 @@ namespace RogueOneVr
             if (from == artFrom && setup.Art != null) return;
             artFrom = from;
             Image art = Look.Art(from);
-            setup.Art = play.Art = art;
+            setup.Art = play.Art = credits.Art = art;
         }
 
         void ShowSound()
         {
-            sound.Text = MusicOn ? "MUSIC: ON" : "MUSIC: OFF";
-            if (MusicOn && play.Visible && !running) Music.Play(); else Music.Stop();
+            sound.Text = sound2.Text = MusicOn ? "MUSIC: ON" : "MUSIC: OFF";
+            Music.Beside = game.Found;
+            if (MusicOn && !running) Music.Play(); else Music.Stop();
         }
 
         string Value(string key) { string v; return saved.TryGetValue(key, out v) ? v : ""; }
@@ -264,6 +345,7 @@ namespace RogueOneVr
             int state = Builder.State();
             setup.Visible = folders;
             play.Visible = !folders;
+            credits.Visible = false;
             back.Visible = state != 0 && !busy;
             setupTitle.Text = state == 1
                 ? "This version needs other parts of the game. Press Build once more. Your saves are kept."
@@ -279,6 +361,13 @@ namespace RogueOneVr
             build.Enabled = !busy && game.Ready && update.Ready && dlc.Ready && modules.Ready;
             build.Text = build.Enabled || busy ? "BUILD" : "CHOOSE THE FOLDERS FIRST";
             if (setup.Visible) ShowArt();
+            if (IsHandleCreated && game.Found != null && game.Found != heard)
+            {
+                // The sounds are in the game that was just chosen.
+                heard = game.Found;
+                RogueOneVr.Click.Prepare(heard);
+                ShowSound();
+            }
         }
 
         void ShowHelp()

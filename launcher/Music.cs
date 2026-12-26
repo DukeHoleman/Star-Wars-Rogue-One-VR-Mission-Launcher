@@ -18,12 +18,23 @@ namespace RogueOneVr
         static readonly object one = new object();
 
         static string Theme { get { return Path.Combine(Places.User, "theme.wav"); } }
-        static string Source { get { return Path.Combine(Places.Game, "sce_sys", "snd0.at9"); } }
+        /// <summary>The game's folder that was chosen, for as long as none has been built.</summary>
+        public static volatile string Beside;
+
+        static string Source
+        {
+            get
+            {
+                string built = Path.Combine(Places.Game, "sce_sys", "snd0.at9");
+                return File.Exists(built) || string.IsNullOrEmpty(Beside) ? built : Path.Combine(Beside, "sce_sys", "snd0.at9");
+            }
+        }
 
         static bool Make()
         {
             if (File.Exists(Theme)) return true;
             if (!File.Exists(Source) || !File.Exists(Places.Emulator)) return false;
+            Directory.CreateDirectory(Places.User);
             string part = Theme + ".new";
             ProcessStartInfo i = new ProcessStartInfo(Places.Emulator, "--at9-to-wav \"" + Source + "\" \"" + part + "\"");
             i.WorkingDirectory = Places.Root;

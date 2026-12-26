@@ -19,7 +19,7 @@ namespace RogueOneVr
         public static readonly Color Back = Color.FromArgb(8, 11, 18);
         public static readonly Color Text = Color.FromArgb(240, 242, 246);
         public static readonly Color Dim = Color.FromArgb(172, 180, 194);
-        // The boxes of the game's own menu: dark, with a gold line and gold words.
+        // The boxes of the game's own menu: dark, with a gold line. Gold words are for what is chosen.
         public static readonly Color Box1 = Color.FromArgb(35, 31, 32);
         public static readonly Color BoxOver = Color.FromArgb(56, 50, 48);
         public static readonly Color Gold = Color.FromArgb(255, 200, 28);
@@ -169,11 +169,11 @@ namespace RogueOneVr
         /// <summary>How thick the gold line is.</summary>
         protected float Thick { get { return Math.Max(2f, Height / 21f); } }
         protected bool Chosen { get { return Enabled && (Over || Down || (Focused && ShowFocusCues)); } }
-        protected override void OnMouseEnter(EventArgs e) { Over = true; Invalidate(); base.OnMouseEnter(e); }
+        protected override void OnMouseEnter(EventArgs e) { Over = true; RogueOneVr.Click.Play(); Invalidate(); base.OnMouseEnter(e); }
         protected override void OnMouseLeave(EventArgs e) { Over = Down = false; Invalidate(); base.OnMouseLeave(e); }
         protected override void OnMouseDown(MouseEventArgs e) { if (e.Button == MouseButtons.Left) { Down = true; Focus(); Invalidate(); } base.OnMouseDown(e); }
         protected override void OnMouseUp(MouseEventArgs e) { Down = false; Invalidate(); base.OnMouseUp(e); }
-        protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
+        protected override void OnGotFocus(EventArgs e) { if (ShowFocusCues && !Over) RogueOneVr.Click.Play(); Invalidate(); base.OnGotFocus(e); }
         protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }
         protected override void OnEnabledChanged(EventArgs e) { Invalidate(); base.OnEnabledChanged(e); }
         protected override void OnTextChanged(EventArgs e) { Invalidate(); base.OnTextChanged(e); }
@@ -206,6 +206,36 @@ namespace RogueOneVr
             Look.Box(e.Graphics, ClientRectangle, fill, Chosen ? Look.Gold : Color.Transparent, Math.Min(4f, Thick));
             Look.Words(e.Graphics, Text, Font, ClientRectangle, word, TextFormatFlags.HorizontalCenter);
         }
+    }
+
+    /// <summary>Words that open a page on the internet.</summary>
+    class Link : Drawn
+    {
+        public Link(string text, string page, float size, FontStyle style)
+        {
+            Text = text;
+            AccessibleRole = AccessibleRole.Link;
+            Font = Look.Make(size, style | FontStyle.Underline);
+            Click += delegate { try { System.Diagnostics.Process.Start(page); } catch (Exception) { } };
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Look.Words(e.Graphics, Text, Font, new Rectangle(1, 0, Width - 1, Height), Chosen ? Look.Gold : Look.Text, TextFormatFlags.Left | TextFormatFlags.NoPadding);
+        }
+    }
+
+    /// <summary>A dark box to put words on.</summary>
+    class Card : Control
+    {
+        public Card()
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.SupportsTransparentBackColor | ControlStyles.ContainerControl, true);
+            SetStyle(ControlStyles.Selectable, false);
+            BackColor = Color.Transparent;
+        }
+
+        protected override void OnPaint(PaintEventArgs e) { Look.Box(e.Graphics, ClientRectangle, Color.FromArgb(205, 14, 17, 25), Color.FromArgb(110, Look.Line), 1f); }
     }
 
     class Item
@@ -251,8 +281,8 @@ namespace RogueOneVr
             Look.Box(g, ClientRectangle, Chosen ? Look.BoxOver : Look.Box1, Look.Gold, Thick);
             int pad = Font.Height / 2, arrow = Font.Height;
             Rectangle r = new Rectangle(pad, 0, Width - pad * 2 - arrow, Height);
-            Look.Words(g, items[at].Text, Font, r, Look.Gold, TextFormatFlags.Left);
-            Look.Words(g, items[at].Note, small, r, Look.GoldDim, TextFormatFlags.Right);
+            Look.Words(g, items[at].Text, Font, r, Look.Text, TextFormatFlags.Left);
+            Look.Words(g, items[at].Note, small, r, Look.Dim, TextFormatFlags.Right);
             float x = Width - pad - arrow * 0.32f, y = Height / 2f, s = arrow * 0.2f;
             using (Pen p = new Pen(Look.Gold, Math.Max(1.6f, arrow / 11f))) g.DrawLines(p, new[] { new PointF(x - s, y - s / 2), new PointF(x, y + s / 2), new PointF(x + s, y - s / 2) });
         }
@@ -275,6 +305,7 @@ namespace RogueOneVr
                 t.Size = new Size(Width - 3, m.Font.Height + 15);
                 t.TextAlign = ContentAlignment.MiddleLeft;
                 t.Click += delegate { Index = me; };
+                t.MouseEnter += delegate { RogueOneVr.Click.Play(); };
                 m.Items.Add(t);
             }
             m.Closed += delegate { if (IsHandleCreated) BeginInvoke((Action)delegate { m.Dispose(); }); };
@@ -317,15 +348,20 @@ namespace RogueOneVr
             {
                 Rectangle r = new Rectangle(i * (one + gap), 0, one, Height);
                 bool on = i == at;
-                Look.Box(e.Graphics, r, on ? (Focused && ShowFocusCues ? Look.BoxOver : Look.Box1) : i == under ? Color.FromArgb(226, 228, 233) : Look.White, on ? Look.Gold : Color.Transparent, Thick);
-                Look.Words(e.Graphics, names[i], Font, r, on ? Look.Gold : Look.Black, TextFormatFlags.HorizontalCenter);
+                Look.Box(e.Graphics, r, i == under || (on && Focused && ShowFocusCues) ? Look.BoxOver : Look.Box1, on ? Look.Gold : i == under ? Look.Dim : Look.Line, on ? Thick : Thick / 2);
+                Look.Words(e.Graphics, names[i], Font, r, on ? Look.Gold : Look.Text, TextFormatFlags.HorizontalCenter);
             }
         }
 
         protected override void OnMouseMove(MouseEventArgs e)
         {
             int now = e.X * names.Length / Math.Max(1, Width);
-            if (now != under) { under = now; Invalidate(); }
+            if (now != under)
+            {
+                if (under >= 0) RogueOneVr.Click.Play();   // coming in has played it already
+                under = now;
+                Invalidate();
+            }
             base.OnMouseMove(e);
         }
 
@@ -354,7 +390,7 @@ namespace RogueOneVr
             Font = Look.Make(size, FontStyle.Regular);
             Box.BorderStyle = BorderStyle.None;
             Box.BackColor = Look.Box1;
-            Box.ForeColor = Look.Gold;
+            Box.ForeColor = Look.Text;
             Box.Font = Font;
             Box.AccessibleName = name;
             Box.GotFocus += delegate { Invalidate(); };
