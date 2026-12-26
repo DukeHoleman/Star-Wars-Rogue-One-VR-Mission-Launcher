@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 // Reads the flight stick of flight_stick.h and hands what it does to the first controller.
-// A gamepad that is connected as well goes on working.
+// A gamepad that is connected as well goes on working: whichever was used last plays.
 
 #pragma once
 
@@ -11,6 +11,7 @@
 #include <chrono>
 #include <cstring>
 #include <fstream>
+#include <mutex>
 #include <optional>
 #include <thread>
 
@@ -114,8 +115,26 @@ inline void Run(Settings settings) {
     using namespace std::chrono_literals;
     Common::SetCurrentThreadName("shadPS4:FlightStick");
     std::optional<Device> device;
-    PadState sent = AtRest();
-    PadState counted = AtRest();
+    // (Never destroyed: the gamepad's side may ask until the very end.)
+    struct Shared {
+        std::mutex mutex;
+        Turn turn;
+        PadState sent = AtRest();
+    };
+    static Shared& shared = *new Shared{.turn = Turn{settings}};
+    auto& [mutex, turn, sent] = shared;
+    device_id = static_cast<u32>(settings.vendor) << 16 | settings.product;
+    gamepad_used = [] {
+        std::scoped_lock lock{shared.mutex};
+        if (shared.turn.GamepadUsed()) {
+            // What the stick held is let go of, and the engine is the gamepad's.
+            energy = -1.0f;
+            Send(*(*Common::Singleton<GameControllers>::Instance())[0], AtRest(), shared.sent,
+                 false);
+            shared.sent = AtRest();
+            LOG_INFO(Input, "The gamepad was used: it plays");
+        }
+    };
     int failures = 0;
     for (;;) {
         auto* const controller = (*Common::Singleton<GameControllers>::Instance())[0];
@@ -127,7 +146,10 @@ inline void Run(Settings settings) {
             }
             Reading first;
             Read(*device, first);
-            counted = Play(settings, first, dead_zone[0]);
+            {
+                std::scoped_lock lock{mutex};
+                turn.Begin(first);
+            }
             failures = 0;
             present = true;
             LOG_INFO(Input, "Flight stick {:04x}:{:04x} connected: {} axes, {} buttons",
@@ -140,6 +162,7 @@ inline void Run(Settings settings) {
                 LOG_WARNING(Input, "The flight stick is gone");
                 device.reset();
                 present = false;
+                std::scoped_lock lock{mutex};
                 energy = -1.0f;
                 Send(*controller, AtRest(), sent, false);
                 sent = AtRest();
@@ -158,23 +181,30 @@ inline void Run(Settings settings) {
             all = true;
         }
         const PadState state = Play(settings, reading, dead_zone[0]);
-        energy = EnergyOf(settings, reading);
-        if (Used(counted, state)) {
-            const double now = std::chrono::duration<double>(
-                                   std::chrono::steady_clock::now().time_since_epoch())
-                                   .count();
-            if (FirstPadSource().GamepadUsed(now)) {
-                controller->SetHeadsetPlays(false);
-                all = true;
+        {
+            std::scoped_lock lock{mutex};
+            const bool played = turn.StickPlays();
+            if (turn.Update(reading)) {
+                const double now = std::chrono::duration<double>(
+                                       std::chrono::steady_clock::now().time_since_epoch())
+                                       .count();
+                if (FirstPadSource().GamepadUsed(now)) {
+                    controller->SetHeadsetPlays(false);
+                    all = true;
+                }
+                if (!played) {
+                    LOG_INFO(Input, "The flight stick was used: it plays");
+                }
             }
-            counted = state;
-        } else {
-            for (size_t i = PadAxes; i < PadCount; ++i) {
-                counted[i] = state[i]; // let go
+            if (turn.StickPlays()) {
+                Send(*controller, state, sent, all);
+                sent = state;
             }
+            // (The headset's own controllers take turns with both, see PadSource.)
+            energy = turn.StickPlays() && !FirstPadSource().HeadsetPlays()
+                         ? EnergyOf(settings, reading)
+                         : -1.0f;
         }
-        Send(*controller, state, sent, all);
-        sent = state;
         std::this_thread::sleep_for(8ms);
     }
 }

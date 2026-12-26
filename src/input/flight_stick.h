@@ -36,6 +36,13 @@ inline std::atomic_bool present{false};
 /// (See core/battlefront_flight.h.)
 inline std::atomic<float> energy{-1.0f};
 
+/// The flight stick and a gamepad take turns: whichever was used last plays, engine and all. The
+/// gamepad's side calls this with each use of it, before its own input is passed on.
+inline std::atomic<void (*)()> gamepad_used{nullptr};
+
+/// Vendor and product of the flight stick, in case it passes for a gamepad too.
+inline std::atomic<u32> device_id{0};
+
 /// The size of the round middle of a stick that the title ignores, and of the cross through it.
 /// The title's own code writes them here.
 alignas(16) inline volatile float dead_zone[2]{0.22f, 0.0f};
@@ -272,5 +279,54 @@ inline bool Used(const PadState& before, const PadState& after) {
     }
     return false;
 }
+
+/// Whose turn it is, the flight stick's or a gamepad's. (Not guarded against several threads.)
+class Turn {
+public:
+    explicit Turn(const Settings& settings) : plain{settings} {
+        // A use is judged by how far something really moved, and the throttle is one of them.
+        plain.no_dead_zone = false;
+        plain.direct_throttle = false;
+    }
+
+    /// The stick was just connected: where it stands is not a use.
+    void Begin(const Reading& reading) {
+        counted = Play(plain, reading);
+    }
+
+    /// Whether the stick was used since the last time. Then it is its turn.
+    bool Update(const Reading& reading) {
+        latest = Play(plain, reading);
+        if (Used(counted, latest)) {
+            counted = latest;
+            stick = true;
+            return true;
+        }
+        for (size_t i = PadAxes; i < PadCount; ++i) {
+            counted[i] = latest[i]; // let go
+        }
+        return false;
+    }
+
+    /// True if that ends the stick's turn.
+    bool GamepadUsed() {
+        if (!stick) {
+            return false;
+        }
+        stick = false;
+        counted = latest;
+        return true;
+    }
+
+    bool StickPlays() const {
+        return stick;
+    }
+
+private:
+    Settings plain;
+    PadState counted = AtRest();
+    PadState latest = AtRest();
+    bool stick{true};
+};
 
 } // namespace Input::FlightStick

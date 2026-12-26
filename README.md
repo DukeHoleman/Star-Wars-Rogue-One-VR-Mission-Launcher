@@ -131,6 +131,8 @@ The mission itself only knows the gamepad. The launcher can have a flight stick 
 
 Both only change what the flight stick does, in memory. No game file is changed, and a gamepad plays as before.
 
+A gamepad can stay connected. Whichever you used last plays, and it switches while you fly: with the gamepad, its left stick sets Energy Distribution as usual, and once you move the flight stick or its throttle, that is in charge again.
+
 ## If something goes wrong
 
 - **No VR Headset Found:** check that your headset's software is running and that it is the active OpenXR runtime of Windows. The launcher keeps looking by itself.

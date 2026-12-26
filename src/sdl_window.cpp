@@ -20,6 +20,7 @@
 #include "core/emulator_settings.h"
 #include "core/vr/desktop_sim.h"
 #include "core/vr/vr_runtime.h"
+#include "input/flight_stick.h"
 #include "input/pad_source.h"
 #include "input/scripted_input.h"
 #include "core/libraries/kernel/time.h"
@@ -430,6 +431,7 @@ void WindowSDL::OnGamepadEvent(const SDL_Event* event) {
     {
         SDL_JoystickID which = 0;
         bool used = false;
+        bool moved = false; // less will do to take over from a flight stick
         switch (event->type) {
         case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
             which = event->gbutton.which;
@@ -438,6 +440,7 @@ void WindowSDL::OnGamepadEvent(const SDL_Event* event) {
         case SDL_EVENT_GAMEPAD_AXIS_MOTION:
             which = event->gaxis.which;
             used = std::abs(static_cast<int>(event->gaxis.value)) > 16000;
+            moved = std::abs(static_cast<int>(event->gaxis.value)) > 8000;
             break;
         case SDL_EVENT_GAMEPAD_TOUCHPAD_DOWN:
             which = event->gtouchpad.which;
@@ -447,6 +450,14 @@ void WindowSDL::OnGamepadEvent(const SDL_Event* event) {
             break;
         }
         auto* const first = controllers[0];
+        if (const auto stick = Input::FlightStick::gamepad_used.load();
+            stick != nullptr && (used || moved) && first->m_sdl_gamepad != nullptr &&
+            SDL_GetGamepadFromID(which) == first->m_sdl_gamepad &&
+            (static_cast<u32>(SDL_GetGamepadVendor(first->m_sdl_gamepad)) << 16 |
+             SDL_GetGamepadProduct(first->m_sdl_gamepad)) !=
+                Input::FlightStick::device_id.load()) {
+            stick();
+        }
         if (used && first->m_sdl_gamepad != nullptr &&
             SDL_GetGamepadFromID(which) == first->m_sdl_gamepad) {
             const double now = std::chrono::duration<double>(
