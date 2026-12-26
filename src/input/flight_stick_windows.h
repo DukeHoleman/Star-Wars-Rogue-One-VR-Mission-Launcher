@@ -1,0 +1,199 @@
+// SPDX-FileCopyrightText: Copyright 2026 shadPS4 Emulator Project
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+// Reads the flight stick of flight_stick.h and hands what it does to the first controller.
+// A gamepad that is connected as well goes on working.
+
+#pragma once
+
+#ifdef _WIN32
+
+#include <chrono>
+#include <cstring>
+#include <fstream>
+#include <optional>
+#include <thread>
+
+#include <windows.h>
+
+#include <mmsystem.h>
+
+#include "common/logging/log.h"
+#include "common/path_util.h"
+#include "common/singleton.h"
+#include "common/thread.h"
+#include "input/controller.h"
+#include "input/flight_stick.h"
+#include "input/pad_source.h"
+
+#pragma comment(lib, "winmm.lib")
+
+namespace Input::FlightStick {
+
+struct Device {
+    UINT id{};
+    JOYCAPSW caps{};
+};
+
+inline std::optional<Device> FindDevice(const Settings& settings) {
+    const UINT count = joyGetNumDevs();
+    for (UINT id = 0; id < count; ++id) {
+        JOYINFOEX info{};
+        info.dwSize = sizeof(info);
+        info.dwFlags = JOY_RETURNALL;
+        Device device{id, {}};
+        if (joyGetPosEx(id, &info) == JOYERR_NOERROR &&
+            joyGetDevCapsW(id, &device.caps, sizeof(device.caps)) == JOYERR_NOERROR &&
+            device.caps.wMid == settings.vendor && device.caps.wPid == settings.product) {
+            return device;
+        }
+    }
+    return std::nullopt;
+}
+
+inline bool Read(const Device& device, Reading& reading) {
+    JOYINFOEX info{};
+    info.dwSize = sizeof(info);
+    info.dwFlags = JOY_RETURNALL;
+    if (joyGetPosEx(device.id, &info) != JOYERR_NOERROR) {
+        return false;
+    }
+    const auto& caps = device.caps;
+    const auto part = [](DWORD value, UINT low, UINT high) {
+        return high <= low ? 0.0f
+                           : std::clamp((static_cast<float>(value) - static_cast<float>(low)) /
+                                                static_cast<float>(high - low) * 2.0f -
+                                            1.0f,
+                                        -1.0f, 1.0f);
+    };
+    const bool has_z = (caps.wCaps & JOYCAPS_HASZ) != 0;
+    const bool has_r = (caps.wCaps & JOYCAPS_HASR) != 0;
+    const bool has_u = (caps.wCaps & JOYCAPS_HASU) != 0;
+    const bool has_v = (caps.wCaps & JOYCAPS_HASV) != 0;
+    reading.axes = {part(info.dwXpos, caps.wXmin, caps.wXmax),
+                    part(info.dwYpos, caps.wYmin, caps.wYmax),
+                    has_z ? part(info.dwZpos, caps.wZmin, caps.wZmax) : 0.0f,
+                    has_r ? part(info.dwRpos, caps.wRmin, caps.wRmax) : 0.0f,
+                    has_u ? part(info.dwUpos, caps.wUmin, caps.wUmax) : 0.0f,
+                    has_v ? part(info.dwVpos, caps.wVmin, caps.wVmax) : 0.0f};
+    reading.buttons = info.dwButtons;
+    reading.hat = (caps.wCaps & JOYCAPS_HASPOV) != 0 && info.dwPOV <= 35999
+                      ? static_cast<int>(info.dwPOV)
+                      : NotHeld;
+    return true;
+}
+
+inline void Send(GameController& controller, const PadState& state, const PadState& sent,
+                 bool all) {
+    using Buttons = Libraries::Pad::OrbisPadButtonDataOffset;
+    static constexpr std::array<Buttons, PadCount> buttons{
+        Buttons::None,     Buttons::None,    Buttons::None,     Buttons::None,
+        Buttons::L2,       Buttons::R2,      Buttons::L1,       Buttons::R1,
+        Buttons::L3,       Buttons::R3,      Buttons::Cross,    Buttons::Circle,
+        Buttons::Square,   Buttons::Triangle, Buttons::Up,      Buttons::Right,
+        Buttons::Down,     Buttons::Left,    Buttons::Options,  Buttons::TouchPad};
+    for (size_t i = 0; i < PadCount; ++i) {
+        // (Everything again would also let go of what a gamepad holds: only what is not at rest.)
+        if (state[i] == sent[i] && !(all && state[i] != (i < PadAxes ? 128 : 0))) {
+            continue;
+        }
+        if (i < PadAxes) {
+            controller.Axis(static_cast<Axis>(i), state[i], false);
+        } else if (static_cast<Pad>(i) == Pad::L2) {
+            controller.Axis(Axis::TriggerLeft, state[i], false);
+        } else if (static_cast<Pad>(i) == Pad::R2) {
+            controller.Axis(Axis::TriggerRight, state[i], false);
+        } else {
+            controller.Button(buttons[i], state[i] != 0);
+        }
+    }
+}
+
+inline void Run(Settings settings) {
+    using namespace std::chrono_literals;
+    Common::SetCurrentThreadName("shadPS4:FlightStick");
+    std::optional<Device> device;
+    PadState sent = AtRest();
+    PadState counted = AtRest();
+    int failures = 0;
+    for (;;) {
+        auto* const controller = (*Common::Singleton<GameControllers>::Instance())[0];
+        if (!device) {
+            device = FindDevice(settings);
+            if (!device) {
+                std::this_thread::sleep_for(2s);
+                continue;
+            }
+            Reading first;
+            Read(*device, first);
+            counted = Play(settings, first);
+            failures = 0;
+            present = true;
+            LOG_INFO(Input, "Flight stick {:04x}:{:04x} connected: {} axes, {} buttons",
+                     settings.vendor, settings.product, device->caps.wNumAxes,
+                     device->caps.wNumButtons);
+        }
+        Reading reading;
+        if (!Read(*device, reading)) {
+            if (++failures >= 25) {
+                LOG_WARNING(Input, "The flight stick is gone");
+                device.reset();
+                present = false;
+                Send(*controller, AtRest(), sent, false);
+                sent = AtRest();
+            }
+            std::this_thread::sleep_for(20ms);
+            continue;
+        }
+        failures = 0;
+        if (controller->user_id == Libraries::UserService::ORBIS_USER_SERVICE_USER_ID_INVALID) {
+            std::this_thread::sleep_for(100ms); // nobody plays yet
+            continue;
+        }
+        bool all = false;
+        if (!controller->ReadState().connected) {
+            controller->ConnectController(nullptr);
+            all = true;
+        }
+        const PadState state = Play(settings, reading);
+        if (Used(counted, state)) {
+            const double now = std::chrono::duration<double>(
+                                   std::chrono::steady_clock::now().time_since_epoch())
+                                   .count();
+            if (FirstPadSource().GamepadUsed(now)) {
+                controller->SetHeadsetPlays(false);
+                all = true;
+            }
+            counted = state;
+        } else {
+            for (size_t i = PadAxes; i < PadCount; ++i) {
+                counted[i] = state[i]; // let go
+            }
+        }
+        Send(*controller, state, sent, all);
+        sent = state;
+        std::this_thread::sleep_for(8ms);
+    }
+}
+
+/// Once a title's window is there.
+inline void Start() {
+    static bool started = false;
+    if (started) {
+        return;
+    }
+    started = true;
+    std::ifstream file{Common::FS::GetUserPath(Common::FS::PathType::UserDir) /
+                       "flightstick.ini"};
+    if (!file) {
+        return;
+    }
+    const Settings settings = ParseSettings(file);
+    if (settings.on && settings.vendor != 0) {
+        std::thread{Run, settings}.detach();
+    }
+}
+
+} // namespace Input::FlightStick
+
+#endif

@@ -50,6 +50,9 @@ namespace RogueOneVr
         const string Yours = "Music, sounds and artwork come from your own copy of the game. None of it is included in this launcher.";
         const string Project = "https://github.com/DukeHoleman/shadPS4-Rogue_One_VR_Mission";
         readonly Page setup = new Page(true), play = new Page(false), credits = new Page(true);
+        readonly StickPage flight = new StickPage();
+        readonly Link stick = new Link("", 9f, FontStyle.Regular);
+        readonly System.Windows.Forms.Timer lookForStick = new System.Windows.Forms.Timer();
         readonly FolderRow game, update, dlc, modules;
         readonly Push build, start, stopBuild, newVersion, back, sound, sound2;
         readonly Label step, percent, playNote, setupTitle, debugLabel;
@@ -139,7 +142,10 @@ namespace RogueOneVr
             player.SetBounds(40, 278, 360, 42);
             player.Box.MaxLength = Player.Longest;
             playNote = Look.Label("", 9f, FontStyle.Regular, Look.Dim);
-            playNote.SetBounds(41, 364, 360, 40);
+            playNote.SetBounds(41, 362, 360, 38);
+            stick.SetBounds(41, 404, 360, 20);
+            stick.Visible = false;
+            stick.Click += delegate { ShowFlight(); };
             vr.SetBounds(41, 338, 360, 22);
             start = new Push("PLAY", Kind.Main);
             start.Font = Look.Make(19f, FontStyle.Bold);
@@ -178,10 +184,12 @@ namespace RogueOneVr
             newVersion.SetBounds(704, 552, 180, 32);
             newVersion.Visible = false;
             newVersion.Click += delegate { StartUpdate(); };
-            play.Controls.AddRange(new Control[] { title, l1, size, l4, player, vr, playNote, debugLabel, place, screen, start, again, open, log, sound, version, yours2, check, project, newVersion, thanks });
+            play.Controls.AddRange(new Control[] { stick, title, l1, size, l4, player, vr, playNote, debugLabel, place, screen, start, again, open, log, sound, version, yours2, check, project, newVersion, thanks });
             MakeCredits();
 
-            Controls.AddRange(new Control[] { setup, play, credits });
+            flight.SetBounds(0, 0, 1000, 600);
+            flight.Done = delegate { ShowPage(false); };
+            Controls.AddRange(new Control[] { setup, play, credits, flight });
             ResumeLayout(false);
 
             Read();
@@ -193,7 +201,7 @@ namespace RogueOneVr
             ShowVr();
             Working(false);
             ShowPage(Builder.State() != 2);
-            Shown += delegate { ActiveControl = play.Visible ? start : build; ShowSound(); NewIcon(); RogueOneVr.Click.Prepare(game.Found); LookForUpdate(false); Headset.Start(delegate(Seen s, string n) { Later(delegate { seen = s; headset = n; ShowVr(); }); }); };
+            Shown += delegate { ActiveControl = play.Visible ? start : build; ShowSound(); NewIcon(); lookForStick.Interval = 4000; lookForStick.Tick += delegate { LookForStick(); }; lookForStick.Start(); LookForStick(); RogueOneVr.Click.Prepare(game.Found); LookForUpdate(false); Headset.Start(delegate(Seen s, string n) { Later(delegate { seen = s; headset = n; ShowVr(); }); }); };
             Resize += delegate { Pause(); };
             Activated += delegate { if (seen != Seen.Found && !Headset.Paused) { Headset.Paused = true; Pause(); } };
             FormClosing += Closing2;
@@ -254,6 +262,35 @@ namespace RogueOneVr
             setup.Visible = play.Visible = false;
         }
 
+        void ShowFlight()
+        {
+            flight.Open();
+            flight.Visible = true;
+            setup.Visible = play.Visible = false;
+        }
+
+        StickDevice stickThere;
+
+        /// <summary>Asked beside the window: some devices take their time to answer.</summary>
+        void LookForStick()
+        {
+            if (running || !play.Visible) return;
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                StickDevice d = null;
+                try { d = StickPage.Pick(Sticks.All(), StickSettings.Exists ? StickSettings.Load().Device : ""); } catch (Exception) { }
+                Later(delegate { stickThere = d; ShowStick(); });
+            });
+        }
+
+        void ShowStick()
+        {
+            stick.Visible = stickThere != null && !place.Visible;
+            if (stickThere == null) return;
+            bool ready = StickSettings.Exists;
+            stick.Text = !ready ? "Flight stick found: " + stickThere.Name + ". Set it up" : "Flight stick: " + stickThere.Name + (StickSettings.Load().On ? "" : " (off)");
+        }
+
         void SwitchMusic() { saved["music"] = MusicOn ? "off" : "on"; ShowSound(); }
 
         bool InVr { get { return screen.Index == 0; } }
@@ -267,8 +304,10 @@ namespace RogueOneVr
                 e.Handled = e.SuppressKeyPress = true;
                 debugLabel.Visible = screen.Visible = place.Visible = !place.Visible;
                 playNote.Visible = vr.Visible = !place.Visible;
+                ShowStick();
                 place.Index = screen.Index = 0;
             }
+            if (e.KeyCode == Keys.Escape && flight.Visible) { e.Handled = true; if (!flight.Stop()) ShowPage(false); }
             if (e.KeyCode == Keys.Escape && credits.Visible) { e.Handled = true; ShowPage(false); }
             base.OnKeyDown(e);
         }
@@ -304,7 +343,7 @@ namespace RogueOneVr
             if (from == artFrom && setup.Art != null) return;
             artFrom = from;
             Image art = Look.Art(from);
-            setup.Art = play.Art = credits.Art = art;
+            setup.Art = play.Art = credits.Art = flight.Art = art;
         }
 
         void ShowSound()
@@ -357,6 +396,8 @@ namespace RogueOneVr
             setup.Visible = folders;
             play.Visible = !folders;
             credits.Visible = false;
+            flight.Visible = false;
+            LookForStick();
             back.Visible = state != 0 && !busy;
             setupTitle.Text = state == 1
                 ? "This version needs other parts of the game. Press Build once more. Your saves are kept."

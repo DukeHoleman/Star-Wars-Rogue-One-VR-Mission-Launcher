@@ -58,6 +58,8 @@
 
 #ifdef _WIN32
 #include <WinSock2.h>
+
+#include "input/flight_stick_windows.h"
 #endif
 
 #ifndef _WIN32
@@ -726,6 +728,9 @@ void Emulator::Run(std::filesystem::path file, std::vector<std::string> args,
     window = std::make_unique<Frontend::WindowSDL>(EmulatorSettings.GetWindowWidth(),
                                                    EmulatorSettings.GetWindowHeight(), controllers,
                                                    window_title);
+#ifdef _WIN32
+    Input::FlightStick::Start();
+#endif
 
     g_window = window.get();
 

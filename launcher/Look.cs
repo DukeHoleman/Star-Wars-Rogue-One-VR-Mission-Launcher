@@ -298,6 +298,8 @@ namespace RogueOneVr
             Font = Look.Make(10f, FontStyle.Bold);
         }
 
+        public Color Now { get { return color; } }
+
         public void Show(string text, Color now) { Text = AccessibleName = text; color = now; Invalidate(); }
 
         protected override void OnPaint(PaintEventArgs e)

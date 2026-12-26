@@ -39,7 +39,7 @@ Other graphics cards, headsets, refresh rates and releases of the game are untes
 
 - Windows 10 or 11, 64-bit, and the [Visual C++ runtime](https://aka.ms/vs/17/release/vc_redist.x64.exe)
 - A PC VR headset whose software supports OpenXR with Vulkan
-- A controller
+- A controller, or a flight stick
 - About 10 GB of free space
 - Dumped from your own console:
   - *Star Wars Battlefront* (CUSA00640) with update 01.12
@@ -115,6 +115,16 @@ This is the size the game really draws, not a picture scaled up afterwards. If t
 | F8 | Both eyes or one (picture on the monitor) |
 | F9 / F10 | Zoom out / in (picture on the monitor) |
 
+### Flight stick
+
+The mission itself only knows the gamepad. The launcher can have a flight stick play the gamepad instead. It was made for the Thrustmaster T.Flight Hotas 4, with its switch on **PC**. Others that Windows shows as a joystick, with up to six axes and 32 buttons, may work too.
+
+1. Plug it in. The launcher's first page then shows **Flight stick found**. Click it.
+2. Move the stick and press its buttons to see what they do.
+3. Click a white box to give something else that job, or **REVERSE** to turn an axis around.
+
+Keep the throttle in its middle while you are in a menu: it plays the gamepad's left stick, which also moves through menus.
+
 ## If something goes wrong
 
 - **No VR Headset Found:** check that your headset's software is running and that it is the active OpenXR runtime of Windows. The launcher keeps looking by itself.
@@ -166,7 +176,7 @@ The repository starts from the official tag `v.0.21.0` and keeps its history. On
 1. **PlayStation VR support**, largely from AstroQuest: headset, tracking, camera and social screen, and the OpenXR host.
 2. **The Battlefront mission:** the simulated headset, a fix for black flicker, bounds on copies between pictures of different sizes, keeping the game, the display and the headset to the same 60 Hz, 3D sound that plays, and the settings above.
 3. **Picture sizes and stability:** the memory the largest sizes need, and a fix for a crash in the options menu.
-4. **The launcher**, and what it needs from the emulator: the small copy, closing after the mission, and finding the headset.
+4. **The launcher**, and what it needs from the emulator: the small copy, closing after the mission, finding the headset, and playing with a flight stick.
 
 Some of the fixes are made for this one game, so they are not meant for the official project. AI tools wrote much of this code. It was tested by playing.
 

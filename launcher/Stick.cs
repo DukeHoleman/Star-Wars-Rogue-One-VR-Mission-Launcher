@@ -1,0 +1,509 @@
+// SPDX-FileCopyrightText: Copyright 2026 shadPS4 Emulator Project
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// A flight stick in place of a gamepad: which one there is, what it says, and what does what.
+// The emulator reads the same file, see src/input/flight_stick.h.
+
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Windows.Forms;
+using Microsoft.Win32;
+
+namespace RogueOneVr
+{
+    class StickDevice
+    {
+        public int Id, Vendor, Product;
+        public string Name;
+        public string Key { get { return Vendor.ToString("x4") + ":" + Product.ToString("x4"); } }
+    }
+
+    class StickNow
+    {
+        public float[] Axes = new float[6];   // -1 to 1
+        public uint Buttons;
+        public int Hat = -1;                  // hundredths of a degree from the top, -1 if free
+    }
+
+    static class Sticks
+    {
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        struct Caps
+        {
+            public ushort Vendor, Product;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Name;
+            public uint XMin, XMax, YMin, YMax, ZMin, ZMax, Buttons, PeriodMin, PeriodMax;
+            public uint RMin, RMax, UMin, UMax, VMin, VMax, Has, MaxAxes, Axes, MaxButtons;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string RegKey;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string Oem;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct Info
+        {
+            public uint Size, Flags, X, Y, Z, R, U, V, Buttons, ButtonNumber, Hat, Reserved1, Reserved2;
+        }
+
+        [DllImport("winmm.dll")]
+        static extern uint joyGetNumDevs();
+        [DllImport("winmm.dll", CharSet = CharSet.Unicode)]
+        static extern uint joyGetDevCapsW(IntPtr id, ref Caps caps, uint size);
+        [DllImport("winmm.dll")]
+        static extern uint joyGetPosEx(uint id, ref Info info);
+
+        static readonly Dictionary<int, Caps> known = new Dictionary<int, Caps>();
+#if TEST
+        static readonly string Pretend = Environment.GetEnvironmentVariable("TEST_STICK");
+#endif
+
+        static bool Ask(int id, out Info info)
+        {
+            info = new Info();
+            info.Size = (uint)Marshal.SizeOf(typeof(Info));
+            info.Flags = 0xFF;
+            return joyGetPosEx((uint)id, ref info) == 0;
+        }
+
+        /// <summary>Everything Windows has as a joystick, without the gamepads and wheels.</summary>
+        public static List<StickDevice> All()
+        {
+            List<StickDevice> all = new List<StickDevice>();
+#if TEST
+            if (Pretend != null)
+            {
+                if (File.Exists(Pretend)) { StickDevice p = new StickDevice(); p.Vendor = 0x44f; p.Product = 0xb67b; p.Name = "T.Flight Hotas 4"; all.Add(p); }
+                return all;
+            }
+#endif
+            if (Environment.OSVersion.Platform != PlatformID.Win32NT) return all;
+            uint count = joyGetNumDevs();
+            for (int i = 0; i < count; i++)
+            {
+                Info info;
+                Caps c = new Caps();
+                if (!Ask(i, out info) || joyGetDevCapsW((IntPtr)i, ref c, (uint)Marshal.SizeOf(typeof(Caps))) != 0) continue;
+                lock (known) known[i] = c;
+                // Microsoft, Sony, Nintendo, Valve, 8BitDo: gamepads, which work as they are.
+                if (Array.IndexOf(new[] { 0x045e, 0x054c, 0x057e, 0x28de, 0x2dc8 }, (int)c.Vendor) >= 0) continue;
+                StickDevice d = new StickDevice();
+                d.Id = i;
+                d.Vendor = c.Vendor;
+                d.Product = c.Product;
+                d.Name = NameOf(c);
+                string low = d.Name.ToLowerInvariant();
+                bool other = false;
+                foreach (string w in new[] { "wheel", "pedal", "shifter", "handbrake", "racing" }) other |= low.Contains(w);
+                if (!other) all.Add(d);
+            }
+            return all;
+        }
+
+        static string NameOf(Caps c)
+        {
+            string key = "System\\CurrentControlSet\\Control\\MediaProperties\\PrivateProperties\\Joystick\\OEM\\VID_" + c.Vendor.ToString("X4") + "&PID_" + c.Product.ToString("X4");
+            foreach (RegistryKey root in new[] { Registry.CurrentUser, Registry.LocalMachine })
+                try
+                {
+                    using (RegistryKey k = root.OpenSubKey(key))
+                    {
+                        string name = k == null ? null : k.GetValue("OEMName") as string;
+                        if (!string.IsNullOrEmpty(name)) return name.Trim();
+                    }
+                }
+                catch (Exception) { }
+            return c.Vendor == 0x44f && c.Product == 0xb67b ? "T.Flight Hotas 4" : "Flight stick " + c.Vendor.ToString("X4") + ":" + c.Product.ToString("X4");
+        }
+
+        static float Part(uint value, uint low, uint high)
+        {
+            return high <= low ? 0 : Math.Max(-1f, Math.Min(1f, ((float)value - low) / ((float)high - low) * 2 - 1));
+        }
+
+        public static StickNow Read(StickDevice d)
+        {
+            StickNow n = new StickNow();
+#if TEST
+            if (Pretend != null)
+            {
+                if (!File.Exists(Pretend)) return null;
+                string[] p = File.ReadAllText(Pretend).Trim().Split(' ');
+                for (int i = 0; i < 6; i++) n.Axes[i] = float.Parse(p[i], System.Globalization.CultureInfo.InvariantCulture);
+                n.Buttons = uint.Parse(p[6]);
+                n.Hat = int.Parse(p[7]);
+                return n;
+            }
+#endif
+            Info f;
+            Caps c;
+            lock (known) if (!known.TryGetValue(d.Id, out c)) return null;
+            if (!Ask(d.Id, out f)) return null;
+            n.Axes[0] = Part(f.X, c.XMin, c.XMax);
+            n.Axes[1] = Part(f.Y, c.YMin, c.YMax);
+            n.Axes[2] = (c.Has & 1) != 0 ? Part(f.Z, c.ZMin, c.ZMax) : 0;
+            n.Axes[3] = (c.Has & 2) != 0 ? Part(f.R, c.RMin, c.RMax) : 0;
+            n.Axes[4] = (c.Has & 4) != 0 ? Part(f.U, c.UMin, c.UMax) : 0;
+            n.Axes[5] = (c.Has & 8) != 0 ? Part(f.V, c.VMin, c.VMax) : 0;
+            n.Buttons = f.Buttons;
+            n.Hat = (c.Has & 16) != 0 && f.Hat <= 35999 ? (int)f.Hat : -1;
+            return n;
+        }
+    }
+
+    /// <summary>What does what. Kept in user\flightstick.ini.</summary>
+    class StickSettings
+    {
+        public bool On = true;
+        public string Device = "";
+        public readonly Dictionary<string, string> Map = new Dictionary<string, string>();
+
+        static string PathOf { get { return Path.Combine(Places.User, "flightstick.ini"); } }
+        public static bool Exists { get { return File.Exists(PathOf); } }
+
+        // The nose comes up when the stick is pulled. The numbers are those of the T.Flight Hotas 4.
+        static readonly string[] Usual =
+        {
+            "right_x=X+", "right_y=Y-", "left_y=Z+", "left_x=R+", "r2=B1", "l2=B2", "r3=B3", "l3=B4", "square=B5", "cross=B6",
+            "circle=B7", "triangle=B8", "r1=B9", "l1=B10", "touchpad=B11", "options=B12", "up=HU", "right=HR", "down=HD", "left=HL"
+        };
+
+        public void Reset()
+        {
+            Map.Clear();
+            foreach (string l in Usual) Map[l.Substring(0, l.IndexOf('='))] = l.Substring(l.IndexOf('=') + 1);
+        }
+
+        public static StickSettings Load()
+        {
+            StickSettings s = new StickSettings();
+            s.Reset();
+            if (!Exists) return s;
+            try
+            {
+                foreach (string line in File.ReadAllLines(PathOf))
+                {
+                    int i = line.IndexOf('=');
+                    if (i <= 0) continue;
+                    string k = line.Substring(0, i).Trim(), v = line.Substring(i + 1).Trim();
+                    if (k == "on") s.On = v == "1";
+                    else if (k == "device") s.Device = v;
+                    else if (s.Map.ContainsKey(k)) s.Map[k] = v;
+                }
+            }
+            catch (IOException) { }
+            return s;
+        }
+
+        public void Save()
+        {
+            StringBuilder b = new StringBuilder("on=" + (On ? "1" : "0") + "\r\ndevice=" + Device + "\r\n");
+            foreach (KeyValuePair<string, string> p in Map) b.Append(p.Key).Append('=').Append(p.Value).Append("\r\n");
+            Directory.CreateDirectory(Places.User);
+            File.WriteAllText(PathOf, b.ToString(), Encoding.ASCII);
+        }
+
+        public static string Words(string source)
+        {
+            if (string.IsNullOrEmpty(source)) return "nothing";
+            if (source[0] == 'B') return "Button " + source.Substring(1);
+            if (source[0] == 'H') return "Hat " + (source == "HU" ? "up" : source == "HR" ? "right" : source == "HD" ? "down" : "left");
+            return "Axis " + source[0];
+        }
+
+        /// <summary>Where the axis stands, as the controller's stick: 1 is right or down.</summary>
+        public float Axis(string key, StickNow n)
+        {
+            string s = Map[key];
+            int i = s.Length == 2 ? "XYZRUV".IndexOf(s[0]) : -1;
+            return i < 0 || n == null ? 0 : s[1] == '-' ? -n.Axes[i] : n.Axes[i];
+        }
+
+        public bool Held(string key, StickNow n)
+        {
+            string s = Map[key];
+            if (n == null || s.Length < 2) return false;
+            int b;
+            if (s[0] == 'B') return int.TryParse(s.Substring(1), out b) && b >= 1 && b <= 32 && (n.Buttons >> (b - 1) & 1) != 0;
+            return s[0] == 'H' && HatHeld(n.Hat, "URDL".IndexOf(s[1]));
+        }
+
+        public static bool HatHeld(int hat, int side)
+        {
+            if (hat < 0 || side < 0) return false;
+            int away = Math.Abs(hat - side * 9000);
+            return Math.Min(away, 36000 - away) <= 4500;
+        }
+    }
+
+    /// <summary>A bar from its middle, with what its ends mean.</summary>
+    class Level : Control
+    {
+        readonly string low, high;
+        float at;
+        public float At { get { return at; } set { if (Math.Abs(at - value) > 0.004f) { at = value; Invalidate(); } } }
+
+        public Level(string low, string high)
+        {
+            this.low = low;
+            this.high = high;
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.SupportsTransparentBackColor, true);
+            SetStyle(ControlStyles.Selectable, false);
+            BackColor = Color.Transparent;
+            Font = Look.Make(8.5f, FontStyle.Regular);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            int side = Width * 13 / 100, h = Height * 45 / 100, wide = Width - side * 2, mid = side + wide / 2;
+            Rectangle all = new Rectangle(side, (Height - h) / 2, wide, h);
+            Look.Words(e.Graphics, low, Font, new Rectangle(0, 0, side, Height), Look.Dim, TextFormatFlags.Left | TextFormatFlags.NoPadding);
+            Look.Words(e.Graphics, high, Font, new Rectangle(Width - side, 0, side, Height), Look.Dim, TextFormatFlags.Right | TextFormatFlags.NoPadding);
+            Look.Box(e.Graphics, all, Look.Box1, Look.Line, 1f);
+            int w = (int)(Math.Abs(at) * (wide / 2 - 2));
+            using (SolidBrush b = new SolidBrush(Look.Gold)) e.Graphics.FillRectangle(b, at < 0 ? mid - w : mid, all.Y + 2, Math.Max(w, 2), h - 4);
+        }
+    }
+
+    /// <summary>One thing the game knows, and what plays it.</summary>
+    class StickRow
+    {
+        public string Key, Say;
+        public Push Choose, Turn;
+        public Level Bar;
+        public bool Flipped;   // the bar grows to the other side than the controller's stick
+        public Light Lamp;
+    }
+
+    class StickPage : Page
+    {
+        readonly List<StickRow> rows = new List<StickRow>();
+        readonly Label under, tell;
+        readonly Push use, other;
+        readonly Timer clock = new Timer();
+        StickSettings set = StickSettings.Load();
+        List<StickDevice> devices = new List<StickDevice>();
+        StickDevice device;
+        StickRow waiting;
+        StickNow began;
+        int since, looked;
+        public Action Done = delegate { };
+
+        const string Free = "Move the stick and press its buttons to see what they do. Click a white box to change it.";
+
+        public StickPage() : base(true)
+        {
+            Label big = Look.Label("Flight stick", 20f, FontStyle.Bold, Look.Text);
+            big.SetBounds(38, 20, 400, 40);
+            under = Look.Label("", 10f, FontStyle.Regular, Look.Dim);
+            under.SetBounds(41, 60, 900, 22);
+
+            Card moves = new Card(), presses = new Card();
+            moves.SetBounds(40, 92, 440, 372);
+            presses.SetBounds(492, 92, 468, 372);
+            int y = 12;
+            y = AxisRow(moves, y, "right_x", "Steer left and right", "left", "right", false, "Push the stick all the way to the RIGHT");
+            y = AxisRow(moves, y, "right_y", "Nose down and up", "down", "up", true, "PULL the stick all the way toward you");
+            y = AxisRow(moves, y, "left_y", "Speed", "slower", "faster", true, "Put the throttle in its middle, then push it all the way FORWARD");
+            AxisRow(moves, y, "left_x", "Roll", "left", "right", false, "Twist the stick, or push the rocker, all the way to the RIGHT");
+            string[] names =
+            {
+                "r2=Fire", "l2=Lock on, aim", "l1=Left ability", "r1=Right ability", "triangle=Top ability", "cross=Press, choose", "circle=Back", "square=Square",
+                "left=Evade left", "right=Evade right", "up=Evade up", "down=D-pad down", "options=Menu", "touchpad=Touchpad", "l3=L3", "r3=R3"
+            };
+            for (int i = 0; i < names.Length; i++)
+            {
+                StickRow r = new StickRow();
+                int eq = names[i].IndexOf('='), x = 14 + i / 8 * 228, top = 12 + i % 8 * 44;
+                r.Key = names[i].Substring(0, eq);
+                r.Say = "Press the button for \"" + names[i].Substring(eq + 1) + "\"";
+                r.Lamp = new Light();
+                r.Lamp.Font = Look.Make(9.5f, FontStyle.Regular);
+                r.Lamp.SetBounds(x, top + 5, 122, 22);
+                r.Choose = Chooser(r, 8f);
+                r.Choose.SetBounds(x + 124, top, 86, 32);
+                presses.Controls.Add(r.Lamp);
+                presses.Controls.Add(r.Choose);
+                r.Lamp.Show(names[i].Substring(eq + 1), Look.Dim);
+                rows.Add(r);
+            }
+
+            tell = Look.Label("", 10f, FontStyle.Bold, Look.Text);
+            tell.SetBounds(41, 474, 920, 24);
+            Push done = new Push("DONE", Kind.Normal), usual = new Push("DEFAULTS", Kind.Normal);
+            done.SetBounds(40, 510, 160, 44);
+            done.Click += delegate { Done(); };
+            use = new Push("", Kind.Normal);
+            use.SetBounds(212, 510, 160, 44);
+            use.Click += delegate { set.On = !set.On; Save(); };
+            usual.SetBounds(384, 510, 128, 44);
+            usual.Click += delegate { set.Reset(); Stop(); Save(); };
+            other = new Push("OTHER DEVICE", Kind.Normal);
+            other.SetBounds(524, 510, 160, 44);
+            other.Click += delegate
+            {
+                if (devices.Count < 2 || device == null) return;
+                int at = devices.FindIndex(delegate(StickDevice d) { return d.Id == device.Id; });
+                device = devices[(at + 1) % devices.Count];
+                set.Device = device.Key;
+                Stop();
+                Save();
+            };
+            Controls.AddRange(new Control[] { big, under, moves, presses, tell, done, use, usual, other });
+            clock.Interval = 33;
+            clock.Tick += delegate { Tick(); };
+            Visible = false;
+        }
+
+        Push Chooser(StickRow r, float size)
+        {
+            Push p = new Push("", Kind.Normal);
+            p.Font = Look.Make(size, FontStyle.Bold);
+            p.Click += delegate { if (waiting == r) Stop(); else Wait(r); };
+            return p;
+        }
+
+        int AxisRow(Card card, int y, string key, string title, string low, string high, bool flipped, string say)
+        {
+            StickRow r = new StickRow();
+            r.Key = key;
+            r.Say = say;
+            r.Flipped = flipped;
+            Label l = Look.Label(title, 10.5f, FontStyle.Bold, Look.Text);
+            l.SetBounds(13, y + 5, 190, 24);
+            r.Choose = Chooser(r, 8.5f);
+            r.Choose.SetBounds(210, y, 110, 32);
+            r.Turn = new Push("REVERSE", Kind.Normal);
+            r.Turn.Font = Look.Make(8f, FontStyle.Bold);
+            r.Turn.SetBounds(328, y, 96, 32);
+            r.Turn.Click += delegate
+            {
+                string s = set.Map[key];
+                if (s.Length == 2 && "XYZRUV".IndexOf(s[0]) >= 0) set.Map[key] = s[0] + (s[1] == '+' ? "-" : "+");
+                Save();
+            };
+            r.Bar = new Level(low, high);
+            r.Bar.SetBounds(16, y + 40, 408, 26);
+            card.Controls.AddRange(new Control[] { l, r.Choose, r.Turn, r.Bar });
+            rows.Add(r);
+            return y + 90;
+        }
+
+        /// <summary>The one that is used, or the likeliest of those that are there.</summary>
+        public static StickDevice Pick(List<StickDevice> all, string wanted)
+        {
+            foreach (StickDevice d in all) if (d.Key == wanted) return d;
+            foreach (StickDevice d in all) if (d.Vendor == 0x44f) return d;
+            return all.Count > 0 ? all[0] : null;
+        }
+
+        public void Open()
+        {
+            bool fresh = !StickSettings.Exists;
+            set = StickSettings.Load();
+            Look2();
+            if (fresh && device != null) set.Device = device.Key;
+            Stop();
+            if (fresh && device != null) Save(); else ShowAll();
+            clock.Start();
+        }
+
+        protected override void OnVisibleChanged(EventArgs e)
+        {
+            if (!Visible) { clock.Stop(); waiting = null; }
+            base.OnVisibleChanged(e);
+        }
+
+        void Look2()
+        {
+            looked = Environment.TickCount;
+            devices = Sticks.All();
+            device = Pick(devices, set.Device);
+            other.Visible = devices.Count > 1;
+            under.Text = device == null ? "No flight stick is connected. Plug it in, with its switch on PC." : device.Name + (set.Device == device.Key || set.Device == "" ? "" : "  (another one than you set up)");
+        }
+
+        void Save()
+        {
+            if (device != null) set.Device = device.Key;
+            try { set.Save(); }
+            catch (Exception e) { tell.Text = "This could not be saved: " + e.Message; return; }
+            ShowAll();
+            under.Text = device == null ? under.Text : device.Name;
+        }
+
+        void ShowAll()
+        {
+            use.Text = set.On ? "USE IT: ON" : "USE IT: OFF";
+            foreach (StickRow r in rows) r.Choose.Text = r == waiting ? "NOW..." : StickSettings.Words(set.Map[r.Key]).ToUpperInvariant();
+        }
+
+        void Wait(StickRow r)
+        {
+            if (device == null) return;
+            began = Sticks.Read(device);
+            if (began == null) return;
+            waiting = r;
+            since = Environment.TickCount;
+            tell.Text = r.Say + ".   (Esc: leave it as it is)";
+            tell.ForeColor = Look.Gold;
+            ShowAll();
+        }
+
+        /// <summary>True if something was being waited for.</summary>
+        public bool Stop()
+        {
+            bool was = waiting != null;
+            waiting = null;
+            tell.Text = Free;
+            tell.ForeColor = Look.Dim;
+            ShowAll();
+            return was;
+        }
+
+        void Tick()
+        {
+            int now = Environment.TickCount;
+            StickNow n = device == null ? null : Sticks.Read(device);
+            if (n == null && unchecked(now - looked) > 1500) { Look2(); if (device != null) n = Sticks.Read(device); }
+            foreach (StickRow r in rows)
+                if (r.Bar != null) { float v = set.Axis(r.Key, n); r.Bar.At = r.Flipped ? -v : v; }
+                else
+                {
+                    Color c = set.Held(r.Key, n) ? Look.Gold : Look.Dim;
+                    if (r.Lamp.Now != c) r.Lamp.Show(r.Lamp.Text, c);
+                }
+            if (waiting == null) return;
+            if (n == null || unchecked(now - since) > 15000) { Stop(); return; }
+            string found = waiting.Bar != null ? Moved(began, n, waiting.Flipped) : Pressed(began, n);
+            if (found == null) return;
+            // One control does one thing: what had it before gives it up.
+            string old = set.Map[waiting.Key];
+            foreach (StickRow r in rows)
+                if (r != waiting && (waiting.Bar != null ? set.Map[r.Key].Length == 2 && set.Map[r.Key][0] == found[0] && r.Bar != null : set.Map[r.Key] == found)) set.Map[r.Key] = old;
+            set.Map[waiting.Key] = found;
+            Stop();
+            Save();
+        }
+
+        /// <summary>The axis that was moved most. "up" of the controller's stick is its lowest.</summary>
+        public static string Moved(StickNow a, StickNow b, bool up)
+        {
+            int best = 0;
+            for (int i = 1; i < 6; i++) if (Math.Abs(b.Axes[i] - a.Axes[i]) > Math.Abs(b.Axes[best] - a.Axes[best])) best = i;
+            float far = b.Axes[best] - a.Axes[best];
+            if (Math.Abs(far) < 0.7f) return null;
+            return "XYZRUV"[best] + (far > 0 != up ? "+" : "-");
+        }
+
+        public static string Pressed(StickNow a, StickNow b)
+        {
+            uint n = b.Buttons & ~a.Buttons;
+            for (int i = 0; i < 32; i++) if ((n >> i & 1) != 0) return "B" + (i + 1);
+            if (a.Hat < 0 && b.Hat >= 0 && b.Hat % 9000 == 0) return "H" + "URDL"[b.Hat / 9000 % 4];
+            return null;
+        }
+    }
+}

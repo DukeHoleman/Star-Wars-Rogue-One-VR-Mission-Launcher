@@ -41,6 +41,7 @@
 #include "core/vr/htl_pose_math.h"
 #include "core/vr/openxr_host.h"
 #include "input/controller.h"
+#include "input/flight_stick.h"
 #include "input/pad_source.h"
 #include "input/scripted_input.h"
 #include "input/pad_gestures.h"
@@ -1298,7 +1299,7 @@ struct OpenXrHost::Impl {
             return;
         }
         auto* const controller = (*Common::Singleton<Input::GameControllers>::Instance())[0];
-        const bool gamepad = controller->m_sdl_gamepad != nullptr;
+        const bool gamepad = controller->m_sdl_gamepad != nullptr || Input::FlightStick::present;
 
         XrActionStateGetInfo get{XR_TYPE_ACTION_STATE_GET_INFO};
         bool any_active = false;
