@@ -9,11 +9,14 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <tsl/robin_map.h>
 #include "common/io_file.h"
 #include "core/file_sys/ifile.h"
 
 namespace Core::FileSys {
+
+struct PackedParts;
 
 /// IFile implementation backed by a real host file.
 class HostFile final : public IFile {
@@ -103,6 +106,11 @@ public:
 private:
     std::filesystem::path Resolve(std::string_view rel_path) const;
     std::optional<std::filesystem::path> ResolveCaseInsensitive(std::string_view rel_path) const;
+    /// How a large file was packed, if it was. See packed_file.h.
+    std::shared_ptr<const PackedParts> FindPacked(std::string_view rel_path,
+                                                  u64 stored_size) const;
+    mutable std::once_flag m_packed_once;
+    mutable std::unordered_map<std::string, std::shared_ptr<const PackedParts>> m_packed;
     std::filesystem::path m_root;
     bool m_read_only;
     mutable std::mutex m_case_cache_mutex;

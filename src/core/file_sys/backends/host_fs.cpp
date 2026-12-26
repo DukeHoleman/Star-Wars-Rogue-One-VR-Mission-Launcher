@@ -6,6 +6,7 @@
 
 #include "common/string_util.h"
 #include "core/file_sys/backends/host_fs.h"
+#include "core/file_sys/backends/packed_file.h"
 #include "core/file_sys/fs.h"
 
 namespace Core::FileSys {
@@ -188,6 +189,25 @@ std::optional<std::filesystem::path> HostFsBackend::ResolveCaseInsensitive(
     return current;
 }
 
+std::shared_ptr<const PackedParts> HostFsBackend::FindPacked(std::string_view rel_path,
+                                                             u64 stored_size) const {
+    if (!rel_path.ends_with(".cas")) {
+        return nullptr;
+    }
+    std::call_once(m_packed_once,
+                   [this] { m_packed = LoadPackedList(m_root / "vr-parts.txt"); });
+    while (rel_path.starts_with('/')) {
+        rel_path.remove_prefix(1);
+    }
+    const auto it = m_packed.find(Common::ToLower(std::string{rel_path}));
+    // A file at its full length is one that was left as it is.
+    if (it == m_packed.end() || it->second->kept_size != stored_size ||
+        it->second->full_size == stored_size) {
+        return nullptr;
+    }
+    return it->second;
+}
+
 bool HostFsBackend::Exists(std::string_view rel_path) {
     std::error_code ec;
     return std::filesystem::exists(Resolve(rel_path), ec);
@@ -208,6 +228,9 @@ bool HostFsBackend::Stat(std::string_view rel_path, FileStat& out) {
         return false;
     }
     out = MakeFileStat(*info, *inode);
+    if (const auto packed = FindPacked(rel_path, out.size)) {
+        out.size = packed->full_size;
+    }
     return true;
 }
 
@@ -225,6 +248,11 @@ std::unique_ptr<IFile> HostFsBackend::Open(std::string_view rel_path,
     auto handle = std::make_unique<HostFile>(path, mode, m_read_only || !writable);
     if (!handle->IsOpen()) {
         return nullptr;
+    }
+    if (!writable) {
+        if (auto packed = FindPacked(rel_path, handle->Size())) {
+            return std::make_unique<PackedFile>(std::move(handle), std::move(packed));
+        }
     }
     return handle;
 }
