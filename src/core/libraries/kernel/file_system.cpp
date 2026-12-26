@@ -1,12 +1,18 @@
 // SPDX-FileCopyrightText: Copyright 2025-2026 shadPS4 Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include <algorithm>
 #include <chrono>
 #include <climits>
 #include <condition_variable>
 #include <cstdint>
+#include <cstdlib>
+#include <fstream>
 #include <map>
 #include <mutex>
+#include <set>
+#include <string>
+#include <tuple>
 #include <unordered_map>
 
 #ifdef _WIN32
@@ -22,6 +28,7 @@
 #include "common/assert.h"
 #include "common/error.h"
 #include "common/logging/log.h"
+#include "common/path_util.h"
 #include "common/scope_exit.h"
 #include "common/singleton.h"
 #include "core/file_sys/devices/console_device.h"
@@ -459,6 +466,30 @@ s64 PS4_SYSV_ABI sceKernelWrite(s32 fd, const void* buf, u64 nbytes) {
 
 static thread_local std::vector<u8> file_buf{};
 
+/// SHADPS4_TRACE_READS=1: notes every part of the title's archives that it reads, in
+/// cas-reads.txt beside the log, once each: "offset size zeros name". A copy of the title that
+/// holds only what is used is made from that.
+static void TraceArchiveRead(const Core::FileSys::File* file, u64 offset, const u8* data,
+                             s64 bytes) {
+    static const bool enabled = [] {
+        const char* value = std::getenv("SHADPS4_TRACE_READS");
+        return value != nullptr && value[0] == '1';
+    }();
+    if (!enabled || bytes <= 0 || !file->m_guest_name.ends_with(".cas")) {
+        return;
+    }
+    static std::mutex trace_mutex;
+    static std::set<std::tuple<std::string, u64, s64>> seen;
+    static std::ofstream out{Common::FS::GetUserPath(Common::FS::PathType::LogDir) /
+                             "cas-reads.txt"};
+    const bool zeros = std::all_of(data, data + bytes, [](u8 value) { return value == 0; });
+    std::scoped_lock lock{trace_mutex};
+    if (seen.emplace(file->m_guest_name, offset, bytes).second) {
+        out << offset << ' ' << bytes << ' ' << (zeros ? 1 : 0) << ' ' << file->m_guest_name
+            << std::endl;
+    }
+}
+
 s64 ReadFile(Core::FileSys::File* file, void* buf, u64 nbytes) {
     if (nbytes == 0) {
         return 0;
@@ -471,11 +502,13 @@ s64 ReadFile(Core::FileSys::File* file, void* buf, u64 nbytes) {
     if (file_buf.capacity() < nbytes) {
         file_buf.reserve(nbytes);
     }
+    const u64 offset = file->Tell();
     s64 bytes = file->Read(file_buf.data(), nbytes);
     if (bytes < 0) {
         return bytes;
     }
     std::memcpy(buf, file_buf.data(), bytes);
+    TraceArchiveRead(file, offset, file_buf.data(), bytes);
     return bytes;
 }
 
