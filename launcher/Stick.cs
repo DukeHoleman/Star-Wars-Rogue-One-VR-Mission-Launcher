@@ -304,14 +304,15 @@ namespace RogueOneVr
             moves.SetBounds(40, 92, 440, 372);
             presses.SetBounds(492, 92, 468, 372);
             int y = 12;
-            y = AxisRow(moves, y, "right_x", "Steer left and right", "left", "right", false, "Push the stick all the way to the RIGHT");
-            y = AxisRow(moves, y, "right_y", "Nose down and up", "down", "up", true, "PULL the stick all the way toward you");
-            y = AxisRow(moves, y, "left_y", "Speed", "slower", "faster", true, "Put the throttle in its middle, then push it all the way FORWARD");
-            AxisRow(moves, y, "left_x", "Roll", "left", "right", false, "Twist the stick, or push the rocker, all the way to the RIGHT");
+            y = AxisRow(moves, y, "right_x", "Aim left and right", "left", "right", false, "Push the stick all the way to the RIGHT");
+            y = AxisRow(moves, y, "right_y", "Aim down and up", "down", "up", true, "PULL the stick all the way toward you");
+            y = AxisRow(moves, y, "left_y", "Energy Distribution", "slower", "faster", true, "Put the throttle in its middle, then push it all the way FORWARD");
+            AxisRow(moves, y, "left_x", "Left stick sideways", "left", "right", false, "Twist the stick, or push the rocker, all the way to the RIGHT");
             string[] names =
             {
-                "r2=Fire", "l2=Lock on, aim", "l1=Left ability", "r1=Right ability", "triangle=Top ability", "cross=Press, choose", "circle=Back", "square=Square",
-                "left=Evade left", "right=Evade right", "up=Evade up", "down=D-pad down", "options=Menu", "touchpad=Touchpad", "l3=L3", "r3=R3"
+                // As the game's own picture of the gamepad has them. What it leaves out has the button's name.
+                "r2=Fire", "l2=Soft Lock (Hold)", "l1=Shield", "r1=Missile", "triangle=Boost", "cross=Select", "circle=Back", "options=Options Menu",
+                "touchpad=Touchpad", "square=\u25A1  Square", "up=D-Pad  \u2191", "down=D-Pad  \u2193", "left=D-Pad  \u2190", "right=D-Pad  \u2192", "l3=L3", "r3=R3"
             };
             for (int i = 0; i < names.Length; i++)
             {
