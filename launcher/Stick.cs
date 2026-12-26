@@ -156,7 +156,7 @@ namespace RogueOneVr
     /// <summary>What does what. Kept in user\flightstick.ini.</summary>
     class StickSettings
     {
-        public const string Dukes = "Duke's Default", Standard = "Standard";
+        public const string Dukes = "Duke's Default (T.Flight Hotas 4)", Standard = "Standard";
         public bool On, NoDeadZone = true, DirectThrottle = true;
         public string Device = "", Profile = Standard;
         public readonly Dictionary<string, string> Map = new Dictionary<string, string>();
@@ -168,7 +168,7 @@ namespace RogueOneVr
         /// <summary>The T.Flight Hotas 4 has one model number for each place of its switch.</summary>
         public static bool IsHotas4(string device) { return device == "044f:b67b" || device == "044f:b67c"; }
 
-        /// <summary>What comes with the launcher for a device.</summary>
+        /// <summary>What a device begins with.</summary>
         public static string BuiltIn(string device) { return IsHotas4(device) ? Dukes : Standard; }
 
         static bool IsBuiltIn(string name) { return name.Equals(Dukes, StringComparison.OrdinalIgnoreCase) || name.Equals(Standard, StringComparison.OrdinalIgnoreCase); }
@@ -205,7 +205,7 @@ namespace RogueOneVr
                 string k = line.Substring(0, i).Trim(), v = line.Substring(i + 1).Trim();
                 if (k == "on") On = v == "1";
                 else if (k == "device") Device = v;
-                else if (k == "profile") Profile = v;
+                else if (k == "profile") Profile = v == "Duke's Default" ? Dukes : v;
                 else if (k == "no_dead_zone") NoDeadZone = v == "1";
                 else if (k == "direct_throttle") DirectThrottle = v == "1";
                 else if (Map.ContainsKey(k)) Map[k] = v;
@@ -217,7 +217,7 @@ namespace RogueOneVr
             StickSettings s = new StickSettings();
             s.Profile = "";
             try { if (Exists) s.Take(PathOf); } catch (IOException) { }
-            if (!Profiles(s.Device).Contains(s.Profile)) s.Profile = BuiltIn(s.Device);
+            if (!Profiles().Contains(s.Profile)) s.Profile = BuiltIn(s.Device);
             return s;
         }
 
@@ -244,8 +244,8 @@ namespace RogueOneVr
             if (!own && (first || was != BuiltIn(device))) UseProfile(BuiltIn(device));
         }
 
-        /// <summary>The one that comes with the launcher for this device first, then the player's own.</summary>
-        public static List<string> Profiles(string device)
+        /// <summary>Those that come with the launcher first, then the player's own.</summary>
+        public static List<string> Profiles()
         {
             List<string> all = new List<string>();
             try
@@ -255,7 +255,8 @@ namespace RogueOneVr
             }
             catch (Exception) { }
             all.Sort(StringComparer.CurrentCultureIgnoreCase);
-            all.Insert(0, BuiltIn(device));
+            all.Insert(0, Standard);
+            all.Insert(0, Dukes);
             return all;
         }
 
@@ -453,21 +454,21 @@ namespace RogueOneVr
             tell = Look.Label("", 10f, FontStyle.Bold, Look.Text);
             tell.SetBounds(41, 470, 920, 24);
             Push done = new Push("DONE", Kind.Normal);
-            done.SetBounds(40, 520, 100, 40);
+            done.SetBounds(40, 520, 80, 40);
             done.Click += delegate { Done(); };
             middle = new Push("", Kind.Normal);
-            middle.SetBounds(150, 520, 176, 40);
+            middle.SetBounds(128, 520, 164, 40);
             middle.Click += delegate { set.NoDeadZone = !set.NoDeadZone; Save(); };
             Explain(middle, "Off: the game ignores the first 22% of the stick. On: the stick works from its very middle.");
             engine = new Push("", Kind.Normal);
-            engine.SetBounds(334, 520, 196, 40);
+            engine.SetBounds(300, 520, 184, 40);
             engine.Click += delegate { set.DirectThrottle = !set.DirectThrottle; Save(); };
             Explain(engine, "On: Energy Distribution is always where your throttle is. Off: the throttle makes it rise or fall, like the gamepad.");
 
             profileTitle = Look.Label("PROFILE", 8.5f, FontStyle.Bold, Look.Text);
-            profileTitle.SetBounds(560, 500, 300, 18);
+            profileTitle.SetBounds(500, 500, 300, 18);
             profile.Font = Look.Make(10f, FontStyle.Bold);
-            profile.SetBounds(560, 520, 232, 40);
+            profile.SetBounds(500, 520, 300, 40);
             profile.Chosen2 = delegate
             {
                 string bad = null;
@@ -477,12 +478,12 @@ namespace RogueOneVr
                 Save();
                 if (bad != null) tell.Text = bad;
             };
-            name.SetBounds(560, 520, 232, 40);
+            name.SetBounds(500, 520, 300, 40);
             name.Box.MaxLength = 30;
             name.Visible = false;
             name.Box.KeyDown += delegate(object o, KeyEventArgs e) { if (e.KeyCode == Keys.Enter) { e.Handled = e.SuppressKeyPress = true; Keep(); } };
             keep = new Push("SAVE", Kind.Normal);
-            keep.SetBounds(800, 520, 76, 40);
+            keep.SetBounds(808, 520, 68, 40);
             keep.Click += delegate { Keep(); };
             Explain(keep, "Keeps these controls under a name of your own.");
             drop = new Push("DELETE", Kind.Normal);
@@ -535,7 +536,7 @@ namespace RogueOneVr
             string n = StickSettings.Clean(name.Box.Text);
             if (n == "") { tell.Text = "Type a name first."; return; }
             if (StickSettings.Taken(n)) { tell.Text = "\"" + n + "\" comes with the launcher and cannot be changed. Choose another name."; return; }
-            foreach (string p in StickSettings.Profiles(set.Device))
+            foreach (string p in StickSettings.Profiles())
                 if (p.Equals(n, StringComparison.OrdinalIgnoreCase) && p != set.Profile &&
                     MessageBox.Show(FindForm(), "Replace the profile \"" + p + "\"?", "Rogue One VR Launcher", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
             try { set.SaveProfile(n); } catch (Exception e) { tell.Text = "This could not be saved: " + e.Message; return; }
@@ -658,9 +659,10 @@ namespace RogueOneVr
             drop.Text = naming ? "CANCEL" : "DELETE";
             middle.Text = set.NoDeadZone ? "NO DEAD ZONE: ON" : "NO DEAD ZONE: OFF";
             engine.Text = set.DirectThrottle ? "DIRECT THROTTLE: ON" : "DIRECT THROTTLE: OFF";
-            List<string> all = StickSettings.Profiles(set.Device);
+            List<string> all = StickSettings.Profiles();
             bool changed = set.Differs();
-            profile.Fill(all.ConvertAll(delegate(string p) { return new Item(p, p, changed && p == set.Profile ? "changed" : ""); }).ToArray(), Math.Max(0, all.IndexOf(set.Profile)));
+            profileTitle.Text = changed ? "PROFILE (CHANGED, NOT SAVED)" : "PROFILE";
+            profile.Fill(all.ConvertAll(delegate(string p) { return new Item(p, p, ""); }).ToArray(), Math.Max(0, all.IndexOf(set.Profile)));
             pad.Visible = !set.On;
             other.Visible = set.On && devices.Count > 1;
             Name2();

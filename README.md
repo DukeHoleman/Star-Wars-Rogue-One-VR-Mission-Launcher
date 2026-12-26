@@ -122,7 +122,7 @@ The mission itself only knows the gamepad. The launcher can have a flight stick 
 1. Plug it in. In the launcher, press **CONTROLS** and choose **FLIGHT STICK**.
 2. Move the stick and press its buttons to see what they do.
 3. Click a white box to give something else that job, or **REVERSE** to turn an axis around. Leave *Aim up and down* as it is and reverse the stick in the game's own options instead: otherwise the stick in the cockpit moves the wrong way.
-4. **SAVE** keeps your controls as a profile. The T.Flight Hotas 4 comes with one, *Duke's Default*. Any other stick begins with a neutral one, *Standard*: check it before you fly.
+4. **SAVE** keeps your controls as a profile. Two come with the launcher: *Duke's Default (T.Flight Hotas 4)*, and *Standard*, which any other stick begins with. Check that one before you fly.
 
 | Switch | On | Off |
 |---|---|---|
