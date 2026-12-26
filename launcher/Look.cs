@@ -278,6 +278,31 @@ namespace RogueOneVr
         }
     }
 
+    /// <summary>A small light with words beside it.</summary>
+    class Light : Control
+    {
+        Color color = Look.Dim;
+
+        public Light()
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.SupportsTransparentBackColor, true);
+            SetStyle(ControlStyles.Selectable, false);
+            BackColor = Color.Transparent;
+            AccessibleRole = AccessibleRole.StaticText;
+            Font = Look.Make(10f, FontStyle.Bold);
+        }
+
+        public void Show(string text, Color now) { Text = AccessibleName = text; color = now; Invalidate(); }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            float d = Height * 0.42f;
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            using (SolidBrush b = new SolidBrush(color)) e.Graphics.FillEllipse(b, 1, (Height - d) / 2 + 1, d, d);
+            Look.Words(e.Graphics, Text, Font, new Rectangle((int)(d + Height * 0.3f), 0, Width - (int)(d + Height * 0.3f), Height), color, TextFormatFlags.Left | TextFormatFlags.NoPadding);
+        }
+    }
+
     /// <summary>A dark box to put words on.</summary>
     class Card : Control
     {

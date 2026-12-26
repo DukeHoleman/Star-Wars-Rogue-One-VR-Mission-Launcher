@@ -730,7 +730,7 @@ set(VR_LIBS  src/core/libraries/social_screen/social_screen.cpp
              src/core/guest_cpu/guest_watchdog.cpp
 )
 if (ENABLE_OPENXR)
-    list(APPEND VR_LIBS src/core/vr/openxr_host.cpp)
+    list(APPEND VR_LIBS src/core/vr/openxr_host.cpp src/core/vr/find_headset.h)
 endif()
 
 set(MISC_LIBS  src/core/libraries/screenshot/screenshot.cpp

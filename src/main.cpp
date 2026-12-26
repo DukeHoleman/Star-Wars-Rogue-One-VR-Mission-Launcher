@@ -33,6 +33,9 @@
 #elif defined(__APPLE__)
 #include <sys/sysctl.h>
 #endif
+#ifdef ENABLE_OPENXR_HOST
+#include "core/vr/find_headset.h"
+#endif
 
 int main(int argc, char* argv[]) {
 #ifdef _WIN32
@@ -114,6 +117,8 @@ int main(int argc, char* argv[]) {
     app.add_option("--ea-sound-to-wav", ea_sound_to_wav,
                    "Turn a short EALayer3 sound into a .wav file")
         ->expected(2);
+    std::filesystem::path find_headset;
+    app.add_option("--find-headset", find_headset, "Write which VR headset is connected to a file");
     app.add_option("--mount", mounts, "Mount source to destination");
     app.add_option("-e,--env", env_vars, "Environment variables to pass to the guest");
 
@@ -159,6 +164,13 @@ int main(int argc, char* argv[]) {
     }
     if (ea_sound_to_wav.size() == 2) {
         return Common::EaSoundToWav(ea_sound_to_wav[0], ea_sound_to_wav[1]) ? 0 : 1;
+    }
+    if (!find_headset.empty()) {
+#ifdef ENABLE_OPENXR_HOST
+        return Core::Vr::WriteHeadset(find_headset) ? 0 : 1;
+#else
+        return 1;
+#endif
     }
 
     if (waitPid)

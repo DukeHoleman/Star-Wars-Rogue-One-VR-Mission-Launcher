@@ -53,6 +53,9 @@ namespace RogueOneVr
         readonly FolderRow game, update, dlc, modules;
         readonly Push build, start, stopBuild, newVersion, back, sound, sound2;
         readonly Label step, percent, playNote, setupTitle, debugLabel;
+        readonly Light vr = new Light();
+        Seen seen = Seen.Looking;
+        string headset = "";
         readonly Bar bar = new Bar();
         readonly Choice size = new Choice("Resolution for each eye", Sizes), place = new Choice("Start at", Starts);
         readonly Either screen = new Either("Play on", "VR HEADSET", "MONITOR");
@@ -130,13 +133,13 @@ namespace RogueOneVr
             // Only with Insert, until there is an ordinary flat picture for the monitor.
             screen.Font = Look.Make(9f, FontStyle.Bold);
             screen.SetBounds(40, 388, 360, 32);
-            screen.Changed = ShowHelp;
             Label l4 = Look.Label("PLAYER NAME", 9f, FontStyle.Bold, Look.Text);
             l4.SetBounds(41, 256, 340, 20);
             player.SetBounds(40, 278, 360, 42);
             player.Box.MaxLength = Player.Longest;
             playNote = Look.Label("", 9f, FontStyle.Regular, Look.Dim);
-            playNote.SetBounds(41, 350, 360, 40);
+            playNote.SetBounds(41, 364, 360, 40);
+            vr.SetBounds(41, 338, 360, 22);
             start = new Push("PLAY", Kind.Main);
             start.Font = Look.Make(19f, FontStyle.Bold);
             start.SetBounds(40, 432, 360, 68);
@@ -172,7 +175,7 @@ namespace RogueOneVr
             newVersion.SetBounds(704, 552, 180, 32);
             newVersion.Visible = false;
             newVersion.Click += delegate { StartUpdate(); };
-            play.Controls.AddRange(new Control[] { title, l1, size, l4, player, playNote, debugLabel, place, screen, start, again, open, log, sound, version, yours2, project, newVersion, thanks });
+            play.Controls.AddRange(new Control[] { title, l1, size, l4, player, vr, playNote, debugLabel, place, screen, start, again, open, log, sound, version, yours2, project, newVersion, thanks });
             MakeCredits();
 
             Controls.AddRange(new Control[] { setup, play, credits });
@@ -183,10 +186,13 @@ namespace RogueOneVr
             size.Value = Value("resolution");
             saved.Remove("play_on");
             player.Box.Text = Player.Name;
-            ShowHelp();
+            screen.Changed = ShowVr;
+            ShowVr();
             Working(false);
             ShowPage(Builder.State() != 2);
-            Shown += delegate { ActiveControl = play.Visible ? start : build; ShowSound(); NewIcon(); RogueOneVr.Click.Prepare(game.Found); LookForUpdate(); };
+            Shown += delegate { ActiveControl = play.Visible ? start : build; ShowSound(); NewIcon(); RogueOneVr.Click.Prepare(game.Found); LookForUpdate(); Headset.Start(delegate(Seen s, string n) { Later(delegate { seen = s; headset = n; ShowVr(); }); }); };
+            Resize += delegate { Pause(); };
+            Activated += delegate { if (seen != Seen.Found && !Headset.Paused) { Headset.Paused = true; Pause(); } };
             FormClosing += Closing2;
         }
 
@@ -247,7 +253,7 @@ namespace RogueOneVr
 
         void SwitchMusic() { saved["music"] = MusicOn ? "off" : "on"; ShowSound(); }
 
-        bool Headset { get { return screen.Index == 0; } }
+        bool InVr { get { return screen.Index == 0; } }
         bool MusicOn { get { return Value("music") != "off"; } }
 
         /// <summary>Insert shows where to begin and the monitor, for testing.</summary>
@@ -257,7 +263,7 @@ namespace RogueOneVr
             {
                 e.Handled = e.SuppressKeyPress = true;
                 debugLabel.Visible = screen.Visible = place.Visible = !place.Visible;
-                playNote.Visible = !place.Visible;
+                playNote.Visible = vr.Visible = !place.Visible;
                 place.Index = screen.Index = 0;
             }
             if (e.KeyCode == Keys.Escape && credits.Visible) { e.Handled = true; ShowPage(false); }
@@ -372,16 +378,38 @@ namespace RogueOneVr
             }
         }
 
-        void ShowHelp()
+        /// <summary>No question about the headset now, or the next one at once.</summary>
+        void Pause() { Headset.Paused = busy || running || WindowState == FormWindowState.Minimized; }
+
+        /// <summary>Says whether there is a headset. Without one the game can only be started on the monitor, for testing.</summary>
+        void ShowVr()
         {
-            playNote.Text = Headset
-                ? "Start your headset's software first, at 60 Hz if it can.\nHold OPTIONS or press Home to reset the view."
-                : "Right mouse button and drag: look around.\nHome: reset the view.  F8: one eye or both.";
+            string help = "Set it to 60 Hz if it can do that.\nHold OPTIONS or press Home to reset the view.";
+            const string itself = "\nPLAY can be pressed as soon as it is found.";
+            string say = "";
+            Color color = Look.Bad;
+            bool can = false;
+            switch (seen)
+            {
+                case Seen.Looking: say = "Looking for a VR headset..."; color = Look.Dim; break;
+                case Seen.Found: say = "VR Headset Found - " + headset; color = Look.Good; can = true; break;
+                case Seen.None: say = "No VR Headset Found"; help = "Connect your headset and start its software." + itself; break;
+                case Seen.NoSteamVr: say = "SteamVR Is Not Running"; help = "Start SteamVR with your headset connected." + itself; break;
+                case Seen.NoSoftware: say = "No VR Software Found"; help = "Install your headset's software and make it the\nOpenXR runtime of Windows in its settings."; break;
+                case Seen.NoVulkan: say = "This VR Software Cannot Be Used"; help = "It does not support Vulkan through OpenXR. Choose\nanother OpenXR runtime, such as SteamVR."; break;
+                default: say = "VR headset could not be checked"; color = Look.Dim; can = true; help = "Start your headset's software first, at 60 Hz if it can.\nHold OPTIONS or press Home to reset the view."; break;
+            }
+            vr.Show(say, color);
+            playNote.Text = help;
+            can |= !InVr;
+            start.Enabled = can && !running;
+            start.Text = running ? "PLAYING" : can || seen == Seen.Looking ? "PLAY" : "NO VR HEADSET";
         }
 
         void Working(bool on)
         {
             busy = on;
+            Pause();
             step.Visible = percent.Visible = bar.Visible = stopBuild.Visible = on;
             build.Visible = !on;
             foreach (FolderRow r in new[] { game, update, dlc, modules }) r.Enabled = !on;
@@ -433,7 +461,7 @@ namespace RogueOneVr
         static bool GameRuns()
         {
             foreach (Process p in Process.GetProcesses())
-                try { if (p.ProcessName.StartsWith("shadPS4-Rogue_One", StringComparison.OrdinalIgnoreCase)) return true; }
+                try { if (p.Id != Headset.Asking && p.ProcessName.StartsWith("shadPS4-Rogue_One", StringComparison.OrdinalIgnoreCase)) return true; }
                 catch (Exception) { }
             return false;
         }
@@ -458,6 +486,7 @@ namespace RogueOneVr
 
         void StartGame()
         {
+            if (!start.Enabled) return;
             if (running || GameRuns()) { Tell("The game is already running."); return; }
             Write();
             string system = Environment.GetFolderPath(Environment.SpecialFolder.System);
@@ -478,7 +507,7 @@ namespace RogueOneVr
                 if (StartSettings.Sha(now) != StartSettings.Sha(want)) File.WriteAllBytes(Places.StartFile, want);
                 Player.Name = player.Box.Text;
                 player.Box.Text = Player.Name;
-                p = Process.Start(Command(Places.Emulator, Path.Combine(Places.Game, "eboot.bin"), Headset));
+                p = Process.Start(Command(Places.Emulator, Path.Combine(Places.Game, "eboot.bin"), InVr));
             }
             catch (Exception e)
             {
@@ -486,8 +515,7 @@ namespace RogueOneVr
                 return;
             }
             running = true;
-            start.Enabled = false;
-            start.Text = "PLAYING";
+            ShowVr();
             Music.Stop();
             DateTime began = DateTime.Now;
             Thread t = new Thread((ThreadStart)delegate
@@ -497,12 +525,12 @@ namespace RogueOneVr
                 Later(delegate
                 {
                     running = false;
-                    start.Enabled = true;
-                    start.Text = "PLAY";
+                    ShowVr();
                     place.Index = 0;
                     ShowSound();
                     if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
                     Activate();
+                    Pause();
                     if (seconds < 15) Tell("The game closed right after it started. \"Open the log\" shows why, in its last lines.");
                 });
             });
@@ -552,7 +580,7 @@ namespace RogueOneVr
             ShowPage(true);
             stopUpdate = false;
             builder = null;
-            Work(delegate { Updater.Install(found, Progress, delegate { return stopUpdate; }); }, delegate
+            Work(delegate { lock (Headset.Gate) Updater.Install(found, Progress, delegate { return stopUpdate; }); }, delegate
             {
                 try { Process.Start(Path.Combine(Places.Root, Updater.ExeName)); }
                 catch (Exception) { Tell("The update is installed. Start the launcher again."); }
