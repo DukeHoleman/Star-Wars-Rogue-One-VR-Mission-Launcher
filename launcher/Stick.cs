@@ -647,7 +647,7 @@ namespace RogueOneVr
         {
             under.Text = !set.On ? "The gamepad connected to this PC plays." :
                 device == null ? "No flight stick is connected. Plug it in, with its switch on PC." :
-                device.Name + (set.Device == device.Key || set.Device == "" ? "" : "  (another one than you set up)");
+                devices.Count > 1 ? "Flight Stick: " + device.Name : "Flight Stick";   // the name only where there is a choice
         }
 
         void ShowAll()
