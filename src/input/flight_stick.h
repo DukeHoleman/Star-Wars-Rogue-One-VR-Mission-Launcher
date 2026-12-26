@@ -10,6 +10,7 @@
 //   left_y=Z+                 (a controller's stick is at its greatest to the right and down)
 //   gamepad_no_dead_zone=1   for whoever plays with a gamepad, also without a flight stick
 //   pad_left_x=RX+           the game's stick from the gamepad's: LX LY RX RY, + or - as below
+//   pad_level=r3             the gamepad's button for AutoLevel. The flight stick's is r3
 //   roll=1                   Battlefront's X-wing rolls with the left stick sideways, for both
 //   no_dead_zone=1            begin where the title begins to listen
 //   direct_throttle=1         left_y sets the engine and is no stick
@@ -24,6 +25,7 @@
 #include <atomic>
 #include <cmath>
 #include <istream>
+#include <mutex>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -62,6 +64,64 @@ inline void GamepadAxis(u8& axis, s16& value) {
         value = static_cast<s16>(std::min(-static_cast<int>(value), 32767));
     }
 }
+
+/// Whether a ship that can roll comes back to level by itself, which the player switches while
+/// flying: a button held for some time turns it on, pressed once more off again. Rolling the ship
+/// far enough turns it off as well.
+class AutoLevel {
+public:
+    static constexpr double HoldSeconds = 3.0;
+    static constexpr float OffDegrees = 45.0f;
+
+    enum class Source : u8 { FlightStick = 1, Gamepad = 2 };
+
+    /// May be told the same again and again. Times are in seconds of any one steady clock.
+    void Button(Source source, bool down, double now) {
+        std::scoped_lock lock{mutex};
+        const u8 bit = static_cast<u8>(source);
+        if (down == ((held & bit) != 0)) {
+            return;
+        }
+        held ^= bit;
+        if (down) {
+            since = now;
+            counts = !on; // what turns it off does not turn it on again
+            on = false;
+        }
+    }
+
+    bool IsOn(double now) {
+        std::scoped_lock lock{mutex};
+        if (held != 0 && counts && now - since >= HoldSeconds) {
+            counts = false;
+            on = true;
+            reached = false;
+        }
+        return on;
+    }
+
+    /// How far the ship is from level, 0 to 180. Turned on upside down it has to get close to
+    /// level first, before rolling it away again turns it off.
+    void At(float degrees, bool player_rolls) {
+        std::scoped_lock lock{mutex};
+        reached = reached || degrees < OffDegrees - 10.0f;
+        if (on && reached && player_rolls && degrees > OffDegrees) {
+            on = false;
+        }
+    }
+
+private:
+    std::mutex mutex;
+    double since{};
+    u8 held{};
+    bool counts{};
+    bool on{};
+    bool reached{};
+};
+inline AutoLevel auto_level;
+
+/// The gamepad's button for it.
+inline std::atomic<u8> gamepad_level{8};
 
 /// The size of the round middle of a stick that the title ignores, and of the cross through it.
 /// The title's own code writes them here. The third is how large the first may be: 1 leaves it as
@@ -109,6 +169,7 @@ struct Settings {
     bool no_dead_zone{};
     bool gamepad_no_dead_zone{};
     bool roll{};
+    u8 gamepad_level{8};
     /// For each of the gamepad's stick axes the one that the title gets, see GamepadAxis.
     std::array<u8, 4> gamepad_axes{0, 1, 2, 3};
     bool direct_throttle{};
@@ -194,6 +255,20 @@ inline Settings ParseSettings(std::istream& in) {
         } else if (key == "device" && value.size() == 9 && value[4] == ':') {
             settings.vendor = hex(value.substr(0, 4));
             settings.product = hex(value.substr(5));
+        } else if (key == "pad_level") {
+            // As SDL counts a gamepad's buttons
+            constexpr std::array<std::pair<std::string_view, u8>, 7> buttons{{{"square", 2},
+                                                                              {"l3", 7},
+                                                                              {"r3", 8},
+                                                                              {"up", 11},
+                                                                              {"down", 12},
+                                                                              {"left", 13},
+                                                                              {"right", 14}}};
+            for (const auto& [name, number] : buttons) {
+                if (name == value) {
+                    settings.gamepad_level = number;
+                }
+            }
         } else if (key.starts_with("pad_") && value.size() == 3) {
             const auto name = std::ranges::find(PadNames, key.substr(4));
             const size_t to = static_cast<size_t>(name - PadNames.begin());

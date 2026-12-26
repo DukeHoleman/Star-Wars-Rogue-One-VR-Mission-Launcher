@@ -132,6 +132,7 @@ inline void Run(Settings settings) {
             // What the stick held is let go of, and the engine is the gamepad's.
             energy = -1.0f;
             SetPlayer(shared.settings, false);
+            auto_level.Button(AutoLevel::Source::FlightStick, false, 0.0);
             Send(*(*Common::Singleton<GameControllers>::Instance())[0], AtRest(), shared.sent,
                  false);
             shared.sent = AtRest();
@@ -168,6 +169,7 @@ inline void Run(Settings settings) {
                 std::scoped_lock lock{mutex};
                 energy = -1.0f;
                 SetPlayer(settings, false);
+                auto_level.Button(AutoLevel::Source::FlightStick, false, 0.0);
                 Send(*controller, AtRest(), sent, false);
                 sent = AtRest();
             }
@@ -188,10 +190,10 @@ inline void Run(Settings settings) {
         {
             std::scoped_lock lock{mutex};
             const bool played = turn.StickPlays();
+            const double now = std::chrono::duration<double>(
+                                   std::chrono::steady_clock::now().time_since_epoch())
+                                   .count();
             if (turn.Update(reading)) {
-                const double now = std::chrono::duration<double>(
-                                       std::chrono::steady_clock::now().time_since_epoch())
-                                       .count();
                 if (FirstPadSource().GamepadUsed(now)) {
                     controller->SetHeadsetPlays(false);
                     all = true;
@@ -203,6 +205,8 @@ inline void Run(Settings settings) {
             if (turn.StickPlays()) {
                 Send(*controller, state, sent, all);
                 sent = state;
+                auto_level.Button(AutoLevel::Source::FlightStick,
+                                  state[static_cast<size_t>(Pad::R3)] != 0, now);
             }
             // (The headset's own controllers take turns with both, see PadSource.)
             const bool plays = turn.StickPlays() && !FirstPadSource().HeadsetPlays();
@@ -229,6 +233,7 @@ inline void Start(std::string_view title) {
     for (size_t i = 0; i < gamepad_axes.size(); ++i) {
         gamepad_axes[i] = settings.gamepad_axes[i];
     }
+    gamepad_level = settings.gamepad_level;
     const bool stick = settings.on && settings.vendor != 0;
     if (stick) {
         device_id = static_cast<u32>(settings.vendor) << 16 | settings.product;

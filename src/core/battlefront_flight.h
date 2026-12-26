@@ -19,9 +19,11 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstring>
 #include <mutex>
+#include <numbers>
 #include <string_view>
 #include <vector>
 
@@ -181,7 +183,8 @@ inline float RollOf(float value) {
 }
 
 /// Before one of the forces that level the X-wing is applied. They are gone, so that it stays as
-/// the player leaves it. The first is there each time, and becomes the player's own.
+/// the player leaves it, unless he has turned them on (see AutoLevel): then they only give way
+/// while he rolls. The first is there each time, and takes the player's along.
 /// (The title keeps two of the ship, a client's and a server's. Nothing here may depend on which
 /// one it is or on what came before: where they differ, the cockpit shakes.)
 #ifdef _WIN32
@@ -204,8 +207,24 @@ inline void Roll(const u8* entity, const u8* input, float* torque, const float* 
     if (roll != 0.0f && !told.exchange(true)) {
         hooks.tell("The X-wing rolls", reinterpret_cast<u64>(entity));
     }
+    auto& auto_level = Input::FlightStick::auto_level;
+    const double now =
+        std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    float level = 0.0f;
+    if (auto_level.IsOn(now)) {
+        level = 1.0f - std::abs(roll);
+        // The ship's axes lie one after the other: to the side, up, forward. When it flies
+        // straight up or down there is no telling.
+        const float* const side = forward - 8;
+        const float* const up = forward - 4;
+        if (std::abs(forward[1]) < 0.9f) {
+            auto_level.At(std::atan2(std::abs(side[1]), up[1]) *
+                              (180.0f / std::numbers::pi_v<float>),
+                          roll != 0.0f);
+        }
+    }
     for (int i = 0; i < 3; ++i) {
-        torque[i] = second == 0 ? forward[i] * roll * strength : 0.0f;
+        torque[i] = torque[i] * level + (second == 0 ? forward[i] * roll * strength : 0.0f);
     }
 }
 

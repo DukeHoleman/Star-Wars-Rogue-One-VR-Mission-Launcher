@@ -368,6 +368,9 @@ namespace RogueOneVr
         public static readonly string[] Keys = { "pad_right_x", "pad_right_y", "pad_left_y", "pad_left_x" };
         public static readonly string[] Axes = { "LX", "LY", "RX", "RY" };
         public string Profile = Default;
+        /// <summary>The button that turns auto level on and off.</summary>
+        public string Level = "r3";
+        static readonly string[] Buttons = { "r3", "l3", "square", "up", "down", "left", "right" };
         /// <summary>For each stick of the game the gamepad's, + the same way or - the other way.</summary>
         public readonly Dictionary<string, string> Map = new Dictionary<string, string>();
 
@@ -380,6 +383,7 @@ namespace RogueOneVr
         void Usually(string name)
         {
             bool other = name == Alternate;
+            Level = "r3";
             Map["pad_left_x"] = other ? "RX+" : "LX+";    // roll
             Map["pad_left_y"] = "LY+";                    // energy
             Map["pad_right_x"] = other ? "LX+" : "RX+";   // left and right
@@ -389,6 +393,7 @@ namespace RogueOneVr
         public void Take(string key, string value)
         {
             if (key == "pad_profile") Profile = value;
+            else if (key == "pad_level") { if (Array.IndexOf(Buttons, value) >= 0) Level = value; }
             else if (Map.ContainsKey(key) && value.Length == 3 && Array.IndexOf(Axes, value.Substring(0, 2)) >= 0) Map[key] = value;
         }
 
@@ -406,7 +411,7 @@ namespace RogueOneVr
         {
             StringBuilder b = new StringBuilder();
             foreach (string k in Keys) b.Append(k).Append('=').Append(Map[k]).Append("\r\n");
-            return b.ToString();
+            return b.Append("pad_level=").Append(Level).Append("\r\n").ToString();
         }
 
         public static List<string> Profiles()
@@ -514,6 +519,7 @@ namespace RogueOneVr
         readonly Dictionary<string, Choice> padAxis = new Dictionary<string, Choice>();
         readonly Dictionary<string, Push> padTurn = new Dictionary<string, Push>();
         Label padRoll;
+        Choice level;
         bool opening;
         readonly Timer clock = new Timer();
         StickSettings set = StickSettings.Load();
@@ -563,7 +569,7 @@ namespace RogueOneVr
             {
                 // As the game's own picture of the gamepad has them. What it leaves out has the button's name.
                 "r2=Fire", "l2=Soft Lock (Hold)", "l1=Shield", "r1=Missile", "triangle=Boost", "cross=Select", "circle=Back", "options=Options Menu",
-                "touchpad=Touchpad", "square=\u25A1  Square", "up=D-Pad  \u2191", "down=D-Pad  \u2193", "left=D-Pad  \u2190", "right=D-Pad  \u2192", "l3=L3", "r3=R3"
+                "touchpad=Touchpad", "square=\u25A1  Square", "up=D-Pad  \u2191", "down=D-Pad  \u2193", "left=D-Pad  \u2190", "right=D-Pad  \u2192", "l3=L3", "r3=Auto Level (Hold)"
             };
             for (int i = 0; i < names.Length; i++)
             {
@@ -594,7 +600,7 @@ namespace RogueOneVr
             roll = new Push("", Kind.Normal);
             roll.SetBounds(128, 520, 110, 40);
             roll.Click += delegate { set.Roll = !set.Roll; Save(); };
-            Explain(roll, "The X-wing can roll, which the original cannot: left stick sideways, or twist the flight stick. It stays as you leave it.");
+            Explain(roll, "The X-wing can roll, which the original cannot: left stick sideways, or twist the flight stick. Hold Auto Level to level it again.");
             profileTitle = Look.Label("PROFILE", 8.5f, FontStyle.Bold, Look.Text);
             profileTitle.SetBounds(500, 500, 300, 18);
             profile.Font = Look.Make(10f, FontStyle.Bold);
@@ -678,13 +684,22 @@ namespace RogueOneVr
         void MakePad()
         {
             sticks.SetBounds(40, 92, 440, 372);
-            int y = PadRow(18, "pad_right_x", "Aim left and right");
+            int y = PadRow(13, "pad_right_x", "Aim left and right");
             y = PadRow(y, "pad_right_y", "Aim up and down");
             Label hint = Look.Label("Leave this as default (not reversed) and reverse the stick in the game,\nfor proper control and animation.", 8f, FontStyle.Regular, Look.Gold);
             hint.SetBounds(14, y - 34, 412, 30);
             sticks.Controls.Add(hint);
-            y = PadRow(y + 18, "pad_left_y", "Energy Distribution");
-            PadRow(y, "pad_left_x", "Roll");
+            y = PadRow(y + 10, "pad_left_y", "Energy Distribution");
+            y = PadRow(y, "pad_left_x", "Roll");
+            Label name = Look.Label("Auto Level", 10.5f, FontStyle.Bold, Look.Text);
+            name.SetBounds(13, y + 5, 154, 24);
+            level = new Choice("Auto Level", new[] { new Item("r3", "R3", ""), new Item("l3", "L3", ""), new Item("square", "SQUARE", ""), new Item("up", "D-PAD UP", ""), new Item("down", "D-PAD DOWN", ""), new Item("left", "D-PAD LEFT", ""), new Item("right", "D-PAD RIGHT", "") });
+            level.Font = Look.Make(8.5f, FontStyle.Bold);
+            level.SetBounds(168, y, 152, 34);
+            level.Chosen2 = delegate { set.Pad.Level = level.Value; Save(); };
+            Label how = Look.Label("Hold 3 s: on\nPress: off", 8f, FontStyle.Regular, Look.Dim);
+            how.SetBounds(330, y + 2, 104, 32);
+            sticks.Controls.AddRange(new Control[] { name, level, how });
             pad.SetBounds(492, 92, 468, 372);
             string[] lines =
             {
@@ -718,7 +733,7 @@ namespace RogueOneVr
             padAxis[key] = c;
             padTurn[key] = turn;
             sticks.Controls.AddRange(new Control[] { l, c, turn });
-            return y + 78;
+            return y + 71;
         }
 
         Push Chooser(StickRow r, float size)
@@ -826,6 +841,7 @@ namespace RogueOneVr
                 padTurn[k].Text = set.Pad.Map[k].EndsWith("-") ? "REVERSED" : "REVERSE";
             }
             padRoll.Text = set.Roll ? "Roll" : "Roll (off)";
+            level.Value = set.Pad.Level;
             roll.Text = set.Roll ? "ROLL: ON" : "ROLL: OFF";
             roll.Left = set.On ? middle.Left : middle.Right + (middle.Left - done.Right);
             other.Visible = set.On && devices.Count > 1;

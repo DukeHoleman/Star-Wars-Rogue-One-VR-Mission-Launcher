@@ -434,6 +434,15 @@ void WindowSDL::OnGamepadEvent(const SDL_Event* event) {
             event = &changed;
         }
     }
+    if ((event->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN ||
+         event->type == SDL_EVENT_GAMEPAD_BUTTON_UP) &&
+        event->gbutton.button == Input::FlightStick::gamepad_level.load()) {
+        Input::FlightStick::auto_level.Button(
+            Input::FlightStick::AutoLevel::Source::Gamepad,
+            event->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN,
+            std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch())
+                .count());
+    }
     bool input_down = event->type == SDL_EVENT_GAMEPAD_AXIS_MOTION ||
                       event->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN;
     Input::InputEvent input_event = Input::InputBinding::GetInputEventFromSDLEvent(*event);

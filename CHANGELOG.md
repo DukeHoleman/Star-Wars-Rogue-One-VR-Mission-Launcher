@@ -27,6 +27,7 @@
 
 - The original mission has an input for rolling that it never uses. Switch **ROLL** on under **CONTROLS** and it works: left stick sideways on a gamepad, or twist the flight stick.
 - With it on, the ship no longer levels itself: it stays as you leave it.
+- **Auto Level:** hold R3 (button 10 on the T.Flight Hotas 4) for 3 seconds and the ship levels itself again. Press it once, or roll further than 45 degrees, and it is off. You can choose another button.
 - It is off at first, so you can play the mission the way it was made. Rolling in VR can make you feel sick.
 
 ### New: choose your gamepad's sticks
