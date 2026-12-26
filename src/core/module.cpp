@@ -10,6 +10,7 @@
 #include "common/sha1.h"
 #include "common/string_util.h"
 #include "core/aerolib/aerolib.h"
+#include "core/battlefront_flight.h"
 #include "core/cpu_patches.h"
 #include "core/libraries/error_codes.h"
 #include "core/loader/dwarf.h"
@@ -136,7 +137,10 @@ void Module::LoadModuleToMemory(u32& max_tls_index) {
                                MemoryProt::CpuReadWrite | MemoryProt::CpuExec,
                                MemoryMapFlags::Fixed, VMAType::Code, name);
     ASSERT_MSG(result == ORBIS_OK, "Failed to map trampoline area for module {}", name);
-    RegisterPatchModule(*out_addr, aligned_base_size, trampoline_addr, TrampolineSize);
+    // (Its last page is kept for the detours of battlefront_flight.h.)
+    static constexpr size_t DetourSize = 0x1000;
+    RegisterPatchModule(*out_addr, aligned_base_size, trampoline_addr,
+                        TrampolineSize - DetourSize);
 #endif
 
     LOG_INFO(Core_Linker, "======== Load Module to Memory ========");
@@ -375,6 +379,15 @@ void Module::LoadModuleToMemory(u32& max_tls_index) {
             MemoryPatcher::g_eboot_image_size = base_size;
             MemoryPatcher::g_eboot_name = name;
             MemoryPatcher::OnGameLoaded();
+#ifdef ARCH_X86_64
+            if (BattlefrontFlight::hooks.copy != nullptr) {
+                const bool done = BattlefrontFlight::Install(
+                    reinterpret_cast<u8*>(base_virtual_addr),
+                    reinterpret_cast<u8*>(trampoline_vaddr + TrampolineSize - DetourSize));
+                LOG_INFO(Core, "Battlefront's flight controls {}",
+                         done ? "are ready for the flight stick" : "are of an unknown version");
+            }
+#endif
         }
     }
 

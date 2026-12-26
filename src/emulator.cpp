@@ -729,7 +729,7 @@ void Emulator::Run(std::filesystem::path file, std::vector<std::string> args,
                                                    EmulatorSettings.GetWindowHeight(), controllers,
                                                    window_title);
 #ifdef _WIN32
-    Input::FlightStick::Start();
+    Input::FlightStick::Start(id);
 #endif
 
     g_window = window.get();

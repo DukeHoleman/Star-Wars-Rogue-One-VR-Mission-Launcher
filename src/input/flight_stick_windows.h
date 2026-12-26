@@ -22,6 +22,7 @@
 #include "common/path_util.h"
 #include "common/singleton.h"
 #include "common/thread.h"
+#include "core/battlefront_flight.h"
 #include "input/controller.h"
 #include "input/flight_stick.h"
 #include "input/pad_source.h"
@@ -126,7 +127,7 @@ inline void Run(Settings settings) {
             }
             Reading first;
             Read(*device, first);
-            counted = Play(settings, first);
+            counted = Play(settings, first, dead_zone[0]);
             failures = 0;
             present = true;
             LOG_INFO(Input, "Flight stick {:04x}:{:04x} connected: {} axes, {} buttons",
@@ -139,6 +140,7 @@ inline void Run(Settings settings) {
                 LOG_WARNING(Input, "The flight stick is gone");
                 device.reset();
                 present = false;
+                energy = -1.0f;
                 Send(*controller, AtRest(), sent, false);
                 sent = AtRest();
             }
@@ -155,7 +157,8 @@ inline void Run(Settings settings) {
             controller->ConnectController(nullptr);
             all = true;
         }
-        const PadState state = Play(settings, reading);
+        const PadState state = Play(settings, reading, dead_zone[0]);
+        energy = EnergyOf(settings, reading);
         if (Used(counted, state)) {
             const double now = std::chrono::duration<double>(
                                    std::chrono::steady_clock::now().time_since_epoch())
@@ -176,8 +179,8 @@ inline void Run(Settings settings) {
     }
 }
 
-/// Once a title's window is there.
-inline void Start() {
+/// Once a title's window is there, before the title itself is loaded.
+inline void Start(std::string_view title) {
     static bool started = false;
     if (started) {
         return;
@@ -190,6 +193,19 @@ inline void Start() {
     }
     const Settings settings = ParseSettings(file);
     if (settings.on && settings.vendor != 0) {
+        if (title == "CUSA00640" && (settings.no_dead_zone || settings.direct_throttle)) {
+            Core::BattlefrontFlight::hooks = {
+                [](u64 from, void* to, u64 size) {
+                    SIZE_T copied = 0;
+                    return ReadProcessMemory(GetCurrentProcess(),
+                                             reinterpret_cast<const void*>(from), to, size,
+                                             &copied) != 0 &&
+                           copied == size;
+                },
+                [](const char* what, u64 address) {
+                    LOG_INFO(Input, "{} ({:#x})", what, address);
+                }};
+        }
         std::thread{Run, settings}.detach();
     }
 }

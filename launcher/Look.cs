@@ -346,7 +346,9 @@ namespace RogueOneVr
     /// <summary>A list to choose one thing from.</summary>
     class Choice : Drawn
     {
-        readonly Item[] items;
+        Item[] items;
+        /// <summary>When the player chooses, not when a program does.</summary>
+        public Action Chosen2 = delegate { };
         readonly Font small = Look.Make(8.5f, FontStyle.Regular);
         int at;
 
@@ -357,6 +359,8 @@ namespace RogueOneVr
             AccessibleRole = AccessibleRole.ComboBox;
             Font = Look.Make(11.5f, FontStyle.Bold);
         }
+
+        public void Fill(Item[] list, int index) { items = list; Index = index; }
 
         public int Index { get { return at; } set { at = Math.Max(0, Math.Min(items.Length - 1, value)); AccessibleDescription = items[at].Text; Invalidate(); } }
         public string Value { get { return items[at].Value; } set { for (int i = 0; i < items.Length; i++) if (items[i].Value == value) Index = i; } }
@@ -390,7 +394,7 @@ namespace RogueOneVr
                 t.AutoSize = false;
                 t.Size = new Size(Width - 3, m.Font.Height + 15);
                 t.TextAlign = ContentAlignment.MiddleLeft;
-                t.Click += delegate { RogueOneVr.Click.Press(); Index = me; };
+                t.Click += delegate { RogueOneVr.Click.Press(); Index = me; Chosen2(); };
                 t.MouseEnter += delegate { RogueOneVr.Click.Play(); };
                 m.Items.Add(t);
             }
@@ -409,11 +413,17 @@ namespace RogueOneVr
             int old = at;
             if (e.KeyCode == Keys.Up) Index--;
             if (e.KeyCode == Keys.Down) Index++;
-            if (at != old) RogueOneVr.Click.Play();
+            if (at != old) { RogueOneVr.Click.Play(); Chosen2(); }
             base.OnKeyDown(e);
         }
 
-        protected override void OnMouseWheel(MouseEventArgs e) { if (Focused) Index -= Math.Sign(e.Delta); base.OnMouseWheel(e); }
+        protected override void OnMouseWheel(MouseEventArgs e)
+        {
+            int old = at;
+            if (Focused) Index -= Math.Sign(e.Delta);
+            if (at != old) Chosen2();
+            base.OnMouseWheel(e);
+        }
     }
 
     /// <summary>Two things of which one is on.</summary>

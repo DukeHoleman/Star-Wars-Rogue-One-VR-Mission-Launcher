@@ -8,6 +8,8 @@
 //   device=044f:b67b          vendor and product, as the USB device gives them
 //   right_x=X+                a stick's axis: X Y Z R U V, + the same way or - the other way
 //   left_y=Z+                 (a controller's stick is at its greatest to the right and down)
+//   no_dead_zone=1            begin where the title begins to listen
+//   direct_throttle=1         left_y sets the engine and is no stick
 //   r2=B1                     a button, counted from 1, or the hat: HU HR HD HL
 //
 // This part knows nothing of Windows, see flight_stick_windows.h for that.
@@ -29,6 +31,14 @@ namespace Input::FlightStick {
 
 /// Whether one is connected and used, for those who ask whether anything plays the controller.
 inline std::atomic_bool present{false};
+
+/// How far the throttle is forward, 0 to 1, for titles whose engine can be set. Below 0: not used.
+/// (See core/battlefront_flight.h.)
+inline std::atomic<float> energy{-1.0f};
+
+/// The size of the round middle of a stick that the title ignores, and of the cross through it.
+/// The title's own code writes them here.
+alignas(16) inline volatile float dead_zone[2]{0.22f, 0.0f};
 
 constexpr int AxisCount = 6;
 constexpr int NotHeld = -1;
@@ -65,6 +75,8 @@ struct Settings {
     bool on{};
     u16 vendor{};
     u16 product{};
+    bool no_dead_zone{};
+    bool direct_throttle{};
     std::array<Source, PadCount> sources{};
 };
 
@@ -135,6 +147,10 @@ inline Settings ParseSettings(std::istream& in) {
         const std::string_view value = std::string_view{line}.substr(at + 1);
         if (key == "on") {
             settings.on = value == "1";
+        } else if (key == "no_dead_zone") {
+            settings.no_dead_zone = value == "1";
+        } else if (key == "direct_throttle") {
+            settings.direct_throttle = value == "1";
         } else if (key == "device" && value.size() == 9 && value[4] == ':') {
             settings.vendor = hex(value.substr(0, 4));
             settings.product = hex(value.substr(5));
@@ -158,6 +174,32 @@ inline float WithoutMiddle(float value, float middle) {
     return std::copysign((size - middle) / (1.0f - middle), value);
 }
 
+/// Two axes that the title takes for one stick, so that what it does not ignore begins at once.
+inline void BeyondDeadZone(float& x, float& y, float dead_zone_size) {
+    const float size = std::sqrt(x * x + y * y);
+    if (size <= 0.0f || !(dead_zone_size > 0.0f) || dead_zone_size >= 0.9f) {
+        return;
+    }
+    const float wanted = dead_zone_size + (1.0f - dead_zone_size) * std::min(size, 1.0f);
+    x *= wanted / size;
+    y *= wanted / size;
+}
+
+inline float AxisOf(const Source& source, const Reading& reading) {
+    const float value = reading.axes[static_cast<size_t>(source.number)];
+    return source.reversed ? -value : value;
+}
+
+/// How far the throttle is forward, 0 to 1, or -1 if it does not set the engine.
+inline float EnergyOf(const Settings& settings, const Reading& reading) {
+    const Source& throttle = settings.sources[static_cast<size_t>(Pad::LeftY)];
+    if (!settings.direct_throttle || throttle.kind != Source::Kind::Axis) {
+        return -1.0f;
+    }
+    // (Both ends are reached a little early: not every throttle gets there.)
+    return std::clamp(0.5f - AxisOf(throttle, reading) * 0.515f, 0.0f, 1.0f);
+}
+
 inline bool HatHeld(int hat, int side) {
     if (hat < 0 || hat >= 36000) {
         return false;
@@ -167,8 +209,10 @@ inline bool HatHeld(int hat, int side) {
     return away <= 4500; // between two sides both are held
 }
 
-inline PadState Play(const Settings& settings, const Reading& reading) {
+inline PadState Play(const Settings& settings, const Reading& reading,
+                     float dead_zone_size = 0.22f) {
     PadState state = AtRest();
+    std::array<float, PadAxes> sticks{};
     for (size_t i = 0; i < PadCount; ++i) {
         const Source& source = settings.sources[i];
         const auto pad = static_cast<Pad>(i);
@@ -177,17 +221,17 @@ inline PadState Play(const Settings& settings, const Reading& reading) {
         case Source::Kind::None:
             break;
         case Source::Kind::Axis: {
-            float value = reading.axes[static_cast<size_t>(source.number)];
-            value = source.reversed ? -value : value;
+            const float value = AxisOf(source, reading);
             if (is_axis) {
-                // The throttle has a notch in its middle, and a twisted grip never rests well.
-                const float middle = pad == Pad::LeftX ? 0.10f : pad == Pad::LeftY ? 0.08f : 0.04f;
-                value = WithoutMiddle(value, middle);
-                state[i] = std::clamp(static_cast<int>(std::lround(127.5f + value * 127.5f)), 0,
-                                      255);
-                if (value == 0.0f) {
-                    state[i] = 128;
+                if (pad == Pad::LeftY && settings.direct_throttle) {
+                    break;
                 }
+                // The throttle has a notch in its middle, and a twisted grip never rests well.
+                const bool exact = settings.no_dead_zone;
+                const float middle = pad == Pad::LeftX   ? (exact ? 0.06f : 0.10f)
+                                     : pad == Pad::LeftY ? 0.08f
+                                                         : (exact ? 0.012f : 0.04f);
+                sticks[i] = WithoutMiddle(value, middle);
             } else {
                 state[i] = value > 0.5f ? 255 : 0;
             }
@@ -203,6 +247,17 @@ inline PadState Play(const Settings& settings, const Reading& reading) {
             }
             break;
         }
+        }
+    }
+    if (settings.no_dead_zone) {
+        BeyondDeadZone(sticks[0], sticks[1], dead_zone_size);
+        BeyondDeadZone(sticks[2], sticks[3], dead_zone_size);
+    }
+    for (size_t i = 0; i < PadAxes; ++i) {
+        // (A button can play a stick as well, and has set it already.)
+        if (sticks[i] != 0.0f) {
+            state[i] = std::clamp(static_cast<int>(std::lround(127.5f + sticks[i] * 127.5f)), 0,
+                                  255);
         }
     }
     return state;
