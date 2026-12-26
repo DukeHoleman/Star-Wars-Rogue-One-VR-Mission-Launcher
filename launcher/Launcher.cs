@@ -64,7 +64,7 @@ namespace RogueOneVr
         public MainWindow()
         {
             SuspendLayout();
-            AutoScaleDimensions = new SizeF(96f, 96f);
+            AutoScaleDimensions = new SizeF(96f / Look.Zoom, 96f / Look.Zoom);
             AutoScaleMode = AutoScaleMode.Dpi;
             Text = "Rogue One VR Launcher";
             BackColor = Look.Back;

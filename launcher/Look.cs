@@ -32,7 +32,24 @@ namespace RogueOneVr
 
         public static Font Make(float size, FontStyle style)
         {
-            return new Font("Segoe UI", size, style, GraphicsUnit.Point);
+            return new Font("Segoe UI", size * Zoom, style, GraphicsUnit.Point);
+        }
+
+        /// <summary>How much larger everything is than it was laid out, 1000 x 600. Less where the screen is small.</summary>
+        public static readonly float Zoom = Larger();
+
+        static float Larger()
+        {
+            const float most = 1.2f;
+            try
+            {
+                float dots;
+                using (Graphics g = Graphics.FromHwnd(IntPtr.Zero)) dots = g.DpiX / 96f;
+                Size room = Screen.PrimaryScreen.WorkingArea.Size;
+                float fits = Math.Min((room.Width / dots - 20) / 1000f, (room.Height / dots - 44) / 600f);
+                return Math.Max(0.8f, Math.Min(most, fits));
+            }
+            catch (Exception) { return 1f; }
         }
 
         public static Label Label(string text, float size, FontStyle style, Color color)
@@ -345,6 +362,9 @@ namespace RogueOneVr
                 m.Items.Add(t);
             }
             m.Closed += delegate { if (IsHandleCreated) BeginInvoke((Action)delegate { m.Dispose(); }); };
+            // Exactly as wide as the box: Windows adds edges of its own.
+            int over = m.GetPreferredSize(Size.Empty).Width - Width;
+            if (over > 0) foreach (ToolStripItem t in m.Items) t.Width -= over;
             m.Show(this, new Point(0, Height + 2));
             m.Items[at].Select();
         }
