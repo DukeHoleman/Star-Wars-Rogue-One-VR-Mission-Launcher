@@ -7,9 +7,9 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
-using System.Drawing.Drawing2D;
 using System.IO;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using System.Windows.Forms;
@@ -21,216 +21,40 @@ using System.Windows.Forms;
 
 namespace RogueOneVr
 {
-    static class Look
-    {
-        public static readonly Color Back = Color.FromArgb(17, 20, 27);
-        public static readonly Color Card = Color.FromArgb(27, 32, 42);
-        public static readonly Color Field = Color.FromArgb(38, 45, 58);
-        public static readonly Color Text = Color.FromArgb(232, 236, 243);
-        public static readonly Color Dim = Color.FromArgb(152, 162, 179);
-        public static readonly Color Accent = Color.FromArgb(232, 106, 51);
-        public static readonly Color Good = Color.FromArgb(104, 201, 138);
-        public static readonly Color Bad = Color.FromArgb(240, 122, 110);
-
-        public static Font Make(float size, FontStyle style)
-        {
-            return new Font("Segoe UI", size, style, GraphicsUnit.Point);
-        }
-
-        public static Label Label(string text, float size, FontStyle style, Color color)
-        {
-            Label l = new Label();
-            l.Text = text;
-            l.Font = Make(size, style);
-            l.ForeColor = color;
-            l.BackColor = Color.Transparent;
-            l.UseMnemonic = false;
-            return l;
-        }
-
-        public static Button Button(string text, bool main)
-        {
-            Button b = new PlainButton();
-            b.Text = text;
-            b.FlatStyle = FlatStyle.Flat;
-            b.FlatAppearance.BorderSize = 0;
-            b.UseMnemonic = false;
-            b.Cursor = Cursors.Hand;
-            b.Font = Make(main ? 13f : 9.5f, main ? FontStyle.Bold : FontStyle.Regular);
-            b.UseVisualStyleBackColor = false;
-            b.BackColor = main ? Accent : Field;
-            b.ForeColor = main ? Color.White : Text;
-            b.FlatAppearance.MouseOverBackColor = main ? Color.FromArgb(245, 126, 72) : Color.FromArgb(52, 61, 78);
-            b.EnabledChanged += delegate
-            {
-                b.BackColor = b.Enabled ? (main ? Accent : Field) : Color.FromArgb(45, 51, 63);
-                b.ForeColor = b.Enabled ? (main ? Color.White : Text) : Dim;
-            };
-            return b;
-        }
-
-        public static LinkLabel Link(string text)
-        {
-            LinkLabel l = new LinkLabel();
-            l.Text = text;
-            l.AutoSize = true;
-            l.Font = Make(9.5f, FontStyle.Regular);
-            l.LinkColor = l.ActiveLinkColor = l.VisitedLinkColor = Color.FromArgb(126, 176, 240);
-            l.BackColor = Color.Transparent;
-            l.LinkBehavior = LinkBehavior.HoverUnderline;
-            l.UseMnemonic = false;
-            return l;
-        }
-    }
-
-    /// <summary>Its text stays readable while it cannot be pressed.</summary>
-    class PlainButton : Button
-    {
-        protected override void OnPaint(PaintEventArgs e)
-        {
-            if (Enabled) { base.OnPaint(e); return; }
-            using (SolidBrush b = new SolidBrush(BackColor)) e.Graphics.FillRectangle(b, ClientRectangle);
-            TextRenderer.DrawText(e.Graphics, Text, Font, ClientRectangle, Look.Dim, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
-        }
-    }
-
-    /// <summary>A plain progress bar in the colors of the window.</summary>
-    class Bar : Control
-    {
-        double at;
-        public double At { get { return at; } set { at = value; Invalidate(); } }
-        public Bar() { DoubleBuffered = true; }
-        protected override void OnPaint(PaintEventArgs e)
-        {
-            using (SolidBrush b = new SolidBrush(Look.Field)) e.Graphics.FillRectangle(b, ClientRectangle);
-            using (SolidBrush b = new SolidBrush(Look.Accent)) e.Graphics.FillRectangle(b, 0, 0, (int)(Width * at), Height);
-        }
-    }
-
-    /// <summary>One folder to choose, with what is wrong with it.</summary>
-    class FolderRow : Panel
-    {
-        public readonly string Key;
-        public string Found;
-        readonly Func<string, string> find;
-        readonly string missing;
-        readonly bool optional;
-        readonly TextBox box = new TextBox();
-        readonly Label state;
-        public Action Changed = delegate { };
-
-        public FolderRow(string key, string title, string help, bool optional, string missing, Func<string, string> find)
-        {
-            Key = key;
-            this.find = find;
-            this.missing = missing;
-            this.optional = optional;
-            BackColor = Look.Card;
-            Size = new Size(700, 84);
-            Label t = Look.Label(title, 10.5f, FontStyle.Bold, Look.Text);
-            t.SetBounds(14, 7, 380, 21);
-            state = Look.Label("", 9f, FontStyle.Regular, Look.Dim);
-            state.TextAlign = ContentAlignment.TopRight;
-            state.SetBounds(396, 9, 290, 19);
-            Label h = Look.Label(help, 9f, FontStyle.Regular, Look.Dim);
-            h.SetBounds(14, 28, 672, 19);
-            box.BorderStyle = BorderStyle.FixedSingle;
-            box.BackColor = Look.Field;
-            box.ForeColor = Look.Text;
-            box.Font = Look.Make(9.5f, FontStyle.Regular);
-            box.SetBounds(16, 50, 566, 24);
-            box.AccessibleName = title;
-            Button b = Look.Button("Browse...", false);
-            b.SetBounds(592, 49, 94, 26);
-            b.Click += delegate { Browse(); };
-            Controls.AddRange(new Control[] { t, state, h, box, b });
-            box.TextChanged += delegate { Look2(); };
-            AllowDrop = true;
-            box.AllowDrop = true;
-            DragEventHandler over = delegate(object s, DragEventArgs e) { e.Effect = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None; };
-            DragEventHandler drop = delegate(object s, DragEventArgs e)
-            {
-                string[] f = e.Data.GetData(DataFormats.FileDrop) as string[];
-                if (f != null && f.Length > 0) Path = f[0];
-            };
-            foreach (Control c in new Control[] { this, box }) { c.DragEnter += over; c.DragDrop += drop; }
-            Look2();
-        }
-
-        public string Path
-        {
-            get { return Finder.Clean(box.Text); }
-            set { box.Text = value ?? ""; }
-        }
-
-        public bool Ready { get { return Found != null || (optional && Path == ""); } }
-
-        void Look2()
-        {
-            Found = null;
-            if (Path != "")
-                try { Found = find(Path); } catch (Exception) { }
-            if (Found != null) { state.Text = "Found"; state.ForeColor = Look.Good; }
-            else if (Path != "") { state.Text = missing; state.ForeColor = Look.Bad; }
-            else { state.Text = optional ? "Optional" : "Not chosen yet"; state.ForeColor = Look.Dim; }
-            Changed();
-        }
-
-        void Browse()
-        {
-            using (FolderBrowserDialog d = new FolderBrowserDialog())
-            {
-                d.ShowNewFolderButton = false;
-                d.Description = "Choose the folder. You can also paste its path into the box, or drag it onto the window.";
-                if (Directory.Exists(Path)) d.SelectedPath = Path;
-                if (d.ShowDialog(FindForm()) == DialogResult.OK) Path = d.SelectedPath;
-            }
-        }
-    }
-
-    class Size8
-    {
-        public string Scale, Text;
-        public Size8(string scale, string text) { Scale = scale; Text = text; }
-        public override string ToString() { return Text; }
-    }
-
     class MainWindow : Form
     {
-        static readonly Size8[] Sizes =
+        static readonly Item[] Sizes =
         {
-            new Size8("1.0", "1    960 x 1080    As on the PS4"),
-            new Size8("1.2", "2    1152 x 1296"),
-            new Size8("1.4", "3    1344 x 1512    The most the game itself uses"),
-            new Size8("1.5", "4    1440 x 1620"),
-            new Size8("1.7", "5    1632 x 1836"),
-            new Size8("2.0", "6    1920 x 2160    Four times the work of 1"),
-            new Size8("2.5", "7    2400 x 2700    Experimental, needs a strong graphics card"),
-            new Size8("3.0", "8    2880 x 3240    Experimental, needs a very strong graphics card")
+            new Item("1.0", "960 x 1080", "as on the PS4"),
+            new Item("1.2", "1152 x 1296", ""),
+            new Item("1.4", "1344 x 1512", "the game's own best"),
+            new Item("1.5", "1440 x 1620", ""),
+            new Item("1.7", "1632 x 1836", ""),
+            new Item("2.0", "1920 x 2160", "sharp"),
+            new Item("2.5", "2400 x 2700", "experimental"),
+            new Item("3.0", "2880 x 3240", "experimental")
         };
 
         // For testing: places of the mission to begin at. Every next start is at the menu again.
-        static readonly Size8[] Starts =
+        static readonly Item[] Starts =
         {
-            new Size8("FrontEndFlow", "VR menu (normal)"),
-            new Size8("HangarScene", "1  Hangar"),
-            new Size8("LevelStart", "2  Start of the flight"),
-            new Size8("Asteroids", "3  Asteroids"),
-            new Size8("ChaseScene", "4  Chase"),
-            new Size8("BattleScene", "5  Final battle"),
-            new Size8("Epilogue", "6  Ending")
+            new Item("FrontEndFlow", "VR menu", "normal"),
+            new Item("HangarScene", "1  Hangar", ""),
+            new Item("LevelStart", "2  Start of the flight", ""),
+            new Item("Asteroids", "3  Asteroids", ""),
+            new Item("ChaseScene", "4  Chase", ""),
+            new Item("BattleScene", "5  Final battle", ""),
+            new Item("Epilogue", "6  Ending", "")
         };
 
-        readonly Panel setup = new Panel(), play = new Panel();
+        readonly Page setup = new Page(true), play = new Page(false);
         readonly FolderRow game, update, dlc, modules;
-        readonly Button build, start, stopBuild, newVersion;
-        readonly Label step, percent, playNote, versionText, setupTitle;
+        readonly Push build, start, stopBuild, newVersion, back, sound;
+        readonly Label step, percent, playNote, setupTitle, title, under, debugLabel;
         readonly Bar bar = new Bar();
-        readonly ComboBox size = new ComboBox();
-        readonly TextBox player = new TextBox();
-        readonly ComboBox place = new ComboBox();
-        readonly RadioButton headset = new RadioButton(), monitor = new RadioButton();
-        readonly LinkLabel back, logLink;
+        readonly Choice size = new Choice("Resolution for each eye", Sizes), place = new Choice("Start at", Starts);
+        readonly Either screen = new Either("Play on", "VR headset", "Monitor");
+        readonly Entry player = new Entry("Player name", 11.5f);
         readonly Dictionary<string, string> saved = new Dictionary<string, string>();
         Release found;
         Builder builder;
@@ -247,144 +71,154 @@ namespace RogueOneVr
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
-            ClientSize = new Size(740, 640);
-            Stream icon = Assembly.GetExecutingAssembly().GetManifestResourceStream("icon.ico");
+            KeyPreview = true;
+            ClientSize = new Size(1000, 600);
+            Stream icon = Assembly.GetExecutingAssembly().GetManifestResourceStream("window.ico");
             try { if (icon != null) Icon = new Icon(icon); } catch (ArgumentException) { }
 
-            Label name = Look.Label("Rogue One: X-wing VR Mission", 19f, FontStyle.Bold, Look.Text);
-            name.SetBounds(20, 16, 700, 38);
-            Label under = Look.Label("Unofficial launcher. Runs on shadPS4, built on AstroQuest by bigmak94.", 9.5f, FontStyle.Regular, Look.Dim);
-            under.SetBounds(22, 54, 700, 22);
-            versionText = Look.Label("", 9f, FontStyle.Regular, Look.Dim);
-            versionText.SetBounds(22, 612, 380, 20);
-            newVersion = Look.Button("", false);
-            newVersion.SetBounds(500, 604, 220, 28);
-            newVersion.Visible = false;
-            newVersion.Click += delegate { StartUpdate(); };
-
             // ---- Choosing the folders ----
-            setup.SetBounds(0, 84, 740, 514);
-            setupTitle = Look.Label("Choose your own files, then press Build. They are only read, never changed.", 10f, FontStyle.Regular, Look.Text);
-            setupTitle.SetBounds(22, 0, 700, 22);
-            game = new FolderRow("game", "1. Battlefront (PS4)", "The dumped game, CUSA00640. The folder with \"Data\" in it.", false, "No CUSA00640 game here", Finder.Game);
-            update = new FolderRow("update", "2. Update 01.12", "Leave this empty if the update is already in the game's folder.", true, "No update here", Finder.Update);
-            dlc = new FolderRow("dlc", "3. Rogue One: X-wing VR Mission (DLC)", "The add-on's folder, or the \"addcont\" folder it is in.", false, "VR mission not found here", Finder.Dlc);
-            modules = new FolderRow("modules", "4. PS4 system modules", "The \"sys_modules\" folder dumped from your console.", false, "libSceRtc.sprx not found here", Finder.Modules);
-            int y = 28;
+            setup.SetBounds(0, 0, 1000, 600);
+            Label big = Look.Label("Set up", 20f, FontStyle.Bold, Look.Text);
+            big.SetBounds(38, 20, 400, 40);
+            setupTitle = Look.Label("", 10f, FontStyle.Regular, Look.Dim);
+            setupTitle.SetBounds(41, 60, 640, 22);
+            game = new FolderRow("game", "Battlefront (PS4)", "Your dumped game, CUSA00640. The folder with \"Data\" in it.", false, "No CUSA00640 game here", Finder.Game);
+            update = new FolderRow("update", "Update 01.12", "Leave this empty if the update is already in the game's folder.", true, "No update here", Finder.Update);
+            dlc = new FolderRow("dlc", "Rogue One: X-wing VR Mission", "The add-on's folder, or the \"addcont\" folder it is in.", false, "VR mission not found here", Finder.Dlc);
+            modules = new FolderRow("modules", "PS4 system modules", "The \"sys_modules\" folder dumped from your console.", false, "libSceRtc.sprx not found here", Finder.Modules);
+            int y = 92;
             foreach (FolderRow r in new[] { game, update, dlc, modules })
             {
-                r.Location = new Point(20, y);
+                r.Location = new Point(40, y);
                 r.Changed = SetupChanged;
                 setup.Controls.Add(r);
-                y += 92;
+                y += 98;
             }
-            build = Look.Button("Build", true);
-            build.SetBounds(20, 402, 700, 48);
+            build = new Push("Build", Kind.Main);
+            build.SetBounds(40, 490, 500, 54);
             build.Click += delegate { StartBuild(); };
+            back = new Push("Back", Kind.Normal);
+            back.SetBounds(552, 490, 128, 54);
+            back.Click += delegate { ShowPage(false); };
             step = Look.Label("", 10f, FontStyle.Regular, Look.Text);
-            step.SetBounds(20, 402, 470, 22);
-            percent = Look.Label("", 10f, FontStyle.Regular, Look.Text);
+            step.SetBounds(40, 488, 400, 22);
+            percent = Look.Label("", 10f, FontStyle.Bold, Look.Text);
             percent.TextAlign = ContentAlignment.TopRight;
-            percent.SetBounds(500, 402, 100, 22);
-            bar.SetBounds(20, 428, 580, 16);
-            stopBuild = Look.Button("Cancel", false);
-            stopBuild.SetBounds(616, 410, 104, 34);
+            percent.SetBounds(440, 488, 100, 22);
+            bar.SetBounds(40, 516, 500, 14);
+            stopBuild = new Push("Cancel", Kind.Normal);
+            stopBuild.SetBounds(552, 490, 128, 54);
             stopBuild.Click += delegate { stopUpdate = true; if (builder != null) builder.Stop = true; };
-            Label note = Look.Label("The build takes about 10 GB in this folder. You can move the whole folder afterwards.", 9f, FontStyle.Regular, Look.Dim);
-            note.SetBounds(20, 458, 700, 20);
-            back = Look.Link("Back");
-            back.Location = new Point(20, 484);
-            back.LinkClicked += delegate { ShowPage(false); };
-            setup.Controls.AddRange(new Control[] { setupTitle, build, step, percent, bar, stopBuild, note, back });
+            Label note = Look.Label("Takes about 10 GB in the launcher's own folder. Your files are only read, never changed.", 9f, FontStyle.Regular, Look.Dim);
+            note.SetBounds(41, 556, 640, 20);
+            setup.Controls.AddRange(new Control[] { big, setupTitle, build, back, step, percent, bar, stopBuild, note });
 
             // ---- Playing ----
-            play.SetBounds(0, 84, 740, 514);
-            Panel card = new Panel();
-            card.BackColor = Look.Card;
-            card.SetBounds(20, 8, 700, 250);
-            Label l1 = Look.Label("Resolution for each eye", 10.5f, FontStyle.Bold, Look.Text);
-            l1.SetBounds(20, 18, 400, 22);
-            size.DropDownStyle = ComboBoxStyle.DropDownList;
-            size.FlatStyle = FlatStyle.Flat;
-            size.BackColor = Look.Field;
-            size.ForeColor = Look.Text;
-            size.Font = Look.Make(11f, FontStyle.Regular);
-            size.SetBounds(22, 44, 656, 30);
-            size.AccessibleName = "Resolution for each eye";
-            foreach (Size8 s in Sizes) size.Items.Add(s);
-            Label l2 = Look.Label("If the game drops below 60 fps, choose a lower one.", 9f, FontStyle.Regular, Look.Dim);
-            l2.SetBounds(20, 80, 660, 20);
-            Label l3 = Look.Label("Play on", 10.5f, FontStyle.Bold, Look.Text);
-            l3.SetBounds(20, 116, 360, 22);
-            headset.Text = "VR headset";
-            monitor.Text = "Monitor";
-            int x = 22;
-            foreach (RadioButton r in new[] { headset, monitor })
-            {
-                r.Font = Look.Make(11f, FontStyle.Regular);
-                r.ForeColor = Look.Text;
-                r.SetBounds(x, 142, 150, 28);
-                r.CheckedChanged += delegate { ShowHelp(); };
-                x += 160;
-            }
-            Label l4 = Look.Label("Player name", 10.5f, FontStyle.Bold, Look.Text);
-            l4.SetBounds(400, 116, 278, 22);
-            player.BorderStyle = BorderStyle.FixedSingle;
-            player.BackColor = Look.Field;
-            player.ForeColor = Look.Text;
-            player.Font = Look.Make(11f, FontStyle.Regular);
-            player.MaxLength = Player.Longest;
-            player.SetBounds(402, 142, 276, 28);
-            player.AccessibleName = "Player name";
+            play.SetBounds(0, 0, 1000, 600);
+            title = Look.Label("Rogue One VR", 26f, FontStyle.Bold, Look.Text);
+            title.SetBounds(36, 48, 390, 52);
+            under = Look.Label("Unofficial launcher for shadPS4", 9.5f, FontStyle.Regular, Look.Dim);
+            under.SetBounds(41, 102, 360, 20);
+            Label l1 = Look.Label("Resolution for each eye", 9.5f, FontStyle.Regular, Look.Dim);
+            l1.SetBounds(41, 150, 340, 20);
+            size.SetBounds(40, 172, 360, 42);
+            Label l3 = Look.Label("Play on", 9.5f, FontStyle.Regular, Look.Dim);
+            l3.SetBounds(41, 228, 340, 20);
+            screen.SetBounds(40, 250, 360, 42);
+            screen.Changed = ShowHelp;
+            Label l4 = Look.Label("Player name", 9.5f, FontStyle.Regular, Look.Dim);
+            l4.SetBounds(41, 306, 340, 20);
+            player.SetBounds(40, 328, 360, 42);
+            player.Box.MaxLength = Player.Longest;
             playNote = Look.Label("", 9f, FontStyle.Regular, Look.Dim);
-            playNote.SetBounds(20, 176, 660, 62);
-            card.Controls.AddRange(new Control[] { l1, size, l2, l3, headset, monitor, l4, player, playNote });
-            start = Look.Button("Play", true);
-            start.Font = Look.Make(17f, FontStyle.Bold);
-            start.SetBounds(20, 276, 700, 66);
+            playNote.SetBounds(41, 382, 360, 40);
+            start = new Push("PLAY", Kind.Main);
+            start.Font = Look.Make(19f, FontStyle.Bold);
+            start.SetBounds(40, 432, 360, 68);
             start.Click += delegate { StartGame(); };
-            LinkLabel again = Look.Link("Change folders or build again");
-            again.Location = new Point(20, 362);
-            again.LinkClicked += delegate { ShowPage(true); };
-            LinkLabel open = Look.Link("Open this folder");
-            open.Location = new Point(260, 362);
-            open.LinkClicked += delegate { Open(Places.Root); };
-            logLink = Look.Link("Open the log");
-            logLink.Location = new Point(420, 362);
-            logLink.LinkClicked += delegate { if (File.Exists(Places.Log)) Open(Places.Log); else Tell("There is no log yet. Play once first."); };
-            LinkLabel debug = Look.Link("Debug");
-            debug.Location = new Point(560, 362);
-            Label l5 = Look.Label("Start this one time at", 10f, FontStyle.Regular, Look.Text);
-            l5.SetBounds(20, 408, 170, 24);
-            place.DropDownStyle = ComboBoxStyle.DropDownList;
-            place.FlatStyle = FlatStyle.Flat;
-            place.BackColor = Look.Field;
-            place.ForeColor = Look.Text;
-            place.Font = Look.Make(10f, FontStyle.Regular);
-            place.SetBounds(192, 405, 240, 28);
-            place.AccessibleName = "Start at";
-            foreach (Size8 s in Starts) place.Items.Add(s);
-            place.SelectedIndex = 0;
-            l5.Visible = place.Visible = false;
-            debug.LinkClicked += delegate { l5.Visible = place.Visible = !place.Visible; place.SelectedIndex = 0; };
-            play.Controls.AddRange(new Control[] { card, start, again, open, logLink, debug, l5, place });
+            debugLabel = Look.Label("Debug: start this one time at", 9f, FontStyle.Regular, Look.Blue);
+            debugLabel.SetBounds(41, 382, 360, 18);
+            place.Font = Look.Make(9.5f, FontStyle.Regular);
+            place.SetBounds(40, 400, 360, 28);
+            debugLabel.Visible = place.Visible = false;
+            Push again = new Push("Set up", Kind.Quiet), open = new Push("Folder", Kind.Quiet), log = new Push("Log", Kind.Quiet);
+            sound = new Push("", Kind.Quiet);
+            int x = 40;
+            foreach (Push p in new[] { again, open, log, sound })
+            {
+                int w = p == sound ? 116 : p == log ? 64 : 82;
+                p.SetBounds(x, 512, w, 32);
+                x += w + 5;
+            }
+            again.Click += delegate { ShowPage(true); };
+            open.Click += delegate { Open(Places.Root); };
+            log.Click += delegate { if (File.Exists(Places.Log)) Open(Places.Log); else Tell("There is no log yet. Play once first."); };
+            sound.Click += delegate { saved["music"] = MusicOn ? "off" : "on"; ShowSound(); };
+            Label version = Look.Label("Version " + Updater.Current + "   Built on AstroQuest by bigmak94", 8.5f, FontStyle.Regular, Look.Dim);
+            version.SetBounds(41, 562, 400, 20);
+            newVersion = new Push("", Kind.Normal);
+            newVersion.SetBounds(780, 544, 200, 38);
+            newVersion.Visible = false;
+            newVersion.Click += delegate { StartUpdate(); };
+            play.Controls.AddRange(new Control[] { title, under, l1, size, l3, screen, l4, player, playNote, debugLabel, place, start, again, open, log, sound, version, newVersion });
 
-            Controls.AddRange(new Control[] { name, under, setup, play, versionText, newVersion });
+            Controls.AddRange(new Control[] { setup, play });
             ResumeLayout(false);
 
             Read();
-            foreach (FolderRow r in new[] { game, update, dlc, modules }) if (saved.ContainsKey(r.Key)) r.Path = saved[r.Key];
-            size.SelectedIndex = 0;
-            for (int i = 0; i < Sizes.Length; i++) if (Value("resolution") == Sizes[i].Scale) size.SelectedIndex = i;
-            monitor.Checked = Value("play_on") == "monitor";
-            headset.Checked = !monitor.Checked;
-            player.Text = Player.Name;
+            foreach (FolderRow r in new[] { game, update, dlc, modules }) if (saved.ContainsKey(r.Key)) r.Folder = saved[r.Key];
+            size.Value = Value("resolution");
+            screen.Index = Value("play_on") == "monitor" ? 1 : 0;
+            player.Box.Text = Player.Name;
             ShowHelp();
             Working(false);
-            versionText.Text = "Version " + Updater.Current;
             ShowPage(Builder.State() != 2);
-            Shown += delegate { ActiveControl = play.Visible ? (Control)start : build; LookForUpdate(); };
+            Shown += delegate { ActiveControl = play.Visible ? start : build; ShowSound(); LookForUpdate(); };
             FormClosing += Closing2;
+        }
+
+        bool Headset { get { return screen.Index == 0; } }
+        bool MusicOn { get { return Value("music") != "off"; } }
+
+        /// <summary>Ctrl+Shift+D shows where to begin, for testing.</summary>
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            if (e.Control && e.Shift && e.KeyCode == Keys.D && play.Visible)
+            {
+                e.Handled = e.SuppressKeyPress = true;
+                debugLabel.Visible = place.Visible = !place.Visible;
+                playNote.Visible = !place.Visible;
+                place.Index = 0;
+            }
+            base.OnKeyDown(e);
+        }
+
+        [DllImport("dwmapi.dll")]
+        static extern int DwmSetWindowAttribute(IntPtr window, int what, ref int value, int size);
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            // A dark title bar, where Windows has one.
+            int on = 1;
+            try { if (DwmSetWindowAttribute(Handle, 20, ref on, 4) != 0) DwmSetWindowAttribute(Handle, 19, ref on, 4); } catch (Exception) { }
+        }
+
+        string artFrom;
+        void ShowArt()
+        {
+            string built = Path.Combine(Places.Addons, Places.Dlc);
+            string from = File.Exists(Path.Combine(built, "sce_sys", "icon0.png")) ? built : dlc.Found;
+            if (from == artFrom && setup.Art != null) return;
+            artFrom = from;
+            Image art = Look.Art(from);
+            setup.Art = play.Art = art;
+        }
+
+        void ShowSound()
+        {
+            sound.Text = MusicOn ? "Music: on" : "Music: off";
+            if (MusicOn && play.Visible && !running) Music.Play(); else Music.Stop();
         }
 
         string Value(string key) { string v; return saved.TryGetValue(key, out v) ? v : ""; }
@@ -404,9 +238,10 @@ namespace RogueOneVr
 
         void Write()
         {
-            foreach (FolderRow r in new[] { game, update, dlc, modules }) saved[r.Key] = r.Path;
-            saved["resolution"] = ((Size8)size.SelectedItem).Scale;
-            saved["play_on"] = monitor.Checked ? "monitor" : "headset";
+            foreach (FolderRow r in new[] { game, update, dlc, modules }) saved[r.Key] = r.Folder;
+            saved["resolution"] = size.Value;
+            saved["play_on"] = Headset ? "headset" : "monitor";
+            if (Value("music") == "") saved["music"] = "on";
             StringBuilder s = new StringBuilder();
             foreach (KeyValuePair<string, string> p in saved) s.Append(p.Key).Append('=').Append(p.Value).Append("\r\n");
             try { File.WriteAllText(Places.Settings, s.ToString(), new UTF8Encoding(false)); }
@@ -429,25 +264,28 @@ namespace RogueOneVr
             int state = Builder.State();
             setup.Visible = folders;
             play.Visible = !folders;
-            back.Visible = state != 0;
+            back.Visible = state != 0 && !busy;
             setupTitle.Text = state == 1
-                ? "This version of the launcher needs other parts of the game. Press Build once more. Your saves are kept."
-                : "Choose your own files, then press Build. They are only read, never changed.";
+                ? "This version needs other parts of the game. Press Build once more. Your saves are kept."
+                : "Choose your own files, then press Build. It is needed only once.";
             SetupChanged();
+            ShowArt();
+            ShowSound();
         }
 
         void SetupChanged()
         {
-            if (build == null) return;   // still being made
+            if (build == null || modules == null) return;   // still being made
             build.Enabled = !busy && game.Ready && update.Ready && dlc.Ready && modules.Ready;
-            build.Text = build.Enabled || busy ? "Build" : "Choose the folders above first";
+            build.Text = build.Enabled || busy ? "Build" : "Choose the folders first";
+            if (setup.Visible) ShowArt();
         }
 
         void ShowHelp()
         {
-            playNote.Text = headset.Checked
-                ? "Start your headset's software first, and set it to 60 Hz if it can do that.\nHold OPTIONS or press Home to reset the view."
-                : "Right mouse button and drag: look around.  Home: reset the view.\nF8: one eye or both.  F9 / F10: zoom.";
+            playNote.Text = Headset
+                ? "Start your headset's software first, at 60 Hz if it can.\nHold OPTIONS or press Home to reset the view."
+                : "Right mouse button and drag: look around.\nHome: reset the view.  F8: one eye or both.";
         }
 
         void Working(bool on)
@@ -456,7 +294,7 @@ namespace RogueOneVr
             step.Visible = percent.Visible = bar.Visible = stopBuild.Visible = on;
             build.Visible = !on;
             foreach (FolderRow r in new[] { game, update, dlc, modules }) r.Enabled = !on;
-            back.Enabled = !on;
+            back.Visible = !on && Builder.State() != 0;
             newVersion.Enabled = !on;
             SetupChanged();
         }
@@ -515,7 +353,7 @@ namespace RogueOneVr
             Write();
             builder = new Builder();
             builder.Game = game.Found;
-            builder.Update = update.Path == "" ? Finder.UpdateBeside(game.Found) : update.Found;
+            builder.Update = update.Folder == "" ? Finder.UpdateBeside(game.Found) : update.Found;
             builder.Dlc = dlc.Found;
             builder.Modules = modules.Found;
             builder.Report = Progress;
@@ -544,12 +382,12 @@ namespace RogueOneVr
             {
                 if (!File.Exists(Places.Emulator)) throw new UserError("The emulator is missing:\n" + Places.Emulator + "\n\nIf your antivirus removed it, allow it and unzip the launcher again.");
                 byte[] now = File.ReadAllBytes(Places.StartFile);
-                byte[] want = StartSettings.WithScale(now, ((Size8)size.SelectedItem).Scale);
-                want = StartSettings.WithStart(want, ((Size8)place.SelectedItem).Scale);
+                byte[] want = StartSettings.WithScale(now, size.Value);
+                want = StartSettings.WithStart(want, place.Value);
                 if (StartSettings.Sha(now) != StartSettings.Sha(want)) File.WriteAllBytes(Places.StartFile, want);
-                Player.Name = player.Text;
-                player.Text = Player.Name;
-                p = Process.Start(Command(Places.Emulator, Path.Combine(Places.Game, "eboot.bin"), headset.Checked));
+                Player.Name = player.Box.Text;
+                player.Box.Text = Player.Name;
+                p = Process.Start(Command(Places.Emulator, Path.Combine(Places.Game, "eboot.bin"), Headset));
             }
             catch (Exception e)
             {
@@ -558,7 +396,8 @@ namespace RogueOneVr
             }
             running = true;
             start.Enabled = false;
-            start.Text = "Playing...";
+            start.Text = "PLAYING";
+            Music.Stop();
             DateTime began = DateTime.Now;
             Thread t = new Thread((ThreadStart)delegate
             {
@@ -568,8 +407,9 @@ namespace RogueOneVr
                 {
                     running = false;
                     start.Enabled = true;
-                    start.Text = "Play";
-                    place.SelectedIndex = 0;
+                    start.Text = "PLAY";
+                    place.Index = 0;
+                    ShowSound();
                     if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
                     Activate();
                     if (seconds < 15) Tell("The game closed right after it started. \"Open the log\" shows why, in its last lines.");
@@ -641,7 +481,7 @@ namespace RogueOneVr
             else
             {
                 Write();
-                try { if (Builder.State() != 0 && !running) Player.Name = player.Text; } catch (Exception) { }
+                try { if (Builder.State() != 0 && !running) Player.Name = player.Box.Text; } catch (Exception) { }
             }
         }
     }
