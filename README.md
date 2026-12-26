@@ -124,10 +124,9 @@ The mission itself only knows the gamepad. The launcher can have a flight stick 
 3. Click a white box to give something else that job, or **REVERSE** to turn an axis around. Leave *Aim up and down* as it is and reverse the stick in the game's own options instead: otherwise the stick in the cockpit moves the wrong way.
 4. **SAVE** keeps your controls as a profile. Two come with the launcher: *Duke's Default (T.Flight Hotas 4)*, and *Standard*, which any other stick begins with. Check that one before you fly.
 
-| Switch | On | Off |
-|---|---|---|
-| **NO DEAD ZONE** | The stick works from its very middle | The game ignores the first 22% of it, as it does with a gamepad |
-| **DIRECT THROTTLE** | Energy Distribution is always where your throttle is | The throttle makes it rise or fall, as a gamepad's stick does. Keep it in its middle in menus |
+Energy Distribution is always where your throttle is.
+
+**NO DEAD ZONE** makes the stick work from its very middle. Switched off, the game ignores the first 22% of it, as it does with a gamepad.
 
 Both only change what the flight stick does, in memory. No game file is changed, and a gamepad plays as before.
 
