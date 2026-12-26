@@ -7,6 +7,10 @@
 // Each time the title moves it, FloatStateActionEntity keeps it between the two ends that its
 // data gives. There it is set to where the throttle stands. No file of the title is changed.
 //
+// The X-wing of that mission has an input for rolling, which the left stick gives when it is moved
+// sideways, and no code that looks at it: it is steered by forces around its other two axes, and
+// one around the third only brings it back to level. There the missing one is added.
+//
 // The title also ignores the middle of its sticks. How much is noted, so that flight_stick.h can
 // begin beyond it. For a gamepad it can be made smaller instead.
 
@@ -14,6 +18,8 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
+#include <cmath>
 #include <cstring>
 #include <mutex>
 #include <string_view>
@@ -42,7 +48,19 @@ constexpr std::array<u8, 15> DeadZoneCode{
     0xc5, 0xfa, 0x11, 0x45, 0xd4}; // vmovss [rbp-2c], xmm0   the round middle
 constexpr size_t DeadZoneMoved = DeadZoneCode.size();
 
-constexpr size_t RoomNeeded = 0x100;
+// In XWingVRHandlingPhysicsActionEntity::update, where the two forces that level it are applied:
+// call applyTorque(body, &unused, &torque, seconds)
+constexpr std::array<u64, 2> LevelAt{0x577ec5, 0x578049};
+constexpr std::array<std::array<u8, 5>, 2> LevelCode{
+    {{0xe8, 0x06, 0x01, 0xa9, 0x00}, {0xe8, 0x82, 0xff, 0xa8, 0x00}}};
+constexpr u64 ApplyTorqueAt = 0x1007fd0;
+
+// float valueOf(input, action)
+constexpr u64 InputValueAt = 0x514cd0;
+constexpr std::array<u8, 12> InputValueCode{0x48, 0x8d, 0x05, 0xd1, 0xe4, 0x35,
+                                            0x03, 0x31, 0xd2, 0x48, 0x8b, 0x08};
+
+constexpr size_t RoomNeeded = 0x200;
 
 /// What it needs from outside. Set only when something here is wanted: without them nothing of the
 /// title is touched.
@@ -50,6 +68,7 @@ struct Hooks {
     /// Copies memory that may not be there. False if it is not.
     bool (*copy)(u64 from, void* to, u64 size){};
     void (*tell)(const char* what, u64 address){};
+    bool roll{};
 };
 inline Hooks hooks;
 
@@ -145,6 +164,52 @@ inline void Adjust(u8* entity) {
     std::memcpy(entity + 0x40, &value, sizeof(value));
 }
 
+using InputValue = float
+#ifdef _WIN32
+    __attribute__((sysv_abi))
+#endif
+    (*)(const void* input, u32 action);
+inline InputValue input_value;
+
+/// How far the player wants to roll, -1 to 1, to the right.
+inline float RollOf(float value) {
+    // A thumb that pushes the energy up or down is never quite straight. A grip that is twisted
+    // does nothing else.
+    const float middle = Input::FlightStick::stick_plays ? 0.05f : 0.35f;
+    const float size = std::min(std::abs(value), 1.0f);
+    return size <= middle ? 0.0f : std::copysign((size - middle) / (1.0f - middle), value);
+}
+
+/// Before one of the forces that level the X-wing is applied. While the player rolls it gives way,
+/// so that a little holds the ship at an angle and a lot turns it over. The first is there always,
+/// and takes the player's along.
+#ifdef _WIN32
+__attribute__((sysv_abi))
+#endif
+inline void Roll(const u8* entity, const u8* input, float* torque, const float* forward,
+                 u64 second) {
+    const u8* data;
+    std::memcpy(&data, entity + 0x28, sizeof(data));
+    u32 action;
+    float strength;
+    std::memcpy(&action, data + 0x154, sizeof(action));
+    std::memcpy(&strength, data + 0x158, sizeof(strength)); // as strong as it turns
+    const float roll = RollOf(input_value(input, action));
+    if (roll == 0.0f || !std::isfinite(roll)) {
+        return;
+    }
+    static std::atomic_bool told{false};
+    if (!told.exchange(true)) {
+        hooks.tell("The X-wing rolls", reinterpret_cast<u64>(entity));
+    }
+    for (int i = 0; i < 3; ++i) {
+        torque[i] *= 1.0f - std::abs(roll);
+        if (second == 0) {
+            torque[i] += forward[i] * roll * strength;
+        }
+    }
+}
+
 class Writer {
 public:
     explicit Writer(u8* at_) : at{at_} {}
@@ -187,7 +252,7 @@ inline bool Install(u8* base, u8* room) {
     code.Copy(energy, EnergyMoved);
     code.Jump(energy + EnergyMoved);
 
-    u8* const second = room + RoomNeeded / 2;
+    u8* const second = room + 0x80;
     code.at = second;
     code.Bytes(0x50, 0x48, 0xb8); // push rax; mov rax, dead_zone
     code.Address(reinterpret_cast<u64>(Input::FlightStick::dead_zone));
@@ -205,6 +270,36 @@ inline bool Install(u8* base, u8* room) {
     };
     detour(energy, room, EnergyMoved);
     detour(dead_zone, second, DeadZoneMoved);
+
+    if (!hooks.roll) {
+        return true;
+    }
+    if (std::memcmp(base + LevelAt[0], LevelCode[0].data(), LevelCode[0].size()) != 0 ||
+        std::memcmp(base + LevelAt[1], LevelCode[1].data(), LevelCode[1].size()) != 0 ||
+        std::memcmp(base + InputValueAt, InputValueCode.data(), InputValueCode.size()) != 0) {
+        hooks.tell("The X-wing cannot roll in this version", LevelAt[0]);
+        return true;
+    }
+    input_value = reinterpret_cast<InputValue>(base + InputValueAt);
+    for (size_t i = 0; i < LevelAt.size(); ++i) {
+        u8* const at = room + 0x100 + i * 0x80;
+        code.at = at;
+        code.Bytes(0x57, 0x56, 0x52, 0x48, 0x83, 0xec, 0x10); // push rdi, rsi, rdx; sub rsp, 16
+        code.Bytes(0xc5, 0xfa, 0x11, 0x04, 0x24);             // vmovss [rsp], xmm0
+        code.Bytes(0x4c, 0x89, 0xe7);                         // mov rdi, r12
+        code.Bytes(0x49, 0x8d, 0x76, 0x08);                   // lea rsi, [r14+8]
+        code.Bytes(0x48, 0x8d, 0x8d, 0x10, 0xff, 0xff, 0xff); // lea rcx, [rbp-f0]
+        code.Bytes(0x41, 0xb8, i, 0x00, 0x00, 0x00);          // mov r8d, i
+        code.Bytes(0x48, 0xb8);                               // mov rax, Roll
+        code.Address(reinterpret_cast<u64>(&Roll));
+        code.Bytes(0xff, 0xd0);                               // call rax
+        code.Bytes(0xc5, 0xfa, 0x10, 0x04, 0x24);             // vmovss xmm0, [rsp]
+        code.Bytes(0x48, 0x83, 0xc4, 0x10, 0x5a, 0x5e, 0x5f); // add rsp, 16; pop rdx, rsi, rdi
+        code.Jump(base + ApplyTorqueAt);
+        Writer call{base + LevelAt[i]};
+        call.Jump(at);
+        base[LevelAt[i]] = 0xe8; // a call as before
+    }
     return true;
 }
 

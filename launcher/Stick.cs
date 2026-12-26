@@ -176,7 +176,7 @@ namespace RogueOneVr
     class StickSettings
     {
         public const string Dukes = "Duke's Default (T.Flight Hotas 4)", Standard = "Standard";
-        public bool On, GamepadNoDeadZone;
+        public bool On, GamepadNoDeadZone, Roll;
         public string Device = "", Profile = Standard;
         public readonly Dictionary<string, string> Map = new Dictionary<string, string>();
 
@@ -224,6 +224,7 @@ namespace RogueOneVr
                 if (k == "on") On = v == "1";
                 else if (k == "device") Device = v;
                 else if (k == "profile") Profile = v == "Duke's Default" ? Dukes : v;
+                else if (k == "roll") Roll = v == "1";
                 else if (k == "gamepad_no_dead_zone") GamepadNoDeadZone = v == "1";
                 else if (Map.ContainsKey(k)) Map[k] = v;
             }
@@ -248,7 +249,7 @@ namespace RogueOneVr
         public void Save()
         {
             Directory.CreateDirectory(Places.User);
-            File.WriteAllText(PathOf, "on=" + (On ? "1" : "0") + "\r\ndevice=" + Device + "\r\nprofile=" + Profile + "\r\ngamepad_no_dead_zone=" + (GamepadNoDeadZone ? "1" : "0") + "\r\n" + Controls(), new UTF8Encoding(false));
+            File.WriteAllText(PathOf, "on=" + (On ? "1" : "0") + "\r\ndevice=" + Device + "\r\nprofile=" + Profile + "\r\ngamepad_no_dead_zone=" + (GamepadNoDeadZone ? "1" : "0") + "\r\nroll=" + (Roll ? "1" : "0") + "\r\n" + Controls(), new UTF8Encoding(false));
         }
 
         /// <summary>Another device than before: its own profile, unless the player chose one he made.</summary>
@@ -400,7 +401,7 @@ namespace RogueOneVr
     {
         readonly List<StickRow> rows = new List<StickRow>();
         readonly Label under, tell;
-        readonly Push other, middle, keep, drop;
+        readonly Push done, other, middle, roll, keep, drop;
         readonly Choice profile = new Choice("Profile", new[] { new Item("", "", "") });
         readonly Entry name = new Entry("Name of the profile", 10.5f);
         readonly Label profileTitle;
@@ -446,7 +447,7 @@ namespace RogueOneVr
             moves.Controls.Add(hint);
             y += 24;
             y = AxisRow(moves, y, "left_y", "Energy Distribution", "slower", "faster", true, "Put the throttle in its middle, then push it all the way FORWARD");
-            AxisRow(moves, y, "left_x", "Left stick sideways", "left", "right", false, "Twist the stick, or push the rocker, all the way to the RIGHT");
+            AxisRow(moves, y, "left_x", "Roll", "left", "right", false, "Twist the stick, or push the rocker, all the way to the RIGHT");
             string[] names =
             {
                 // As the game's own picture of the gamepad has them. What it leaves out has the button's name.
@@ -472,13 +473,17 @@ namespace RogueOneVr
 
             tell = Look.Label("", 10f, FontStyle.Bold, Look.Text);
             tell.SetBounds(41, 470, 920, 24);
-            Push done = new Push("DONE", Kind.Normal);
+            done = new Push("DONE", Kind.Normal);
             done.SetBounds(40, 520, 80, 40);
             done.Click += delegate { Done(); };
             middle = new Push("", Kind.Normal);
             middle.SetBounds(128, 520, 164, 40);
             middle.Click += delegate { set.GamepadNoDeadZone = !set.GamepadNoDeadZone; Save(); };
             Explain(middle, "For the gamepad's sticks. Off: the game ignores the first 22% of them. On: they work from the middle.");
+            roll = new Push("", Kind.Normal);
+            roll.SetBounds(128, 520, 110, 40);
+            roll.Click += delegate { set.Roll = !set.Roll; Save(); };
+            Explain(roll, "The X-wing can roll, which the original cannot: left stick sideways, or twist the flight stick. Not for a weak stomach.");
             profileTitle = Look.Label("PROFILE", 8.5f, FontStyle.Bold, Look.Text);
             profileTitle.SetBounds(500, 500, 300, 18);
             profile.Font = Look.Make(10f, FontStyle.Bold);
@@ -520,7 +525,7 @@ namespace RogueOneVr
                 Stop();
                 Save();
             };
-            Controls.AddRange(new Control[] { big, under, which, moves, presses, pad, tell, done, middle, profileTitle, profile, name, keep, drop, other });
+            Controls.AddRange(new Control[] { big, under, which, moves, presses, pad, tell, done, middle, roll, profileTitle, profile, name, keep, drop, other });
             clock.Interval = 33;
             clock.Tick += delegate { Tick(); };
             Visible = false;
@@ -677,6 +682,8 @@ namespace RogueOneVr
             profileTitle.Text = changed ? "PROFILE (CHANGED, NOT SAVED)" : "PROFILE";
             profile.Fill(all.ConvertAll(delegate(string p) { return new Item(p, p, ""); }).ToArray(), Math.Max(0, all.IndexOf(set.Profile)));
             pad.Visible = middle.Visible = !set.On;
+            roll.Text = set.Roll ? "ROLL: ON" : "ROLL: OFF";
+            roll.Left = set.On ? middle.Left : middle.Right + (middle.Left - done.Right);
             other.Visible = set.On && devices.Count > 1;
             Name2();
             foreach (StickRow r in rows) if (r.Turn != null) r.Turn.Text = set.Map[r.Key].EndsWith("-") ? "REVERSED" : "REVERSE";

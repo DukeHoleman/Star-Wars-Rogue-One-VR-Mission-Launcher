@@ -132,7 +132,7 @@ inline void Run(Settings settings) {
         if (shared.turn.GamepadUsed()) {
             // What the stick held is let go of, and the engine is the gamepad's.
             energy = -1.0f;
-            SetDeadZone(shared.settings, false);
+            SetPlayer(shared.settings, false);
             Send(*(*Common::Singleton<GameControllers>::Instance())[0], AtRest(), shared.sent,
                  false);
             shared.sent = AtRest();
@@ -168,7 +168,7 @@ inline void Run(Settings settings) {
                 present = false;
                 std::scoped_lock lock{mutex};
                 energy = -1.0f;
-                SetDeadZone(settings, false);
+                SetPlayer(settings, false);
                 Send(*controller, AtRest(), sent, false);
                 sent = AtRest();
             }
@@ -208,7 +208,7 @@ inline void Run(Settings settings) {
             // (The headset's own controllers take turns with both, see PadSource.)
             const bool plays = turn.StickPlays() && !FirstPadSource().HeadsetPlays();
             energy = plays ? EnergyOf(settings, reading) : -1.0f;
-            SetDeadZone(settings, plays);
+            SetPlayer(settings, plays);
         }
         std::this_thread::sleep_for(8ms);
     }
@@ -229,7 +229,7 @@ inline void Start(std::string_view title) {
     const Settings settings = ParseSettings(file);
     const bool stick = settings.on && settings.vendor != 0;
     if (title == "CUSA00640" &&
-        (settings.gamepad_no_dead_zone ||
+        (settings.gamepad_no_dead_zone || settings.roll ||
          (stick && (settings.no_dead_zone || settings.direct_throttle)))) {
         Core::BattlefrontFlight::hooks = {
             [](u64 from, void* to, u64 size) {
@@ -238,8 +238,9 @@ inline void Start(std::string_view title) {
                                          to, size, &copied) != 0 &&
                        copied == size;
             },
-            [](const char* what, u64 address) { LOG_INFO(Input, "{} ({:#x})", what, address); }};
-        SetDeadZone(settings, false);
+            [](const char* what, u64 address) { LOG_INFO(Input, "{} ({:#x})", what, address); },
+            settings.roll};
+        SetPlayer(settings, false);
     }
     if (stick) {
         std::thread{Run, settings}.detach();

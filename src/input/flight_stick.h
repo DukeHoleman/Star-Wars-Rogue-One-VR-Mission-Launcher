@@ -9,6 +9,7 @@
 //   right_x=X+                a stick's axis: X Y Z R U V, + the same way or - the other way
 //   left_y=Z+                 (a controller's stick is at its greatest to the right and down)
 //   gamepad_no_dead_zone=1   for whoever plays with a gamepad, also without a flight stick
+//   roll=1                   Battlefront's X-wing rolls with the left stick sideways, for both
 //   no_dead_zone=1            begin where the title begins to listen
 //   direct_throttle=1         left_y sets the engine and is no stick
 //   r2=B1                     a button, counted from 1, or the hat: HU HR HD HL
@@ -89,6 +90,7 @@ struct Settings {
     u16 product{};
     bool no_dead_zone{};
     bool gamepad_no_dead_zone{};
+    bool roll{};
     bool direct_throttle{};
     std::array<Source, PadCount> sources{};
 };
@@ -164,6 +166,8 @@ inline Settings ParseSettings(std::istream& in) {
             settings.no_dead_zone = value == "1";
         } else if (key == "gamepad_no_dead_zone") {
             settings.gamepad_no_dead_zone = value == "1";
+        } else if (key == "roll") {
+            settings.roll = value == "1";
         } else if (key == "direct_throttle") {
             settings.direct_throttle = value == "1";
         } else if (key == "device" && value.size() == 9 && value[4] == ':') {
@@ -180,9 +184,13 @@ inline Settings ParseSettings(std::istream& in) {
     return settings;
 }
 
+/// Whether the flight stick plays, and not a gamepad.
+inline std::atomic_bool stick_plays{false};
+
 /// Each time it may have changed who plays.
-inline void SetDeadZone(const Settings& settings, bool stick_plays) {
-    dead_zone[2] = settings.gamepad_no_dead_zone && !stick_plays ? GamepadDeadZone : 1.0f;
+inline void SetPlayer(const Settings& settings, bool stick) {
+    stick_plays = stick;
+    dead_zone[2] = settings.gamepad_no_dead_zone && !stick ? GamepadDeadZone : 1.0f;
 }
 
 /// Nothing happens close to the middle, and what is beyond begins at nothing.

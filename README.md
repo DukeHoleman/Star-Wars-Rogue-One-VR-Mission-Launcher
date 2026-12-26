@@ -117,6 +117,8 @@ This is the size the game really draws, not a picture scaled up afterwards. If t
 
 **NO DEAD ZONE** (press **CONTROLS**, with **CONTROLLER** chosen) is for the gamepad only. The game ignores the first 22% of its sticks. Switched on, they work from the middle. If the X-wing then turns by itself, your gamepad's stick is worn: switch it off again.
 
+**ROLL** (also under **CONTROLS**, for the gamepad and the flight stick) lets you roll the X-wing with the left stick sideways, or by twisting a flight stick. The original mission has the input for it but never uses it. A little holds the ship at an angle, all the way turns it over, and when you let go it levels itself again. It is off at first: rolling in VR can make you feel sick.
+
 ### Flight stick
 
 The mission itself only knows the gamepad. The launcher can have a flight stick play the gamepad instead. It was made for the Thrustmaster T.Flight Hotas 4, with its switch on **PC**. Others that Windows shows as a joystick, with up to six axes and 32 buttons, may work too.
