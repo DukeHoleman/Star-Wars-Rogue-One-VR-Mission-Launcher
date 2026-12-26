@@ -8,6 +8,7 @@
 //   device=044f:b67b          vendor and product, as the USB device gives them
 //   right_x=X+                a stick's axis: X Y Z R U V, + the same way or - the other way
 //   left_y=Z+                 (a controller's stick is at its greatest to the right and down)
+//   gamepad_no_dead_zone=1   for whoever plays with a gamepad, also without a flight stick
 //   no_dead_zone=1            begin where the title begins to listen
 //   direct_throttle=1         left_y sets the engine and is no stick
 //   r2=B1                     a button, counted from 1, or the hat: HU HR HD HL
@@ -44,8 +45,12 @@ inline std::atomic<void (*)()> gamepad_used{nullptr};
 inline std::atomic<u32> device_id{0};
 
 /// The size of the round middle of a stick that the title ignores, and of the cross through it.
-/// The title's own code writes them here.
-alignas(16) inline volatile float dead_zone[2]{0.22f, 0.0f};
+/// The title's own code writes them here. The third is how large the first may be: 1 leaves it as
+/// it is. The flight stick begins beyond the title's own, so this is only for the gamepad.
+alignas(16) inline volatile float dead_zone[3]{0.22f, 0.0f, 1.0f};
+
+/// What is left of it for a gamepad. (The emulator has taken away what a worn stick says at rest.)
+constexpr float GamepadDeadZone = 0.02f;
 
 constexpr int AxisCount = 6;
 constexpr int NotHeld = -1;
@@ -83,6 +88,7 @@ struct Settings {
     u16 vendor{};
     u16 product{};
     bool no_dead_zone{};
+    bool gamepad_no_dead_zone{};
     bool direct_throttle{};
     std::array<Source, PadCount> sources{};
 };
@@ -156,6 +162,8 @@ inline Settings ParseSettings(std::istream& in) {
             settings.on = value == "1";
         } else if (key == "no_dead_zone") {
             settings.no_dead_zone = value == "1";
+        } else if (key == "gamepad_no_dead_zone") {
+            settings.gamepad_no_dead_zone = value == "1";
         } else if (key == "direct_throttle") {
             settings.direct_throttle = value == "1";
         } else if (key == "device" && value.size() == 9 && value[4] == ':') {
@@ -170,6 +178,11 @@ inline Settings ParseSettings(std::istream& in) {
         }
     }
     return settings;
+}
+
+/// Each time it may have changed who plays.
+inline void SetDeadZone(const Settings& settings, bool stick_plays) {
+    dead_zone[2] = settings.gamepad_no_dead_zone && !stick_plays ? GamepadDeadZone : 1.0f;
 }
 
 /// Nothing happens close to the middle, and what is beyond begins at nothing.

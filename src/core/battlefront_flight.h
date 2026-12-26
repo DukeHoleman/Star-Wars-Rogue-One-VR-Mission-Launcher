@@ -8,7 +8,7 @@
 // data gives. There it is set to where the throttle stands. No file of the title is changed.
 //
 // The title also ignores the middle of its sticks. How much is noted, so that flight_stick.h can
-// begin beyond it.
+// begin beyond it. For a gamepad it can be made smaller instead.
 
 #pragma once
 
@@ -44,8 +44,8 @@ constexpr size_t DeadZoneMoved = DeadZoneCode.size();
 
 constexpr size_t RoomNeeded = 0x100;
 
-/// What it needs from outside. Set only when a flight stick is to be used: without them nothing of
-/// the title is touched.
+/// What it needs from outside. Set only when something here is wanted: without them nothing of the
+/// title is touched.
 struct Hooks {
     /// Copies memory that may not be there. False if it is not.
     bool (*copy)(u64 from, void* to, u64 size){};
@@ -189,12 +189,13 @@ inline bool Install(u8* base, u8* room) {
 
     u8* const second = room + RoomNeeded / 2;
     code.at = second;
-    code.Copy(dead_zone, DeadZoneMoved);
     code.Bytes(0x50, 0x48, 0xb8); // push rax; mov rax, dead_zone
     code.Address(reinterpret_cast<u64>(Input::FlightStick::dead_zone));
     code.Bytes(0xc5, 0xfa, 0x11, 0x00);       // vmovss [rax], xmm0
     code.Bytes(0xc5, 0xfa, 0x11, 0x48, 0x04); // vmovss [rax+4], xmm1
+    code.Bytes(0xc5, 0xfa, 0x5d, 0x40, 0x08); // vminss xmm0, xmm0, [rax+8]
     code.Bytes(0x58);                         // pop rax
+    code.Copy(dead_zone, DeadZoneMoved);
     code.Jump(dead_zone + DeadZoneMoved);
 
     const auto detour = [](u8* from, const u8* to, size_t moved) {

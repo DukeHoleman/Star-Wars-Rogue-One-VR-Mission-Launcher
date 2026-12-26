@@ -176,7 +176,7 @@ namespace RogueOneVr
     class StickSettings
     {
         public const string Dukes = "Duke's Default (T.Flight Hotas 4)", Standard = "Standard";
-        public bool On, NoDeadZone = true;
+        public bool On, GamepadNoDeadZone;
         public string Device = "", Profile = Standard;
         public readonly Dictionary<string, string> Map = new Dictionary<string, string>();
 
@@ -212,7 +212,6 @@ namespace RogueOneVr
         {
             Map.Clear();
             foreach (string l in name == Dukes ? Hotas4 : Others) Map[l.Substring(0, l.IndexOf('='))] = l.Substring(l.IndexOf('=') + 1);
-            NoDeadZone = true;
         }
 
         void Take(string path)
@@ -225,7 +224,7 @@ namespace RogueOneVr
                 if (k == "on") On = v == "1";
                 else if (k == "device") Device = v;
                 else if (k == "profile") Profile = v == "Duke's Default" ? Dukes : v;
-                else if (k == "no_dead_zone") NoDeadZone = v == "1";
+                else if (k == "gamepad_no_dead_zone") GamepadNoDeadZone = v == "1";
                 else if (Map.ContainsKey(k)) Map[k] = v;
             }
         }
@@ -241,7 +240,7 @@ namespace RogueOneVr
 
         string Controls()
         {
-            StringBuilder b = new StringBuilder("no_dead_zone=" + (NoDeadZone ? "1" : "0") + "\r\ndirect_throttle=1\r\n");
+            StringBuilder b = new StringBuilder("no_dead_zone=1\r\ndirect_throttle=1\r\n");
             foreach (KeyValuePair<string, string> p in Map) b.Append(p.Key).Append('=').Append(p.Value).Append("\r\n");
             return b.ToString();
         }
@@ -249,7 +248,7 @@ namespace RogueOneVr
         public void Save()
         {
             Directory.CreateDirectory(Places.User);
-            File.WriteAllText(PathOf, "on=" + (On ? "1" : "0") + "\r\ndevice=" + Device + "\r\nprofile=" + Profile + "\r\n" + Controls(), new UTF8Encoding(false));
+            File.WriteAllText(PathOf, "on=" + (On ? "1" : "0") + "\r\ndevice=" + Device + "\r\nprofile=" + Profile + "\r\ngamepad_no_dead_zone=" + (GamepadNoDeadZone ? "1" : "0") + "\r\n" + Controls(), new UTF8Encoding(false));
         }
 
         /// <summary>Another device than before: its own profile, unless the player chose one he made.</summary>
@@ -257,7 +256,7 @@ namespace RogueOneVr
         {
             bool own = Profile != "" && !IsBuiltIn(Profile);
             string was = BuiltIn(Device);
-            bool first = Device == "" && !Exists;
+            bool first = Device == "";
             Device = device;
             if (!own && (first || was != BuiltIn(device))) UseProfile(BuiltIn(device));
         }
@@ -420,6 +419,8 @@ namespace RogueOneVr
 
         const string Free = "Move the stick and press its buttons to see what they do. Click a white box to change it.";
 
+        const string Own = "These are the game's own controls.";
+
         public StickPage() : base(true)
         {
             Label big = Look.Label("Controls", 20f, FontStyle.Bold, Look.Text);
@@ -476,8 +477,8 @@ namespace RogueOneVr
             done.Click += delegate { Done(); };
             middle = new Push("", Kind.Normal);
             middle.SetBounds(128, 520, 164, 40);
-            middle.Click += delegate { set.NoDeadZone = !set.NoDeadZone; Save(); };
-            Explain(middle, "Off: the game ignores the first 22% of the stick. On: the stick works from its very middle.");
+            middle.Click += delegate { set.GamepadNoDeadZone = !set.GamepadNoDeadZone; Save(); };
+            Explain(middle, "For the gamepad's sticks. Off: the game ignores the first 22% of them. On: they work from the middle.");
             profileTitle = Look.Label("PROFILE", 8.5f, FontStyle.Bold, Look.Text);
             profileTitle.SetBounds(500, 500, 300, 18);
             profile.Font = Look.Make(10f, FontStyle.Bold);
@@ -529,7 +530,7 @@ namespace RogueOneVr
         void Explain(Push p, string words)
         {
             p.MouseEnter += delegate { if (waiting == null && !naming) tell.Text = words; };
-            p.MouseLeave += delegate { if (waiting == null && !naming) tell.Text = Free; };
+            p.MouseLeave += delegate { if (waiting == null && !naming) tell.Text = set.On ? Free : Own; };
         }
 
         void Keep()
@@ -665,17 +666,17 @@ namespace RogueOneVr
 
         void ShowAll()
         {
-            moves.Visible = presses.Visible = middle.Visible = profileTitle.Visible = keep.Visible = set.On;
+            moves.Visible = presses.Visible = profileTitle.Visible = keep.Visible = set.On;
             profile.Visible = set.On && !naming;
             name.Visible = set.On && naming;
             drop.Visible = set.On && (naming || !set.Fixed);
             drop.Text = naming ? "CANCEL" : "DELETE";
-            middle.Text = set.NoDeadZone ? "NO DEAD ZONE: ON" : "NO DEAD ZONE: OFF";
+            middle.Text = set.GamepadNoDeadZone ? "NO DEAD ZONE: ON" : "NO DEAD ZONE: OFF";
             List<string> all = StickSettings.Profiles();
             bool changed = set.Differs();
             profileTitle.Text = changed ? "PROFILE (CHANGED, NOT SAVED)" : "PROFILE";
             profile.Fill(all.ConvertAll(delegate(string p) { return new Item(p, p, ""); }).ToArray(), Math.Max(0, all.IndexOf(set.Profile)));
-            pad.Visible = !set.On;
+            pad.Visible = middle.Visible = !set.On;
             other.Visible = set.On && devices.Count > 1;
             Name2();
             foreach (StickRow r in rows) if (r.Turn != null) r.Turn.Text = set.Map[r.Key].EndsWith("-") ? "REVERSED" : "REVERSE";
@@ -700,7 +701,7 @@ namespace RogueOneVr
             bool was = waiting != null || naming;
             waiting = null;
             naming = false;
-            tell.Text = set.On ? Free : "These are the game's own controls.";
+            tell.Text = set.On ? Free : Own;
             tell.ForeColor = Look.Dim;
             ShowAll();
             return was;

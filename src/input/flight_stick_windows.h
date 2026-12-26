@@ -118,17 +118,21 @@ inline void Run(Settings settings) {
     // (Never destroyed: the gamepad's side may ask until the very end.)
     struct Shared {
         std::mutex mutex;
+        Settings settings;
         Turn turn;
         PadState sent = AtRest();
     };
-    static Shared& shared = *new Shared{.turn = Turn{settings}};
-    auto& [mutex, turn, sent] = shared;
+    static Shared& shared = *new Shared{.settings = settings, .turn = Turn{settings}};
+    auto& mutex = shared.mutex;
+    auto& turn = shared.turn;
+    auto& sent = shared.sent;
     device_id = static_cast<u32>(settings.vendor) << 16 | settings.product;
     gamepad_used = [] {
         std::scoped_lock lock{shared.mutex};
         if (shared.turn.GamepadUsed()) {
             // What the stick held is let go of, and the engine is the gamepad's.
             energy = -1.0f;
+            SetDeadZone(shared.settings, false);
             Send(*(*Common::Singleton<GameControllers>::Instance())[0], AtRest(), shared.sent,
                  false);
             shared.sent = AtRest();
@@ -164,6 +168,7 @@ inline void Run(Settings settings) {
                 present = false;
                 std::scoped_lock lock{mutex};
                 energy = -1.0f;
+                SetDeadZone(settings, false);
                 Send(*controller, AtRest(), sent, false);
                 sent = AtRest();
             }
@@ -201,9 +206,9 @@ inline void Run(Settings settings) {
                 sent = state;
             }
             // (The headset's own controllers take turns with both, see PadSource.)
-            energy = turn.StickPlays() && !FirstPadSource().HeadsetPlays()
-                         ? EnergyOf(settings, reading)
-                         : -1.0f;
+            const bool plays = turn.StickPlays() && !FirstPadSource().HeadsetPlays();
+            energy = plays ? EnergyOf(settings, reading) : -1.0f;
+            SetDeadZone(settings, plays);
         }
         std::this_thread::sleep_for(8ms);
     }
@@ -222,20 +227,21 @@ inline void Start(std::string_view title) {
         return;
     }
     const Settings settings = ParseSettings(file);
-    if (settings.on && settings.vendor != 0) {
-        if (title == "CUSA00640" && (settings.no_dead_zone || settings.direct_throttle)) {
-            Core::BattlefrontFlight::hooks = {
-                [](u64 from, void* to, u64 size) {
-                    SIZE_T copied = 0;
-                    return ReadProcessMemory(GetCurrentProcess(),
-                                             reinterpret_cast<const void*>(from), to, size,
-                                             &copied) != 0 &&
-                           copied == size;
-                },
-                [](const char* what, u64 address) {
-                    LOG_INFO(Input, "{} ({:#x})", what, address);
-                }};
-        }
+    const bool stick = settings.on && settings.vendor != 0;
+    if (title == "CUSA00640" &&
+        (settings.gamepad_no_dead_zone ||
+         (stick && (settings.no_dead_zone || settings.direct_throttle)))) {
+        Core::BattlefrontFlight::hooks = {
+            [](u64 from, void* to, u64 size) {
+                SIZE_T copied = 0;
+                return ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<const void*>(from),
+                                         to, size, &copied) != 0 &&
+                       copied == size;
+            },
+            [](const char* what, u64 address) { LOG_INFO(Input, "{} ({:#x})", what, address); }};
+        SetDeadZone(settings, false);
+    }
+    if (stick) {
         std::thread{Run, settings}.detach();
     }
 }

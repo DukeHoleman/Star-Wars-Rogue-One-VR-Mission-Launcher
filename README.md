@@ -115,6 +115,8 @@ This is the size the game really draws, not a picture scaled up afterwards. If t
 | F8 | Both eyes or one (picture on the monitor) |
 | F9 / F10 | Zoom out / in (picture on the monitor) |
 
+**NO DEAD ZONE** (press **CONTROLS**, with **CONTROLLER** chosen) is for the gamepad only. The game ignores the first 22% of its sticks. Switched on, they work from the middle. If the X-wing then turns by itself, your gamepad's stick is worn: switch it off again.
+
 ### Flight stick
 
 The mission itself only knows the gamepad. The launcher can have a flight stick play the gamepad instead. It was made for the Thrustmaster T.Flight Hotas 4, with its switch on **PC**. Others that Windows shows as a joystick, with up to six axes and 32 buttons, may work too.
@@ -124,11 +126,7 @@ The mission itself only knows the gamepad. The launcher can have a flight stick 
 3. Click a white box to give something else that job, or **REVERSE** to turn an axis around. Leave *Aim up and down* as it is and reverse the stick in the game's own options instead: otherwise the stick in the cockpit moves the wrong way.
 4. **SAVE** keeps your controls as a profile. Two come with the launcher: *Duke's Default (T.Flight Hotas 4)*, and *Standard*, which any other stick begins with. Check that one before you fly.
 
-Energy Distribution is always where your throttle is.
-
-**NO DEAD ZONE** makes the stick work from its very middle. Switched off, the game ignores the first 22% of it, as it does with a gamepad.
-
-Both only change what the flight stick does, in memory. No game file is changed, and a gamepad plays as before.
+The stick works from its very middle, and Energy Distribution is always where your throttle is. Both are done in memory: no game file is changed.
 
 A gamepad can stay connected. Whichever you used last plays, and it switches while you fly: with the gamepad, its left stick sets Energy Distribution as usual, and once you move the flight stick or its throttle, that is in charge again.
 
