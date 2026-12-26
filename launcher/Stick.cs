@@ -102,6 +102,16 @@ namespace RogueOneVr
             return all;
         }
 
+        public const string Generic = "Flight Stick";
+
+        /// <summary>Names that any device could have, like "USB Joystick".</summary>
+        public static bool SaysNothing(string name)
+        {
+            foreach (string w in name.ToLowerInvariant().Split(' ', '-', '_', '(', ')', '.', ','))
+                if (w != "" && Array.IndexOf(new[] { "usb", "joystick", "stick", "flight", "generic", "hid", "pc", "game", "controller", "device", "driver", "microsoft", "compliant", "for", "windows" }, w) < 0) return false;
+            return true;
+        }
+
         static string NameOf(Caps c)
         {
             string key = "System\\CurrentControlSet\\Control\\MediaProperties\\PrivateProperties\\Joystick\\OEM\\VID_" + c.Vendor.ToString("X4") + "&PID_" + c.Product.ToString("X4");
@@ -111,7 +121,7 @@ namespace RogueOneVr
                     using (RegistryKey k = root.OpenSubKey(key))
                     {
                         string name = k == null ? null : k.GetValue("OEMName") as string;
-                        if (!string.IsNullOrEmpty(name)) return name.Trim();
+                        if (!string.IsNullOrEmpty(name) && !SaysNothing(name)) return name.Trim();
                     }
                 }
                 catch (Exception) { }
@@ -124,7 +134,7 @@ namespace RogueOneVr
                 case 0x044f0402: return "HOTAS Warthog";
                 case 0x046dc215: return "Extreme 3D Pro";
             }
-            return "Flight stick " + c.Vendor.ToString("X4") + ":" + c.Product.ToString("X4");
+            return Generic;
         }
 
         static float Part(uint value, uint low, uint high)

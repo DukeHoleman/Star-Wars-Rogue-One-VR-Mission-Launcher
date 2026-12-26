@@ -289,7 +289,8 @@ namespace RogueOneVr
         {
             bool ready = StickSettings.Exists, on = ready && StickSettings.Load().On;
             stick.Visible = !place.Visible && (on || (stickThere != null && !ready));
-            stick.Text = stickThere == null ? "The flight stick is not connected" : on ? "Flight stick: " + stickThere.Name : "Flight stick found: " + stickThere.Name + ". Set it up";
+            string named = stickThere == null || stickThere.Name == Sticks.Generic ? "" : ": " + stickThere.Name;
+            stick.Text = stickThere == null ? "The flight stick is not connected" : on ? "Playing with the flight stick" + named : "Flight stick found" + named + ". Set it up";
         }
 
         void SwitchMusic() { saved["music"] = MusicOn ? "off" : "on"; ShowSound(); }
