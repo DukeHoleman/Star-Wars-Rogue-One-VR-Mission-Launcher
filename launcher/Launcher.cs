@@ -158,7 +158,7 @@ namespace RogueOneVr
             debugLabel.Visible = place.Visible = screen.Visible = false;
             Push again = new Push("SET UP", Kind.Normal), open = new Push("FOLDER", Kind.Normal), log = new Push("LOG", Kind.Normal), controls = new Push("CONTROLS", Kind.Normal);
             sound = new Push("", Kind.Normal);
-            sound.SetBounds(768, 552, 116, 32);
+            sound.SetBounds(864, 552, 116, 32);
             controls.Click += delegate { ShowFlight(false); };
             int x = 40;
             foreach (Push p in new[] { again, open, log, controls })
@@ -179,11 +179,11 @@ namespace RogueOneVr
             project.SetBounds(290, 551, 150, 20);
             check.SetBounds(126, 551, 156, 20);
             check.Click += delegate { if (found != null) StartUpdate(); else LookForUpdate(true); };
-            Push thanks = new Push("CREDITS", Kind.Normal);
-            thanks.SetBounds(892, 552, 88, 32);
+            Link thanks = new Link("Credits", 8.5f, FontStyle.Regular);
+            thanks.SetBounds(448, 551, 60, 20);
             thanks.Click += delegate { ShowCredits(); };
             newVersion = new Push("", Kind.Normal);
-            newVersion.SetBounds(600, 552, 160, 32);
+            newVersion.SetBounds(696, 552, 160, 32);
             newVersion.Visible = false;
             newVersion.Click += delegate { StartUpdate(); };
             play.Controls.AddRange(new Control[] { stick, title, l1, size, l4, player, vr, playNote, debugLabel, place, screen, start, again, open, log, controls, sound, version, yours2, check, project, newVersion, thanks });
