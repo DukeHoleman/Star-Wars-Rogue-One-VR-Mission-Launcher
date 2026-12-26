@@ -156,7 +156,7 @@ namespace RogueOneVr
     /// <summary>What does what. Kept in user\flightstick.ini.</summary>
     class StickSettings
     {
-        public bool On = true;
+        public bool On;
         public string Device = "";
         public readonly Dictionary<string, string> Map = new Dictionary<string, string>();
 
@@ -281,7 +281,10 @@ namespace RogueOneVr
     {
         readonly List<StickRow> rows = new List<StickRow>();
         readonly Label under, tell;
-        readonly Push use, other;
+        readonly Push usual, other;
+        readonly Either which = new Either("Play with", "CONTROLLER", "FLIGHT STICK");
+        readonly Card moves = new Card(), presses = new Card(), pad = new Card();
+        bool opening;
         readonly Timer clock = new Timer();
         StickSettings set = StickSettings.Load();
         List<StickDevice> devices = new List<StickDevice>();
@@ -295,12 +298,19 @@ namespace RogueOneVr
 
         public StickPage() : base(true)
         {
-            Label big = Look.Label("Flight stick", 20f, FontStyle.Bold, Look.Text);
+            Label big = Look.Label("Controls", 20f, FontStyle.Bold, Look.Text);
             big.SetBounds(38, 20, 400, 40);
             under = Look.Label("", 10f, FontStyle.Regular, Look.Dim);
-            under.SetBounds(41, 60, 900, 22);
-
-            Card moves = new Card(), presses = new Card();
+            under.SetBounds(41, 60, 440, 22);
+            which.SetBounds(492, 34, 468, 42);
+            which.Changed = delegate
+            {
+                if (opening) return;
+                set.On = which.Index == 1;
+                Stop();
+                Save();
+            };
+            MakePad();
             moves.SetBounds(40, 92, 440, 372);
             presses.SetBounds(492, 92, 468, 372);
             int y = 12;
@@ -333,16 +343,14 @@ namespace RogueOneVr
 
             tell = Look.Label("", 10f, FontStyle.Bold, Look.Text);
             tell.SetBounds(41, 474, 920, 24);
-            Push done = new Push("DONE", Kind.Normal), usual = new Push("DEFAULTS", Kind.Normal);
+            Push done = new Push("DONE", Kind.Normal);
+            usual = new Push("DEFAULTS", Kind.Normal);
             done.SetBounds(40, 510, 160, 44);
             done.Click += delegate { Done(); };
-            use = new Push("", Kind.Normal);
-            use.SetBounds(212, 510, 160, 44);
-            use.Click += delegate { set.On = !set.On; Save(); };
-            usual.SetBounds(384, 510, 128, 44);
+            usual.SetBounds(212, 510, 128, 44);
             usual.Click += delegate { set.Reset(); Stop(); Save(); };
             other = new Push("OTHER DEVICE", Kind.Normal);
-            other.SetBounds(524, 510, 160, 44);
+            other.SetBounds(352, 510, 160, 44);
             other.Click += delegate
             {
                 if (devices.Count < 2 || device == null) return;
@@ -352,10 +360,30 @@ namespace RogueOneVr
                 Stop();
                 Save();
             };
-            Controls.AddRange(new Control[] { big, under, moves, presses, tell, done, use, usual, other });
+            Controls.AddRange(new Control[] { big, under, which, moves, presses, pad, tell, done, usual, other });
             clock.Interval = 33;
             clock.Tick += delegate { Tick(); };
             Visible = false;
+        }
+
+        /// <summary>What the gamepad does, as the game itself tells it.</summary>
+        void MakePad()
+        {
+            pad.SetBounds(40, 92, 920, 372);
+            string[] lines =
+            {
+                "Aim=Right stick", "Energy Distribution=Left stick", "Fire=R2", "Soft Lock=L2 (hold)", "Shield=L1", "Missile=R1", "Boost=\u25B3  Triangle",
+                "Select=\u2715  Cross", "Back=\u25CB  Circle", "Options Menu=OPTIONS", "Reset the view=OPTIONS (hold)", "Shield=Swipe left on the touchpad", "Boost=Swipe up on the touchpad", "Missile=Swipe right on the touchpad"
+            };
+            for (int i = 0; i < lines.Length; i++)
+            {
+                int eq = lines[i].IndexOf('='), x = 24 + i / 7 * 440, y = 18 + i % 7 * 50;
+                Label what = Look.Label(lines[i].Substring(0, eq), 11f, FontStyle.Bold, Look.Text), key = Look.Label(lines[i].Substring(eq + 1), 11f, FontStyle.Regular, Look.Gold);
+                what.SetBounds(x, y, 190, 28);
+                key.SetBounds(x + 196, y, 236, 28);
+                pad.Controls.Add(what);
+                pad.Controls.Add(key);
+            }
         }
 
         Push Chooser(StickRow r, float size)
@@ -400,14 +428,17 @@ namespace RogueOneVr
             return all.Count > 0 ? all[0] : null;
         }
 
-        public void Open()
+        /// <summary>With "stick" the flight stick is chosen at once.</summary>
+        public void Open(bool stick)
         {
-            bool fresh = !StickSettings.Exists;
             set = StickSettings.Load();
             Look2();
-            if (fresh && device != null) set.Device = device.Key;
+            if (stick) set.On = true;
+            opening = true;
+            which.Index = set.On ? 1 : 0;
+            opening = false;
             Stop();
-            if (fresh && device != null) Save(); else ShowAll();
+            if (stick) Save(); else ShowAll();
             clock.Start();
         }
 
@@ -422,8 +453,7 @@ namespace RogueOneVr
             looked = Environment.TickCount;
             devices = Sticks.All();
             device = Pick(devices, set.Device);
-            other.Visible = devices.Count > 1;
-            under.Text = device == null ? "No flight stick is connected. Plug it in, with its switch on PC." : device.Name + (set.Device == device.Key || set.Device == "" ? "" : "  (another one than you set up)");
+            Name2();
         }
 
         void Save()
@@ -432,12 +462,21 @@ namespace RogueOneVr
             try { set.Save(); }
             catch (Exception e) { tell.Text = "This could not be saved: " + e.Message; return; }
             ShowAll();
-            under.Text = device == null ? under.Text : device.Name;
+        }
+
+        void Name2()
+        {
+            under.Text = !set.On ? "The gamepad connected to this PC plays." :
+                device == null ? "No flight stick is connected. Plug it in, with its switch on PC." :
+                device.Name + (set.Device == device.Key || set.Device == "" ? "" : "  (another one than you set up)");
         }
 
         void ShowAll()
         {
-            use.Text = set.On ? "USE IT: ON" : "USE IT: OFF";
+            moves.Visible = presses.Visible = usual.Visible = set.On;
+            pad.Visible = !set.On;
+            other.Visible = set.On && devices.Count > 1;
+            Name2();
             foreach (StickRow r in rows) r.Choose.Text = r == waiting ? "NOW..." : StickSettings.Words(set.Map[r.Key]).ToUpperInvariant();
         }
 
@@ -458,7 +497,7 @@ namespace RogueOneVr
         {
             bool was = waiting != null;
             waiting = null;
-            tell.Text = Free;
+            tell.Text = set.On ? Free : "These are the game's own controls.";
             tell.ForeColor = Look.Dim;
             ShowAll();
             return was;
@@ -476,7 +515,7 @@ namespace RogueOneVr
                     Color c = set.Held(r.Key, n) ? Look.Gold : Look.Dim;
                     if (r.Lamp.Now != c) r.Lamp.Show(r.Lamp.Text, c);
                 }
-            if (waiting == null) return;
+            if (waiting == null || !set.On) return;
             if (n == null || unchecked(now - since) > 15000) { Stop(); return; }
             string found = waiting.Bar != null ? Moved(began, n, waiting.Flipped) : Pressed(began, n);
             if (found == null) return;

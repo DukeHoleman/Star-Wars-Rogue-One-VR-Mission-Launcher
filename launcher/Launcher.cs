@@ -145,7 +145,7 @@ namespace RogueOneVr
             playNote.SetBounds(41, 362, 360, 38);
             stick.SetBounds(41, 404, 360, 20);
             stick.Visible = false;
-            stick.Click += delegate { ShowFlight(); };
+            stick.Click += delegate { ShowFlight(true); };
             vr.SetBounds(41, 338, 360, 22);
             start = new Push("PLAY", Kind.Main);
             start.Font = Look.Make(19f, FontStyle.Bold);
@@ -156,12 +156,14 @@ namespace RogueOneVr
             place.Font = Look.Make(9.5f, FontStyle.Regular);
             place.SetBounds(40, 352, 360, 30);
             debugLabel.Visible = place.Visible = screen.Visible = false;
-            Push again = new Push("SET UP", Kind.Normal), open = new Push("FOLDER", Kind.Normal), log = new Push("LOG", Kind.Normal);
+            Push again = new Push("SET UP", Kind.Normal), open = new Push("FOLDER", Kind.Normal), log = new Push("LOG", Kind.Normal), controls = new Push("CONTROLS", Kind.Normal);
             sound = new Push("", Kind.Normal);
+            sound.SetBounds(768, 552, 116, 32);
+            controls.Click += delegate { ShowFlight(false); };
             int x = 40;
-            foreach (Push p in new[] { again, open, log, sound })
+            foreach (Push p in new[] { again, open, log, controls })
             {
-                int w = p == sound ? 116 : p == log ? 58 : 80;
+                int w = p == controls ? 116 : p == log ? 58 : 80;
                 p.SetBounds(x, 512, w, 32);
                 x += w + (p == again ? 9 : 8);
             }
@@ -172,7 +174,7 @@ namespace RogueOneVr
             Label version = Look.Label("Version " + Updater.Current, 8.5f, FontStyle.Regular, Look.Dim);
             version.SetBounds(41, 553, 80, 18);
             Label yours2 = Look.Label(Yours, 8f, FontStyle.Regular, Look.Dim);
-            yours2.SetBounds(41, 574, 640, 18);
+            yours2.SetBounds(41, 574, 552, 18);
             Link project = new Link("Project page on GitHub", Project, 8.5f, FontStyle.Regular);
             project.SetBounds(290, 551, 150, 20);
             check.SetBounds(126, 551, 156, 20);
@@ -181,10 +183,10 @@ namespace RogueOneVr
             thanks.SetBounds(892, 552, 88, 32);
             thanks.Click += delegate { ShowCredits(); };
             newVersion = new Push("", Kind.Normal);
-            newVersion.SetBounds(704, 552, 180, 32);
+            newVersion.SetBounds(600, 552, 160, 32);
             newVersion.Visible = false;
             newVersion.Click += delegate { StartUpdate(); };
-            play.Controls.AddRange(new Control[] { stick, title, l1, size, l4, player, vr, playNote, debugLabel, place, screen, start, again, open, log, sound, version, yours2, check, project, newVersion, thanks });
+            play.Controls.AddRange(new Control[] { stick, title, l1, size, l4, player, vr, playNote, debugLabel, place, screen, start, again, open, log, controls, sound, version, yours2, check, project, newVersion, thanks });
             MakeCredits();
 
             flight.SetBounds(0, 0, 1000, 600);
@@ -262,9 +264,9 @@ namespace RogueOneVr
             setup.Visible = play.Visible = false;
         }
 
-        void ShowFlight()
+        void ShowFlight(bool stick)
         {
-            flight.Open();
+            flight.Open(stick);
             flight.Visible = true;
             setup.Visible = play.Visible = false;
         }
@@ -285,10 +287,9 @@ namespace RogueOneVr
 
         void ShowStick()
         {
-            stick.Visible = stickThere != null && !place.Visible;
-            if (stickThere == null) return;
-            bool ready = StickSettings.Exists;
-            stick.Text = !ready ? "Flight stick found: " + stickThere.Name + ". Set it up" : "Flight stick: " + stickThere.Name + (StickSettings.Load().On ? "" : " (off)");
+            bool ready = StickSettings.Exists, on = ready && StickSettings.Load().On;
+            stick.Visible = !place.Visible && (on || (stickThere != null && !ready));
+            stick.Text = stickThere == null ? "The flight stick is not connected" : on ? "Flight stick: " + stickThere.Name : "Flight stick found: " + stickThere.Name + ". Set it up";
         }
 
         void SwitchMusic() { saved["music"] = MusicOn ? "off" : "on"; ShowSound(); }

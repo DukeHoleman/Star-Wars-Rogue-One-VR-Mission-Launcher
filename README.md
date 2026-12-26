@@ -119,7 +119,7 @@ This is the size the game really draws, not a picture scaled up afterwards. If t
 
 The mission itself only knows the gamepad. The launcher can have a flight stick play the gamepad instead. It was made for the Thrustmaster T.Flight Hotas 4, with its switch on **PC**. Others that Windows shows as a joystick, with up to six axes and 32 buttons, may work too.
 
-1. Plug it in. The launcher's first page then shows **Flight stick found**. Click it.
+1. Plug it in. In the launcher, press **CONTROLS** and choose **FLIGHT STICK**.
 2. Move the stick and press its buttons to see what they do.
 3. Click a white box to give something else that job, or **REVERSE** to turn an axis around.
 
