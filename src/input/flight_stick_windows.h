@@ -226,10 +226,7 @@ inline void Start(std::string_view title) {
     started = true;
     std::ifstream file{Common::FS::GetUserPath(Common::FS::PathType::UserDir) /
                        "flightstick.ini"};
-    if (!file) {
-        return;
-    }
-    const Settings settings = ParseSettings(file);
+    const Settings settings = file ? ParseSettings(file) : Settings{};
     for (size_t i = 0; i < gamepad_axes.size(); ++i) {
         gamepad_axes[i] = settings.gamepad_axes[i];
     }
@@ -239,9 +236,7 @@ inline void Start(std::string_view title) {
     if (stick) {
         device_id = static_cast<u32>(settings.vendor) << 16 | settings.product;
     }
-    if (title == "CUSA00640" &&
-        (settings.gamepad_no_dead_zone || settings.roll ||
-         (stick && (settings.no_dead_zone || settings.direct_throttle)))) {
+    if (title == "CUSA00640") {
         Core::BattlefrontFlight::hooks = {
             [](u64 from, void* to, u64 size) {
                 SIZE_T copied = 0;
@@ -250,7 +245,9 @@ inline void Start(std::string_view title) {
                        copied == size;
             },
             [](const char* what, u64 address) { LOG_INFO(Input, "{} ({:#x})", what, address); },
-            settings.roll};
+            settings.roll,
+            settings.gamepad_no_dead_zone || settings.roll ||
+                (stick && (settings.no_dead_zone || settings.direct_throttle))};
         SetPlayer(settings, false);
     }
     if (stick) {

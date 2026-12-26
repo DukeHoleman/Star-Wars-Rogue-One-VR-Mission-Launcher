@@ -189,6 +189,8 @@ struct Port {
     u32 stat_objects{0};
     float stat_peak{0.0f};
     float stat_gain{1.0f};
+    float stat_load{0.0f};
+    u32 stat_overloaded{0};
     Limiter limiter;
 };
 

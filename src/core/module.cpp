@@ -381,11 +381,17 @@ void Module::LoadModuleToMemory(u32& max_tls_index) {
             MemoryPatcher::OnGameLoaded();
 #ifdef ARCH_X86_64
             if (BattlefrontFlight::hooks.copy != nullptr) {
-                const bool done = BattlefrontFlight::Install(
-                    reinterpret_cast<u8*>(base_virtual_addr),
-                    reinterpret_cast<u8*>(trampoline_vaddr + TrampolineSize - DetourSize));
-                LOG_INFO(Core, "Battlefront's flight controls {}",
-                         done ? "are ready" : "are of an unknown version");
+                u8* const base = reinterpret_cast<u8*>(base_virtual_addr);
+                u8* const room =
+                    reinterpret_cast<u8*>(trampoline_vaddr + TrampolineSize - DetourSize);
+                if (BattlefrontFlight::hooks.flight) {
+                    const bool done = BattlefrontFlight::Install(base, room);
+                    LOG_INFO(Core, "Battlefront's flight controls {}",
+                             done ? "are ready" : "are of an unknown version");
+                }
+                const bool done = BattlefrontFlight::InstallSound(base, room);
+                LOG_INFO(Core, "Battlefront's sound limit {}",
+                         done ? "is lifted" : "is of an unknown version");
             }
 #endif
         }

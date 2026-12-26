@@ -41,6 +41,7 @@
 
 ### Better sound in big fights
 
+- The game no longer stops voices and other sounds halfway because it thinks the console is too busy.
 - When a lot happens at once, the loudest moments are turned down smoothly instead of being cut off, which could crackle.
 
 ### Coming from 1.0

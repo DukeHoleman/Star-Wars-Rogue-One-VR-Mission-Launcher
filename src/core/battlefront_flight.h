@@ -62,7 +62,32 @@ constexpr u64 InputValueAt = 0x514cd0;
 constexpr std::array<u8, 12> InputValueCode{0x48, 0x8d, 0x05, 0xd1, 0xe4, 0x35,
                                             0x03, 0x31, 0xd2, 0x48, 0x8b, 0x08};
 
-constexpr size_t RoomNeeded = 0x200;
+// The title stops sounds that are playing, voices too, once its own mixing seems to take more than
+// 70% of the time there is for it. That is measured by the clock, with all the waiting an emulator
+// adds, and has little to do with what a PC can do. From a limit of 100 on it never does.
+// vminss xmm5, xmm1 (100), [r11+28] (AudioCoreCpuLoadLimit)
+constexpr u64 SoundLimitAt = 0x8d425d;
+constexpr std::array<u8, 12> SoundLimitCode{0xc4, 0xc1, 0x72, 0x5d, 0x6b, 0x28,
+                                            0xc5, 0xea, 0x5e, 0xd1, 0xc5, 0xf8};
+constexpr size_t SoundLimitMoved = 6;
+
+/// What it measured last: ticks for a block of sound, blocks a second, ticks a second, and the
+/// limit it would have kept to. For the log.
+struct SoundLoad {
+    volatile u32 ticks;
+    volatile float blocks;
+    volatile float ticks_a_second;
+    volatile float limit;
+
+    float Percent() const {
+        return ticks_a_second > 0.0f
+                   ? static_cast<float>(ticks) * blocks / ticks_a_second * 100.0f
+                   : 0.0f;
+    }
+};
+alignas(16) inline SoundLoad sound_load{};
+
+constexpr size_t RoomNeeded = 0x300;
 
 /// What it needs from outside. Set only when something here is wanted: without them nothing of the
 /// title is touched.
@@ -71,6 +96,7 @@ struct Hooks {
     bool (*copy)(u64 from, void* to, u64 size){};
     void (*tell)(const char* what, u64 address){};
     bool roll{};
+    bool flight{true};
 };
 inline Hooks hooks;
 
@@ -255,6 +281,29 @@ public:
 
 /// Puts both detours into the loaded title, if it is the version that is known. "room" has to be
 /// executable and within reach of a near jump.
+/// Keeps the title from dropping sounds. False if its code is not the known one.
+inline bool InstallSound(u8* base, u8* room) {
+    u8* const at = base + SoundLimitAt;
+    if (std::memcmp(at, SoundLimitCode.data(), SoundLimitCode.size()) != 0) {
+        return false;
+    }
+    u8* const to = room + 0x200;
+    Writer code{to};
+    code.Bytes(0x48, 0xb8); // mov rax, sound_load (rax is done with)
+    code.Address(reinterpret_cast<u64>(&sound_load));
+    code.Bytes(0x44, 0x89, 0x10);             // mov [rax], r10d
+    code.Bytes(0xc5, 0xfa, 0x11, 0x60, 0x04); // vmovss [rax+4], xmm4
+    code.Bytes(0xc5, 0xfa, 0x11, 0x50, 0x08); // vmovss [rax+8], xmm2
+    code.Copy(at, SoundLimitMoved);
+    code.Bytes(0xc5, 0xfa, 0x11, 0x68, 0x0c); // vmovss [rax+c], xmm5
+    code.Bytes(0xc5, 0xf8, 0x28, 0xe9);       // vmovaps xmm5, xmm1: 100
+    code.Jump(at + SoundLimitMoved);
+    Writer jump{at};
+    jump.Jump(to);
+    *jump.at = 0x90;
+    return true;
+}
+
 inline bool Install(u8* base, u8* room) {
     u8* const energy = base + EnergyAt;
     u8* const dead_zone = base + DeadZoneAt;

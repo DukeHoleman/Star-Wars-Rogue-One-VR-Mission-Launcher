@@ -9,6 +9,7 @@
 
 #include "common/assert.h"
 #include "common/logging/log.h"
+#include "core/battlefront_flight.h"
 #include "core/libraries/audio/audioout.h"
 #include "core/libraries/audio/audioout_error.h"
 #include "core/libraries/audio3d/audio3d.h"
@@ -748,7 +749,21 @@ static u32 ProcessMixQueue(Port& port) {
     }
     port.limiter.Apply(mix_float, granularity, static_cast<float>(AUDIO3D_SAMPLE_RATE));
     port.stat_gain = std::min(port.stat_gain, port.limiter.gain);
+    const auto& measured = Core::BattlefrontFlight::sound_load;
+    if (const float load = measured.Percent(); load > 0.0f) {
+        port.stat_load = std::max(port.stat_load, load);
+        port.stat_overloaded += load > measured.limit ? 1 : 0;
+    }
     if (++port.stat_entries >= 5625) { // 30 seconds
+        if (port.stat_load > 0.0f) {
+            LOG_INFO(Lib_AudioOut,
+                     "The title measured up to {:.0f}% load for its sound, and {:.0f}% of the time "
+                     "more than the {:.0f}% from which it would drop some ({:.0f} MHz clock)",
+                     port.stat_load, port.stat_overloaded * 100.0f / port.stat_entries,
+                     float(measured.limit), measured.ticks_a_second / 1e6f);
+            port.stat_load = 0.0f;
+            port.stat_overloaded = 0;
+        }
         LOG_INFO(Lib_AudioOut,
                  "3D sound: {} objects at most, {} entries refused, {} holes ({} abrupt, {} "
                  "went on), {} waits, peak "
