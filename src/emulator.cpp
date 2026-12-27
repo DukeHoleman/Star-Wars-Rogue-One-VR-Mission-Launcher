@@ -21,6 +21,7 @@
 #include "common/logging/log.h"
 #include "common/string_util.h"
 #include "common/thread.h"
+#include "core/battlefront_switches.h"
 #include "core/emulator_settings.h"
 #include "core/vr/flat_view.h"
 #include "core/vr/vr_runtime.h"
@@ -338,30 +339,26 @@ static double BattlefrontFlatScale() {
     return std::sqrt(static_cast<double>(width) * height / (960.0 * 1080.0));
 }
 
-/// The largest scale ticked among this title's resolution patches, or 0. A launcher only sends its
-/// patches after the memory is set up, so they are looked up in the file.
-static double BattlefrontScaleInPatches() {
-    double scale = 0.0;
+/// What the player ticked among this title's patches. A launcher only sends the patches when the
+/// title is loaded, which is too late for most of it, so it is looked up in the file.
+static void ReadBattlefrontSwitches() {
+    auto& ticked = Core::BattlefrontSwitches::ticked;
+    ticked = {};
     std::error_code error;
     const auto dir = Common::FS::GetUserPath(Common::FS::PathType::PatchesDir);
     for (const auto& repo : std::filesystem::directory_iterator(dir, error)) {
-        const auto path = repo.path() / "Rogue One VR X-Wing Mission.xml";
+        const auto path = repo.path() / Core::BattlefrontSwitches::FileName;
         pugi::xml_document doc;
         if (!std::filesystem::is_regular_file(path, error) || !doc.load_file(path.c_str())) {
             continue;
         }
+        ticked.found = true;
         for (const auto& patch : doc.child("Patch").children("Metadata")) {
-            // "... Resolution 6 (1920x2160)"
-            const std::string_view name = patch.attribute("Name").value();
-            const size_t open = name.rfind('(');
-            if (std::string_view{patch.attribute("isEnabled").value()} != "true" ||
-                open == std::string_view::npos) {
-                continue;
+            if (std::string_view{patch.attribute("isEnabled").value()} == "true") {
+                ticked.Take(patch.attribute("Name").value());
             }
-            scale = std::max(scale, std::atoi(name.data() + open + 1) / 960.0);
         }
     }
-    return scale;
 }
 
 /// What Star Wars Battlefront's X-wing VR mission needs, so that it can be started from any launcher.
@@ -380,6 +377,16 @@ static void ApplyTitleDefaults(const std::string& id) {
         setenv(name, value, 0);
 #endif
     };
+    ReadBattlefrontSwitches();
+    const auto& ticked = Core::BattlefrontSwitches::ticked;
+    if (ticked.Desktop()) {
+        set_default("SHADPS4_OPENXR", "0");
+        set_default("SHADPS4_VR_FLAT_SIZE",
+                    fmt::format("{}x{}", ticked.desktop_width, ticked.desktop_height).c_str());
+    }
+    if (ticked.frame_rate != 0) {
+        set_default("SHADPS4_VR_FPS", std::to_string(ticked.frame_rate).c_str());
+    }
     // PSVR is always there: a real headset if OpenXR has one, a simulated one on the window if not.
     set_default("SHADPS4_VR", "1");
     set_default("SHADPS4_VR_DEMO", "0");
@@ -573,12 +580,18 @@ void Emulator::Run(std::filesystem::path file, std::vector<std::string> args,
 #endif
             }
         }
-        ApplyBattlefrontMemory(BattlefrontScaleInPatches());
+        const auto& ticked = Core::BattlefrontSwitches::ticked;
+        ApplyBattlefrontMemory(ticked.Desktop() ? BattlefrontFlatScale() : ticked.eye_scale);
     }
     // Switch to configured log
     Common::Log::Switch((!id.empty() && EmulatorSettings.IsLogSeparate()) ? id + ".log"
                                                                           : "shad_log.txt",
                         append_log);
+
+    if (Core::BattlefrontSwitches::ticked.found) {
+        LOG_INFO(Loader, "Ticked among Battlefront's patches: {}",
+                 Core::BattlefrontSwitches::ticked.Text());
+    }
 
     auto guest_eboot_path = "/app0/" + eboot_name.generic_string();
 

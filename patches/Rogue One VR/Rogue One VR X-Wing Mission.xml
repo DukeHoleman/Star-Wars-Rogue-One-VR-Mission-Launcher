@@ -1,14 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Tick one size only. With none ticked the game uses 960x1080, as on the PS4. -->
+<!-- Star Wars Battlefront (CUSA00640, 01.12): Rogue One X-wing VR Mission.
+     With nothing ticked the mission plays as on the PS4: in a headset, 960x1080 for each eye, 60 frames
+     a second, no rolling. Tick one picture size only, for the headset or for the desktop.
+     "Desktop", "Frame Rate", "Roll", "No Dead Zone" and "Head Tilt" are switches of the emulator
+     shadPS4-Rogue_One_VR_Mission.exe, which reads this file. They do nothing in any other. -->
 <Patch>
     <TitleID>
         <ID>CUSA00640</ID>
     </TitleID>
     <Metadata Title="STAR WARS Battlefront"
               Name="Rogue One VR X-Wing Mission Resolution 1 (960x1080)"
-              Note="Tick one size only. As on the PS4."
+              Note="In a headset, for each eye. Tick one picture size only. As on the PS4."
               Author="Battlefront VR"
-              PatchVer="1.0"
+              PatchVer="2.0"
               AppVer="01.12"
               AppElf="eboot.bin"
               isEnabled="false">
@@ -19,9 +23,9 @@
     </Metadata>
     <Metadata Title="STAR WARS Battlefront"
               Name="Rogue One VR X-Wing Mission Resolution 2 (1152x1296)"
-              Note="Tick one size only."
+              Note="In a headset, for each eye. Tick one picture size only."
               Author="Battlefront VR"
-              PatchVer="1.0"
+              PatchVer="2.0"
               AppVer="01.12"
               AppElf="eboot.bin"
               isEnabled="false">
@@ -32,9 +36,9 @@
     </Metadata>
     <Metadata Title="STAR WARS Battlefront"
               Name="Rogue One VR X-Wing Mission Resolution 3 (1344x1512)"
-              Note="Tick one size only. The most the game itself uses."
+              Note="In a headset, for each eye. Tick one picture size only. The most the game itself uses."
               Author="Battlefront VR"
-              PatchVer="1.0"
+              PatchVer="2.0"
               AppVer="01.12"
               AppElf="eboot.bin"
               isEnabled="false">
@@ -45,9 +49,9 @@
     </Metadata>
     <Metadata Title="STAR WARS Battlefront"
               Name="Rogue One VR X-Wing Mission Resolution 4 (1440x1620)"
-              Note="Tick one size only. About a Samsung Odyssey+ panel."
+              Note="In a headset, for each eye. Tick one picture size only. About a Samsung Odyssey+ panel."
               Author="Battlefront VR"
-              PatchVer="1.0"
+              PatchVer="2.0"
               AppVer="01.12"
               AppElf="eboot.bin"
               isEnabled="false">
@@ -58,9 +62,9 @@
     </Metadata>
     <Metadata Title="STAR WARS Battlefront"
               Name="Rogue One VR X-Wing Mission Resolution 5 (1632x1836)"
-              Note="Tick one size only."
+              Note="In a headset, for each eye. Tick one picture size only."
               Author="Battlefront VR"
-              PatchVer="1.0"
+              PatchVer="2.0"
               AppVer="01.12"
               AppElf="eboot.bin"
               isEnabled="false">
@@ -71,9 +75,9 @@
     </Metadata>
     <Metadata Title="STAR WARS Battlefront"
               Name="Rogue One VR X-Wing Mission Resolution 6 (1920x2160)"
-              Note="Tick one size only. Four times the work of 1."
+              Note="In a headset, for each eye. Tick one picture size only. Four times the work of 1."
               Author="Battlefront VR"
-              PatchVer="1.0"
+              PatchVer="2.0"
               AppVer="01.12"
               AppElf="eboot.bin"
               isEnabled="false">
@@ -84,9 +88,9 @@
     </Metadata>
     <Metadata Title="STAR WARS Battlefront"
               Name="Rogue One VR X-Wing Mission Resolution 7 (2400x2700)"
-              Note="Tick one size only. Six times the work of 1. Needs shadPS4-Rogue_One_VR_Mission, for the memory it takes."
+              Note="In a headset, for each eye. Tick one picture size only. Experimental. Six times the work of 1. Needs shadPS4-Rogue_One_VR_Mission.exe, for the memory it takes."
               Author="Battlefront VR"
-              PatchVer="1.0"
+              PatchVer="2.0"
               AppVer="01.12"
               AppElf="eboot.bin"
               isEnabled="false">
@@ -97,15 +101,177 @@
     </Metadata>
     <Metadata Title="STAR WARS Battlefront"
               Name="Rogue One VR X-Wing Mission Resolution 8 (2880x3240)"
-              Note="Tick one size only. Nine times the work of 1. Needs shadPS4-Rogue_One_VR_Mission, for the memory it takes."
+              Note="In a headset, for each eye. Tick one picture size only. Experimental. Nine times the work of 1. Needs shadPS4-Rogue_One_VR_Mission.exe, for the memory it takes."
               Author="Battlefront VR"
-              PatchVer="1.0"
+              PatchVer="2.0"
               AppVer="01.12"
               AppElf="eboot.bin"
               isEnabled="false">
         <PatchList>
             <Line Type="bytes" Address="0x0153632e" Value="00004040"/>
             <Line Type="bytes" Address="0x03611bba" Value="1400"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="STAR WARS Battlefront"
+              Name="Rogue One VR X-Wing Mission Desktop 1 (1280x720)"
+              Note="On the monitor, without a headset. Tick one picture size only. Needs shadPS4-Rogue_One_VR_Mission.exe, newer than version 1.2."
+              Author="Battlefront VR"
+              PatchVer="2.0"
+              AppVer="01.12"
+              AppElf="eboot.bin"
+              isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x0153632e" Value="0000803f"/>
+            <Line Type="bytes" Address="0x03611bba" Value="1400"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="STAR WARS Battlefront"
+              Name="Rogue One VR X-Wing Mission Desktop 2 (1600x900)"
+              Note="On the monitor, without a headset. Tick one picture size only. Needs shadPS4-Rogue_One_VR_Mission.exe, newer than version 1.2."
+              Author="Battlefront VR"
+              PatchVer="2.0"
+              AppVer="01.12"
+              AppElf="eboot.bin"
+              isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x0153632e" Value="0000803f"/>
+            <Line Type="bytes" Address="0x03611bba" Value="1400"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="STAR WARS Battlefront"
+              Name="Rogue One VR X-Wing Mission Desktop 3 (1920x1080)"
+              Note="On the monitor, without a headset. Tick one picture size only. Needs shadPS4-Rogue_One_VR_Mission.exe, newer than version 1.2."
+              Author="Battlefront VR"
+              PatchVer="2.0"
+              AppVer="01.12"
+              AppElf="eboot.bin"
+              isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x0153632e" Value="0000803f"/>
+            <Line Type="bytes" Address="0x03611bba" Value="1400"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="STAR WARS Battlefront"
+              Name="Rogue One VR X-Wing Mission Desktop 4 (2560x1440)"
+              Note="On the monitor, without a headset. Tick one picture size only. Needs shadPS4-Rogue_One_VR_Mission.exe, newer than version 1.2."
+              Author="Battlefront VR"
+              PatchVer="2.0"
+              AppVer="01.12"
+              AppElf="eboot.bin"
+              isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x0153632e" Value="0000803f"/>
+            <Line Type="bytes" Address="0x03611bba" Value="1400"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="STAR WARS Battlefront"
+              Name="Rogue One VR X-Wing Mission Desktop 5 (3200x1800)"
+              Note="On the monitor, without a headset. Tick one picture size only. Experimental. A lot of work for the graphics card. Needs shadPS4-Rogue_One_VR_Mission.exe, newer than version 1.2."
+              Author="Battlefront VR"
+              PatchVer="2.0"
+              AppVer="01.12"
+              AppElf="eboot.bin"
+              isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x0153632e" Value="0000803f"/>
+            <Line Type="bytes" Address="0x03611bba" Value="1400"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="STAR WARS Battlefront"
+              Name="Rogue One VR X-Wing Mission Desktop 6 (3840x2160)"
+              Note="On the monitor, without a headset. Tick one picture size only. Experimental. Even more. Needs shadPS4-Rogue_One_VR_Mission.exe, newer than version 1.2."
+              Author="Battlefront VR"
+              PatchVer="2.0"
+              AppVer="01.12"
+              AppElf="eboot.bin"
+              isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x0153632e" Value="0000803f"/>
+            <Line Type="bytes" Address="0x03611bba" Value="1400"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="STAR WARS Battlefront"
+              Name="Rogue One VR X-Wing Mission Frame Rate 72"
+              Note="For a headset set to 72 Hz. Tick one frame rate only. With none it is 60, as in the original. Needs shadPS4-Rogue_One_VR_Mission.exe, newer than version 1.2."
+              Author="Battlefront VR"
+              PatchVer="2.0"
+              AppVer="01.12"
+              AppElf="eboot.bin"
+              isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x01536335" Value="0000803f"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="STAR WARS Battlefront"
+              Name="Rogue One VR X-Wing Mission Frame Rate 80"
+              Note="For a headset set to 80 Hz. Tick one frame rate only. With none it is 60, as in the original. Needs shadPS4-Rogue_One_VR_Mission.exe, newer than version 1.2."
+              Author="Battlefront VR"
+              PatchVer="2.0"
+              AppVer="01.12"
+              AppElf="eboot.bin"
+              isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x01536335" Value="0000803f"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="STAR WARS Battlefront"
+              Name="Rogue One VR X-Wing Mission Frame Rate 90"
+              Note="For a headset set to 90 Hz, or the desktop. Takes a fast processor. Tick one frame rate only. With none it is 60, as in the original. Needs shadPS4-Rogue_One_VR_Mission.exe, newer than version 1.2."
+              Author="Battlefront VR"
+              PatchVer="2.0"
+              AppVer="01.12"
+              AppElf="eboot.bin"
+              isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x01536335" Value="0000803f"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="STAR WARS Battlefront"
+              Name="Rogue One VR X-Wing Mission Frame Rate 120"
+              Note="For the desktop, with a monitor of at least 120 Hz. Takes a very fast processor. Tick one frame rate only. With none it is 60, as in the original. Needs shadPS4-Rogue_One_VR_Mission.exe, newer than version 1.2."
+              Author="Battlefront VR"
+              PatchVer="2.0"
+              AppVer="01.12"
+              AppElf="eboot.bin"
+              isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x01536335" Value="0000803f"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="STAR WARS Battlefront"
+              Name="Rogue One VR X-Wing Mission Roll"
+              Note="Roll the X-wing with the left stick sideways. The ship then no longer levels itself: hold R3 for one second to level it. Rolling in VR can make you feel sick. Needs shadPS4-Rogue_One_VR_Mission.exe, newer than version 1.2."
+              Author="Battlefront VR"
+              PatchVer="2.0"
+              AppVer="01.12"
+              AppElf="eboot.bin"
+              isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x01536335" Value="0000803f"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="STAR WARS Battlefront"
+              Name="Rogue One VR X-Wing Mission No Dead Zone"
+              Note="A gamepad's sticks work from the middle. The original ignores the first 22%. Untick it if the ship turns by itself. Needs shadPS4-Rogue_One_VR_Mission.exe, newer than version 1.2."
+              Author="Battlefront VR"
+              PatchVer="2.0"
+              AppVer="01.12"
+              AppElf="eboot.bin"
+              isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x01536335" Value="0000803f"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="STAR WARS Battlefront"
+              Name="Rogue One VR X-Wing Mission Head Tilt"
+              Note="For the desktop: your head turns and tips a little to where you steer. Needs shadPS4-Rogue_One_VR_Mission.exe, newer than version 1.2."
+              Author="Battlefront VR"
+              PatchVer="2.0"
+              AppVer="01.12"
+              AppElf="eboot.bin"
+              isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x01536335" Value="0000803f"/>
         </PatchList>
     </Metadata>
 </Patch>

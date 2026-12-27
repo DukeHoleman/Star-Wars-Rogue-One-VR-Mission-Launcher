@@ -24,6 +24,7 @@
 #include "common/singleton.h"
 #include "common/thread.h"
 #include "core/battlefront_flight.h"
+#include "core/battlefront_switches.h"
 #include "input/controller.h"
 #include "input/flight_stick.h"
 #include "input/keyboard_mouse.h"
@@ -206,7 +207,14 @@ inline void Start(std::string_view title) {
     started = true;
     std::ifstream file{Common::FS::GetUserPath(Common::FS::PathType::UserDir) /
                        "flightstick.ini"};
-    const Settings settings = file ? ParseSettings(file) : Settings{};
+    Settings settings = file ? ParseSettings(file) : Settings{};
+    if (const auto& ticked = Core::BattlefrontSwitches::ticked;
+        title == "CUSA00640" && ticked.found) {
+        // From another launcher, which has no such file: only what is ticked there.
+        settings.roll |= ticked.roll;
+        settings.gamepad_no_dead_zone |= ticked.no_dead_zone;
+        settings.head_tilt = ticked.head_tilt || (file.is_open() && settings.head_tilt);
+    }
     for (size_t i = 0; i < gamepad_axes.size(); ++i) {
         gamepad_axes[i] = settings.gamepad_axes[i];
     }

@@ -236,7 +236,27 @@ launcher\build.cmd
 
 Run these in an *x64 Native Tools Command Prompt*. The launcher is built with the compiler that comes with Windows. It expects the emulator beside it as `app\shadPS4-Rogue_One_VR_Mission.exe`, together with `vr-pieces.txt`, `version.txt` and `LICENSE`.
 
-The tools of version 1.0 for shadPS4 QtLauncher are still in `tools` and `patches`. The launcher does not need them.
+## With shadPS4 QtLauncher
+
+You can also play without this launcher, from [shadPS4 QtLauncher](https://github.com/shadps4-emu/shadps4-qtlauncher). It still needs the emulator of this project: the official shadPS4 0.21 has neither a picture for a headset nor the desktop mode, and most of the boxes below are switches of this one.
+
+1. In QtLauncher, add `shadPS4-Rogue_One_VR_Mission.exe` as a version and choose it.
+2. While QtLauncher is open, run `Install-Resolution-Patches.cmd`.
+3. To start at the VR mission's menu, run `Patch-GameFile-to-Boot-to-VR-Mission.cmd`. It changes one settings file of that copy of the game and keeps the original beside it. `-Undo` puts it back.
+4. Right click Battlefront, choose **Cheats / Patches**, then **Patches**, pick the file, tick what you want and save.
+
+| Patch | |
+|---|---|
+| Resolution 1 to 8 | The picture for each eye in a headset, 960x1080 to 2880x3240 |
+| Desktop 1 to 6 | On the monitor, without a headset, 1280x720 to 3840x2160 |
+| Frame Rate 72, 80, 90, 120 | Set the headset or monitor to the same number of Hz |
+| Roll | See **ROLL** above |
+| No Dead Zone | For gamepads |
+| Head Tilt | On the desktop, your head turns a little to where you steer |
+
+Tick one picture size only. With nothing ticked the mission plays as on the PS4: in a headset, 960x1080 for each eye, 60 frames a second, no rolling, and the gamepad's dead zone. What is ticked counts from the next start of the game.
+
+Flight sticks, other keys and other buttons are only set in this project's own launcher.
 
 ## What was changed
 

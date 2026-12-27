@@ -1,4 +1,4 @@
-# Puts the resolution patches where shadPS4 QtLauncher looks for them (right click the game > Cheats / Patches).
+# Puts the patches for the VR mission where shadPS4 QtLauncher looks for them (right click the game > Cheats / Patches).
 param([string]$User)
 $ErrorActionPreference='Stop'
 $from=Join-Path $PSScriptRoot 'patches\Rogue One VR'
@@ -24,4 +24,5 @@ $to=Join-Path $User 'patches\Rogue One VR'
 New-Item -ItemType Directory -Force -Path $to | Out-Null
 Get-ChildItem -LiteralPath $from -File | ForEach-Object {Copy-Item -LiteralPath $_.FullName -Destination $to -Force}
 Write-Host "Added: $to"
-Write-Host 'In QtLauncher: right click Battlefront > Cheats / Patches > Patches, pick the file, tick ONE size, Save.'
+Write-Host 'In QtLauncher: right click Battlefront > Cheats / Patches > Patches, pick the file, tick what you want, Save.'
+Write-Host 'Tick ONE picture size only, for the headset or for the desktop. With nothing ticked it plays as on the PS4.'

@@ -1,5 +1,11 @@
 # What is new
 
+## Next
+
+### New: everything in QtLauncher
+
+- For those who play from shadPS4 QtLauncher: the patch file now has the desktop mode with six sizes, 72, 80, 90 and 120 frames a second, rolling, no dead zone and head tilt, besides the sizes for a headset. With nothing ticked the mission plays as on the PS4. It needs the emulator of this version.
+
 ## 1.2
 
 **Play it without a headset.** Choose **DESKTOP** in the launcher and the mission runs as an ordinary 16:9 game on your monitor, with a gamepad, a flight stick, or keyboard and mouse.
