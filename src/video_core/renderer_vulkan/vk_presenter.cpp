@@ -894,7 +894,8 @@ HmdFrames Presenter::PrepareHmdFrame(std::span<const AmdGpu::Image, 2> eye_textu
     settings.srgb_input = eye_textures[0].GetDataFmt() == AmdGpu::DataFormat::Format8_8_8_8 &&
                           eye_textures[0].GetNumberFmt() == AmdGpu::NumberFormat::Unorm;
     draw_scheduler.InvalidateGraphicsPipeline();
-    pp_pass.RenderEyes(cmdbuf, views, *frame, settings, packed_stereo_mode, inset);
+    pp_pass.RenderEyes(cmdbuf, views, *frame, settings, packed_stereo_mode, inset,
+                       !exported && Core::Vr::Runtime::Instance().GetConfig().flat);
     if (exported) vr_exporter->Finalize(frame, cmdbuf);
     if (local) {
         settings.linear_out = 1;
@@ -1131,7 +1132,8 @@ void Presenter::Present(Frame* frame, bool is_reusing_frame, bool is_game_frame)
                     const int w = arg ? std::atoi(arg) : 0;
                     return (w == 1920 || w == 3072 || w == 4096 || w == 5120) ? w : 0;
                 }();
-                if (vr_sim && mirror_width != 0) {
+                const bool flat = vr_sim && Core::Vr::Runtime::Instance().GetConfig().flat;
+                if (vr_sim && !flat && mirror_width != 0) {
                     SetExpectedGameSize(mirror_width, mirror_width * 9 / 16);
                 } else {
                     SetExpectedGameSize((s32)contentArea.x, (s32)contentArea.y);
@@ -1151,7 +1153,7 @@ void Presenter::Present(Frame* frame, bool is_reusing_frame, bool is_game_frame)
                                          held(ImGuiKey_E) - held(ImGuiKey_Q),
                                          held(ImGuiKey_S) - held(ImGuiKey_W));
                 }
-                if (vr_sim && ImGui::IsKeyPressed(ImGuiKey_F8, false)) {
+                if (vr_sim && !flat && ImGui::IsKeyPressed(ImGuiKey_F8, false)) {
                     eye_mode = (eye_mode + 1) % 3;
                 }
                 if (vr_sim && ImGui::IsKeyPressed(ImGuiKey_Insert, false)) {
@@ -1201,6 +1203,18 @@ void Presenter::Present(Frame* frame, bool is_reusing_frame, bool is_game_frame)
                     const float dy = dx * aspect * (9.0f / 16.0f);
                     ImGui::Image(game_texture, ImVec2(size.x * fraction, size.y * fraction),
                                  ImVec2(centre - dx, 0.5f - dy), ImVec2(centre + dx, 0.5f + dy));
+                } else if (flat && !Libraries::SystemService::IsSplashVisible()) {
+                    // Closer, not wider: more than this the title has not drawn.
+                    static int closer = 100;
+                    if (ImGui::IsKeyPressed(ImGuiKey_F9, false)) {
+                        closer = std::max(closer - 5, 100);
+                    }
+                    if (ImGui::IsKeyPressed(ImGuiKey_F10, false)) {
+                        closer = std::min(closer + 5, 200);
+                    }
+                    const float half = 50.0f / closer;
+                    ImGui::Image(game_texture, size, ImVec2(0.5f - half, 0.5f - half),
+                                 ImVec2(0.5f + half, 0.5f + half));
                 } else {
                     ImGui::Image(game_texture, size);
                 }

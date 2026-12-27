@@ -372,6 +372,7 @@ static void ApplyTitleDefaults(const std::string& id) {
     set_default("SHADPS4_VR_DEMO", "0");
     set_default("SHADPS4_VR_FOLLOW_DISPLAY", "0");
     set_default("SHADPS4_MIRROR_WIDTH", "3072");
+    set_default("SHADPS4_VR_FLAT", "1");
     SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_PS4, "1");
     SDL_SetHint(SDL_HINT_JOYSTICK_ENHANCED_REPORTS, "1");
 

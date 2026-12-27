@@ -370,6 +370,21 @@ public:
     u8* at;
 };
 
+/// Where the title makes the mask that leaves out what the lenses of a headset would not show. It
+/// has a way for views without one, which is always taken from then on.
+inline bool RemoveLensMask(u8* base) {
+    constexpr u64 MaskAt = 0x1364ba8;
+    constexpr std::array<u8, 14> MaskCode{0x41, 0x83, 0xbe, 0x18, 0x0d, 0x00,
+                                          0x00, 0x00, // cmp dword [r14+d18], 0
+                                          0x0f, 0x84, 0x2f, 0x01, 0x00, 0x00}; // je  without a mask
+    if (std::memcmp(base + MaskAt, MaskCode.data(), MaskCode.size()) != 0) {
+        return false;
+    }
+    constexpr std::array<u8, 6> Always{0xe9, 0x30, 0x01, 0x00, 0x00, 0x90}; // jmp; nop
+    std::memcpy(base + MaskAt + 8, Always.data(), Always.size());
+    return true;
+}
+
 /// Puts both detours into the loaded title, if it is the version that is known. "room" has to be
 /// executable and within reach of a near jump.
 inline bool Install(u8* base, u8* room) {

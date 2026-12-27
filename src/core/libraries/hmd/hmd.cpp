@@ -43,7 +43,12 @@ static void FillDeviceInformation(OrbisHmdDeviceInformation* info) {
         info->user_id = UserManagement.GetDefaultUser().user_id;
     }
     info->status = OrbisHmdDeviceStatus::ORBIS_HMD_DEVICE_STATUS_READY;
+    const auto& config = Core::Vr::Runtime::Instance().GetConfig();
     info->device_info.panel_resolution = {PanelWidth, PanelHeight};
+    if (config.flat && config.flat_wide) {
+        // 1280x720 for each eye, about as many pixels as before
+        info->device_info.panel_resolution = {2560, 720};
+    }
     info->device_info.flip_to_display_latency = {FlipToDisplayLatency90Hz,
                                                  FlipToDisplayLatency120Hz};
     // Whether the headset is on the head: always, unless a host knows better.

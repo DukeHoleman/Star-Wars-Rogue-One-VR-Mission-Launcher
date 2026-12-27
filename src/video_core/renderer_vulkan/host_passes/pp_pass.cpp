@@ -298,7 +298,7 @@ void PostProcessingPass::Render(vk::CommandBuffer cmdbuf, vk::ImageView input,
 void PostProcessingPass::RenderEyes(vk::CommandBuffer cmdbuf,
                                      const std::array<vk::ImageView, 2>& inputs, Frame& frame,
                                      Settings settings, u32 packed_stereo_mode,
-                                     const Inset* inset) {
+                                     const Inset* inset, bool one_eye) {
     const vk::RenderingAttachmentInfo attachment{
         .imageView = frame.image_view,
         .imageLayout = vk::ImageLayout::eColorAttachmentOptimal,
@@ -313,8 +313,8 @@ void PostProcessingPass::RenderEyes(vk::CommandBuffer cmdbuf,
     };
     cmdbuf.beginRendering(rendering);
     cmdbuf.bindPipeline(vk::PipelineBindPoint::eGraphics, *pipeline);
-    const u32 half_width = frame.width / 2;
-    for (u32 eye = 0; eye < 2; ++eye) {
+    const u32 half_width = one_eye ? frame.width : frame.width / 2;
+    for (u32 eye = 0; eye < (one_eye ? 1u : 2u); ++eye) {
         const vk::DescriptorImageInfo image_info{.sampler = *sampler,
             .imageView = inputs[eye], .imageLayout = vk::ImageLayout::eShaderReadOnlyOptimal};
         const vk::DescriptorImageInfo inset_info{.sampler = *sampler,

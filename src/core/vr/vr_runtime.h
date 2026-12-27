@@ -143,6 +143,9 @@ struct PresentedFrame {
 
 struct Config {
     bool headset_connected{false};
+    /// There is no headset, and the monitor shows one wide picture (see flat_view.h).
+    bool flat{false};
+    bool flat_wide{false};
     float ipd{0.063f};
     Fov fov{};
     /// The field of view the title is told of is the headset's own (as the host found it), not
@@ -272,6 +275,9 @@ public:
     /// the left). The attitude worked out from the motion sensors is pulled towards it, which
     /// takes out the drift a gyroscope has about the vertical.
     void UpdatePadYawReference(float yaw);
+
+    /// Reads how the monitor is to show the title, and sets the headset up for it.
+    void ShowFlat();
 
     // The other direction: what the title wants the real controller to do.
     void SetPadVibration(u8 small_motor, u8 large_motor);

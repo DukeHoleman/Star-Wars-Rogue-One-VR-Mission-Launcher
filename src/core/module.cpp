@@ -17,6 +17,7 @@
 #include "core/memory.h"
 #include "core/module.h"
 #include "core/tls.h"
+#include "core/vr/vr_runtime.h"
 
 namespace Core {
 
@@ -379,6 +380,12 @@ void Module::LoadModuleToMemory(u32& max_tls_index) {
             MemoryPatcher::g_eboot_name = name;
             MemoryPatcher::OnGameLoaded();
 #ifdef ARCH_X86_64
+            if (Vr::Runtime::Instance().GetConfig().flat) {
+                LOG_INFO(Core, "Battlefront's lens mask {}",
+                         BattlefrontFlight::RemoveLensMask(reinterpret_cast<u8*>(base_virtual_addr))
+                             ? "is off"
+                             : "was not found");
+            }
             if (BattlefrontFlight::hooks.copy != nullptr) {
                 u8* const base = reinterpret_cast<u8*>(base_virtual_addr);
                 u8* const room =

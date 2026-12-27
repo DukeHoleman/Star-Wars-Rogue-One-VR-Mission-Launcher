@@ -14,6 +14,7 @@
 #include "common/logging/log.h"
 #include "common/path_util.h"
 #include "core/libraries/system/systemservice.h"
+#include "core/vr/flat_view.h"
 #include "core/vr/headset_fov_cache.h"
 #include "core/vr/vr_host_link.h"
 #include "core/vr/vr_runtime.h"
@@ -250,6 +251,10 @@ void Runtime::Configure(bool psvr_supported, bool psvr_required) {
         config.headset_connected = true;
     }
 #endif
+    else if (const char* flat = std::getenv("SHADPS4_VR_FLAT");
+             config.headset_connected && flat != nullptr && flat[0] == '1') {
+        ShowFlat();
+    }
     // The desktop simulator has no OpenXR session that would enable the gestures.
     EnableViewGestures(config.headset_connected);
     LOG_INFO(Core_Vr,
@@ -822,6 +827,29 @@ void Runtime::NoteHeadsetFov(const Fov& fov) {
                           {"fov_tan", {fov.tan_out, fov.tan_in, fov.tan_top, fov.tan_bottom}}}
                 .dump()
          << "\n";
+}
+
+void Runtime::ShowFlat() {
+    const auto path = Common::FS::GetUserPath(Common::FS::PathType::UserDir) / "desktop.ini";
+    FlatView view;
+    if (std::ifstream file{path}; file) {
+        view = ParseFlatView(file);
+    } else {
+        std::ofstream{path} << FlatViewText;
+    }
+    if (!view.on) {
+        return;
+    }
+    config.flat = true;
+    config.flat_wide = view.wide;
+    config.fov_from_headset = false;
+    config.fov = {view.TanHorizontal(), view.TanHorizontal(), view.TanVertical(),
+                  view.TanVertical()};
+    // Both eyes in the middle of the head. (Not quite: a title may divide by what is between.)
+    config.ipd = 0.001f;
+    LOG_INFO(Core_Vr, "Shown flat on the monitor: {:.0f} by {:.0f} degrees{}",
+             Degrees(view.TanHorizontal()) * 2.0f, Degrees(view.TanVertical()) * 2.0f,
+             view.wide ? ", wide pictures" : "");
 }
 
 Fov Runtime::TitleFov() {
