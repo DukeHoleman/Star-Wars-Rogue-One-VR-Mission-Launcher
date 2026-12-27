@@ -37,6 +37,7 @@ namespace RogueOneVr
 
         // How many pictures a second. The game's own clock does not depend on it.
         static readonly Item[] Rates = { new Item("", "60 FPS", ""), new Item("72", "72 FPS", ""), new Item("80", "80 FPS", ""), new Item("90", "90 FPS", "") };
+        static readonly Item[] ScreenRates = { new Item("", "60 FPS", ""), new Item("90", "90 FPS", ""), new Item("120", "120 FPS", ""), new Item("144", "144 FPS", "") };
 
         // The launcher's own window, by how much larger it is than 1000 x 600. Those that fit are shown.
         static Item[] Windows()
@@ -87,7 +88,7 @@ namespace RogueOneVr
         Seen seen = Seen.Looking;
         string headset = "";
         readonly Bar bar = new Bar();
-        readonly Choice size = new Choice("Resolution for each eye", Sizes), wide = new Choice("Resolution", Screens), rate = new Choice("Frame rate", Rates), place = new Choice("Start at", Starts);
+        readonly Choice size = new Choice("Resolution for each eye", Sizes), wide = new Choice("Resolution", Screens), rate = new Choice("Frame rate", Rates), screenRate = new Choice("Frame rate", ScreenRates), place = new Choice("Start at", Starts);
         readonly Either screen = new Either("Play on", "VR HEADSET", "DESKTOP");
         readonly Tick full = new Tick("FULLSCREEN"), sound = new Tick("MUSIC"), sound2 = new Tick("MUSIC");
         readonly Entry player = new Entry("Player name", 11.5f);
@@ -183,6 +184,7 @@ namespace RogueOneVr
             Label l5 = Look.Label("FRAME RATE", 9f, FontStyle.Bold, Look.Text);
             l5.SetBounds(281, 282, 118, 20);
             rate.SetBounds(280, 303, 120, 40);
+            screenRate.SetBounds(280, 303, 120, 40);
             rate.Chosen2 = ShowVr;
             player.Box.MaxLength = Player.Longest;
             playNote = Look.Label("", 9f, FontStyle.Regular, Look.Dim);
@@ -258,7 +260,7 @@ namespace RogueOneVr
             newVersion.SetBounds(700, 535, 160, 32);
             newVersion.Visible = false;
             newVersion.Click += delegate { StartUpdate(); };
-            play.Controls.AddRange(new Control[] { stick, title, screen, sizeLabel, full, size, wide, l4, player, l5, rate, vr, playNote, debugLabel, place, start, again, open, log, controls, sound, made, maker, version, yours2, check, project, newVersion, thanks });
+            play.Controls.AddRange(new Control[] { stick, title, screen, sizeLabel, full, size, wide, l4, player, l5, rate, screenRate, vr, playNote, debugLabel, place, start, again, open, log, controls, sound, made, maker, version, yours2, check, project, newVersion, thanks });
             MakeCredits();
 
             flight.SetBounds(0, 0, 1000, 600);
@@ -274,6 +276,7 @@ namespace RogueOneVr
             full.On = Value("fullscreen") == "on";
             wide.Value = Value("resolution_monitor");
             rate.Value = Value("fps");
+            screenRate.Value = Value("fps_monitor");
             screen.Index = Value("play_on") == "monitor" ? 1 : 0;
             player.Box.Text = Player.Name;
             screen.Changed = ShowVr;
@@ -453,6 +456,7 @@ namespace RogueOneVr
             saved["resolution"] = size.Value;
             saved["resolution_monitor"] = wide.Value;
             saved["fps"] = rate.Value;
+            saved["fps_monitor"] = screenRate.Value;
             saved["fullscreen"] = full.On ? "on" : "off";
             saved["play_on"] = InVr ? "headset" : "monitor";
             if (Value("music") == "") saved["music"] = "on";
@@ -534,8 +538,8 @@ namespace RogueOneVr
                 help = "In the hangar, look around with a stick or the mouse.\nR3 faces the front again.";
             }
             sizeLabel.Text = InVr ? "RESOLUTION FOR EACH EYE" : "RESOLUTION";
-            size.Visible = InVr;
-            wide.Visible = full.Visible = !InVr;
+            size.Visible = rate.Visible = InVr;
+            wide.Visible = full.Visible = screenRate.Visible = !InVr;
             vr.Show(say, color);
             playNote.Text = help;
             can |= !InVr;
@@ -644,7 +648,7 @@ namespace RogueOneVr
                 if (StartSettings.Sha(now) != StartSettings.Sha(want)) File.WriteAllBytes(Places.StartFile, want);
                 Player.Name = player.Box.Text;
                 player.Box.Text = Player.Name;
-                p = Process.Start(Command(Places.Emulator, Path.Combine(Places.Game, "eboot.bin"), InVr, wide.Value, full.On, rate.Value));
+                p = Process.Start(Command(Places.Emulator, Path.Combine(Places.Game, "eboot.bin"), InVr, wide.Value, full.On, InVr ? rate.Value : screenRate.Value));
             }
             catch (Exception e)
             {
