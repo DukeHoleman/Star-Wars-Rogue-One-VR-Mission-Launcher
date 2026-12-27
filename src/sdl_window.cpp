@@ -213,6 +213,7 @@ void PlayerDoes(std::optional<Km::Do> what, Km::Key key, bool down) {
     if (down && what) {
         if (*what == Km::Do::Targeting) {
             Input::FlightStick::targeting_key.Press();
+            LOG_INFO(Input, "The key for the targeting computer");
         }
         held.emplace_back(key, *what);
         Km::player.Press(*what, true);
@@ -709,6 +710,7 @@ void WindowSDL::OnGamepadEvent(const SDL_Event* event) {
     if (event->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN &&
         event->gbutton.button == Input::FlightStick::gamepad_targeting.load()) {
         Input::FlightStick::targeting_key.Press();
+        LOG_INFO(Input, "The key for the targeting computer");
     }
     bool input_down = event->type == SDL_EVENT_GAMEPAD_AXIS_MOTION ||
                       event->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN;

@@ -151,6 +151,10 @@ public:
         const s64 at = pressed;
         return at != 0 && Now() - at < 300'000'000;
     }
+    /// For some frames already
+    bool WaitsLong() const {
+        return Waits() && Now() - pressed > 80'000'000;
+    }
     /// Not faster than the title's own button
     bool Take() {
         if (!Waits() || pressed.exchange(0) == 0 || Now() - taken < 250'000'000) {

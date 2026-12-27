@@ -687,9 +687,12 @@ inline u32 NumberOf(const u8* data) {
 // this does is to turn a BoolEntity of the button over (PF_ToggleCockpitButton): the title does the
 // rest, with the sound and the light. So a key does the same. There are many of these buttons.
 // Which one it is can be told by the bus an entity is on, or one above it: that has the data of the
-// place where the button is put in, which is one in the X-wing that flies and one in the hangar's.
+// place where the button is put in, one in the X-wing that flies and another in the hangar's.
+// Should it not be found, the switch of the computer itself is turned (PF_XWing_TargetingComputer):
+// there is only one of it, but then the button does not know.
 constexpr u32 ButtonLooks = 1747786509; // its LookingAtEntity, which asks in every frame
 constexpr u32 ButtonState = 66020935;   // the BoolEntity
+constexpr u32 ComputerState = 53398462; // the BoolEntity of the computer
 constexpr std::array<u32, 2> TargetingButton{1762941160, 1752468701};
 constexpr u32 TurnOver = 0xc0e8c897;   // "Toggle"
 constexpr u64 SwitchMadeAt = 0xb21a40; // BoolEntity::init(this, info)
@@ -702,57 +705,74 @@ public:
     /// A BoolEntity is there.
     static void BATTLEFRONT_ABI Made(const u8* entity) {
         const u8* const data = At(entity, 0x28);
-        if (data == nullptr || NumberOf(data) != (ButtonState & NumberBits)) {
+        if (data == nullptr) {
+            return;
+        }
+        const u32 number = NumberOf(data);
+        const bool computer = number == (ComputerState & NumberBits);
+        if (!computer && number != (ButtonState & NumberBits)) {
             return;
         }
         const u8* const bus = At(entity, 0x20);
-        if (!IsTargeting(bus)) {
-            return;
-        }
-        {
+        const bool button = !computer && IsTargeting(bus);
+        if (computer || button) {
             std::scoped_lock lock{mutex};
-            switches[next++ % switches.size()] = {bus, entity};
+            (computer ? computers : buttons)
+                .Add({bus, entity, bus != nullptr ? At(bus, 0x8) : nullptr});
         }
-        if (hooks.tell != nullptr) {
-            hooks.tell("The button of the targeting computer", reinterpret_cast<u64>(entity));
+        static std::atomic<u32> told{0};
+        if (hooks.tell != nullptr && (computer || button || told.fetch_add(1) < 40)) {
+            char text[160];
+            const auto above = Numbers(bus);
+            std::snprintf(text, sizeof(text), "%s, put in at %u, %u, %u",
+                          computer ? "The targeting computer"
+                          : button ? "The button of the targeting computer"
+                                   : "Another button of the cockpit",
+                          above[0], above[1], above[2]);
+            hooks.tell(text, reinterpret_cast<u64>(entity));
         }
     }
 
-    /// One of the buttons asks whether it is looked at. It is there as long as it does, and so is
-    /// what is on the same bus.
+    /// One of the buttons asks whether it is looked at. It is there as long as it does, and so are
+    /// what is on the same bus and the computer of the same X-wing.
     static void Look(const u8* looking) {
         auto& key = Input::FlightStick::targeting_key;
         if (!key.Waits() || paused) {
             return;
         }
         const u8* const bus = At(looking, 0x20);
-        if (!IsTargeting(bus)) {
+        if (bus == nullptr) {
             return;
         }
         const u8* state = nullptr;
+        u32 number = ButtonState;
+        const bool button = IsTargeting(bus);
         {
             std::scoped_lock lock{mutex};
-            // The newest first: an old one's place may have been taken.
-            for (size_t i = 0; i < switches.size() && state == nullptr; ++i) {
-                const auto& one = switches[(next + switches.size() - 1 - i) % switches.size()];
-                if (one.bus == bus) {
-                    state = one.entity;
-                }
+            if (button) {
+                state = buttons.Find([&](const Switch& one) { return one.bus == bus; });
+            } else if (key.WaitsLong()) {
+                // (All buttons ask in every frame: this one's was not among them.)
+                const u8* const ship = At(bus, 0x8);
+                number = ComputerState;
+                state = computers.Find(
+                    [&](const Switch& one) { return ship != nullptr && one.ship == ship; });
             }
         }
-        if (state == nullptr || !key.Take()) {
+        if (state == nullptr) {
             return;
         }
         const u8* const data = At(state, 0x28);
-        if (At(state, 0x20) != bus || data == nullptr ||
-            NumberOf(data) != (ButtonState & NumberBits)) {
+        if (data == nullptr || NumberOf(data) != (number & NumberBits) || !key.Take()) {
             return;
         }
         alignas(16) std::array<u8, 0x40> event{};
         std::memcpy(event.data() + 8, &TurnOver, sizeof(TurnOver));
         turn(state, event.data());
         if (hooks.tell != nullptr) {
-            hooks.tell("The targeting computer, by its key", reinterpret_cast<u64>(state));
+            hooks.tell(button ? "The targeting computer, by its button"
+                              : "The targeting computer, without its button",
+                       reinterpret_cast<u64>(state));
         }
     }
 
@@ -780,6 +800,24 @@ private:
     struct Switch {
         const u8* bus;
         const u8* entity;
+        const u8* ship; // the bus above
+    };
+    struct Switches {
+        void Add(const Switch& one) {
+            all[next++ % all.size()] = one;
+        }
+        /// The newest first: an old one's place may have been taken.
+        const u8* Find(auto&& fits) const {
+            for (size_t i = 0; i < std::min(next, all.size()); ++i) {
+                const auto& one = all[(next - 1 - i) % all.size()];
+                if (fits(one)) {
+                    return one.entity;
+                }
+            }
+            return nullptr;
+        }
+        std::array<Switch, 4> all; // (Nothing to begin with, like all that is static.)
+        size_t next;
     };
 
     static const u8* At(const u8* from, size_t offset) {
@@ -788,24 +826,29 @@ private:
         return value;
     }
 
-    static bool IsTargeting(const u8* bus) {
-        for (int up = 0; bus != nullptr && up < 4; ++up, bus = At(bus, 0x8)) {
-            const u8* const data = At(bus, 0x38);
-            if (data == nullptr) {
-                continue;
-            }
-            const u32 number = NumberOf(data);
-            if (std::ranges::any_of(TargetingButton,
-                                    [&](u32 one) { return number == (one & NumberBits); })) {
-                return true;
-            }
+    /// What a bus and those above it are put in for. There are two kinds, which have it in another
+    /// place: those of things in the world, and those that are only logic.
+    static std::array<u32, 4> Numbers(const u8* bus) {
+        std::array<u32, 4> numbers{};
+        for (size_t i = 0; bus != nullptr && i < numbers.size(); ++i, bus = At(bus, 0x8)) {
+            u32 kind;
+            std::memcpy(&kind, bus + 0x34, sizeof(kind));
+            const u8* const data = At(bus, (kind & 0x8000000) != 0 ? 0x38 : 0x58);
+            numbers[i] = data != nullptr ? NumberOf(data) : 0;
         }
-        return false;
+        return numbers;
+    }
+
+    static bool IsTargeting(const u8* bus) {
+        return std::ranges::any_of(Numbers(bus), [](u32 number) {
+            return std::ranges::any_of(TargetingButton,
+                                       [&](u32 one) { return number == (one & NumberBits); });
+        });
     }
 
     static inline std::mutex mutex;
-    static inline std::array<Switch, 4> switches{};
-    static inline size_t next{};
+    static inline Switches buttons;
+    static inline Switches computers;
     static inline void(BATTLEFRONT_ABI* turn)(const u8* entity, const u8* event){};
 };
 
