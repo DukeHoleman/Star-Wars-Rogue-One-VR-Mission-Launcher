@@ -591,11 +591,74 @@ namespace RogueOneVr
         }
     }
 
+    /// <summary>What can be changed about the game, and what each of it is for.</summary>
+    class OptionsPage : Page
+    {
+        readonly Card card = new Card();
+        readonly Either roll = new Either("Roll", "OFF", "ON"), middle = new Either("No dead zone", "OFF", "ON");
+        readonly Label wrong;
+        bool opening;
+        public Action Done = delegate { }, Controls2 = delegate { };
+
+        public OptionsPage() : base(true)
+        {
+            Label big = Look.Label("Options", 20f, FontStyle.Bold, Look.Text);
+            big.SetBounds(38, 20, 400, 40);
+            Label under = Look.Label("For the headset and the desktop alike.", 10f, FontStyle.Regular, Look.Dim);
+            under.SetBounds(41, 60, 640, 22);
+            card.SetBounds(40, 92, 700, 336);
+            Push controls = new Push("CONTROLS", Kind.Normal);
+            controls.Click += delegate { Controls2(); };
+            Row(0, "Controls", "Choose what you play with: controller, flight stick, or keyboard and mouse.\nChange which button does what, reverse a stick, and save your own profiles.", controls);
+            Row(1, "Roll", "Lets you roll the X-wing, which the original mission never does: left stick\nsideways, twist the flight stick, or A and D on the keyboard. Hold Auto Level to\nlevel it again. Rolling in VR can make you feel sick.", roll);
+            Row(2, "No dead zone", "Only for a gamepad's sticks. Off: the game ignores the first 22% of them.\nOn: they work from the middle. If the X-wing then turns by itself, your stick\nis worn: switch it off again.", middle);
+            roll.Changed = middle.Changed = Keep;
+            wrong = Look.Label("", 10f, FontStyle.Bold, Look.Gold);
+            wrong.SetBounds(41, 440, 900, 24);
+            Push back = new Push("BACK", Kind.Normal);
+            back.SetBounds(40, 530, 128, 44);
+            back.Click += delegate { Done(); };
+            Controls.AddRange(new Control[] { big, under, card, wrong, back });
+            Visible = false;
+        }
+
+        void Row(int i, string title, string words, Control what)
+        {
+            int y = 16 + i * 108;
+            Label name = Look.Label(title, 12f, FontStyle.Bold, Look.Text), about = Look.Label(words, 9.5f, FontStyle.Regular, Look.Dim);
+            name.SetBounds(18, y, 470, 26);
+            about.SetBounds(18, y + 28, 500, 58);
+            what.Font = Look.Make(9.5f, FontStyle.Bold);
+            what.SetBounds(532, y + 14, 150, 38);
+            card.Controls.AddRange(new Control[] { name, about, what });
+        }
+
+        public void Open()
+        {
+            StickSettings set = StickSettings.Load();
+            opening = true;
+            roll.Index = set.Roll ? 1 : 0;
+            middle.Index = set.GamepadNoDeadZone ? 1 : 0;
+            opening = false;
+            wrong.Text = "";
+        }
+
+        void Keep()
+        {
+            if (opening) return;
+            StickSettings set = StickSettings.Load();
+            set.Roll = roll.Index == 1;
+            set.GamepadNoDeadZone = middle.Index == 1;
+            try { set.Save(); wrong.Text = ""; }
+            catch (Exception e) { wrong.Text = "This could not be saved: " + e.Message; }
+        }
+    }
+
     class StickPage : Page, IMessageFilter
     {
         readonly List<StickRow> rows = new List<StickRow>();
         readonly Label under, tell;
-        readonly Push done, other, middle, roll, keep, drop;
+        readonly Push done, other, keep, drop;
         readonly Choice profile = new Choice("Profile", new[] { new Item("", "", "") });
         readonly Entry name = new Entry("Name of the profile", 10.5f);
         readonly Label profileTitle;
@@ -690,14 +753,6 @@ namespace RogueOneVr
             done = new Push("DONE", Kind.Normal);
             done.SetBounds(40, 520, 80, 40);
             done.Click += delegate { Done(); };
-            middle = new Push("", Kind.Normal);
-            middle.SetBounds(128, 520, 164, 40);
-            middle.Click += delegate { set.GamepadNoDeadZone = !set.GamepadNoDeadZone; Save(); };
-            Explain(middle, "For the gamepad's sticks. Off: the game ignores the first 22% of them. On: they work from the middle.");
-            roll = new Push("", Kind.Normal);
-            roll.SetBounds(128, 520, 110, 40);
-            roll.Click += delegate { set.Roll = !set.Roll; Save(); };
-            Explain(roll, "The X-wing can roll, which the original cannot: left stick sideways, or twist the flight stick. Hold Auto Level to level it again.");
             profileTitle = Look.Label("PROFILE", 8.5f, FontStyle.Bold, Look.Text);
             profileTitle.SetBounds(500, 500, 300, 18);
             profile.Font = Look.Make(10f, FontStyle.Bold);
@@ -739,7 +794,7 @@ namespace RogueOneVr
                 Stop();
                 Save();
             };
-            Controls.AddRange(new Control[] { big, under, which, moves, presses, sticks, pad, keys, mouse, usual, tell, done, middle, roll, profileTitle, profile, name, keep, drop, other });
+            Controls.AddRange(new Control[] { big, under, which, moves, presses, sticks, pad, keys, mouse, usual, tell, done, profileTitle, profile, name, keep, drop, other });
             clock.Interval = 33;
             clock.Tick += delegate { Tick(); };
             Visible = false;
@@ -882,7 +937,7 @@ namespace RogueOneVr
             Explain(turned, "For steering. As it is, the mouse works like a stick: pull it toward you for what pulling the stick back does.");
             mouse.Controls.AddRange(new Control[] { fast, speed, way, turned });
             usual = new Push("DEFAULT KEYS", Kind.Normal);
-            usual.SetBounds(252, 520, 150, 40);
+            usual.SetBounds(128, 520, 150, 40);
             usual.Click += delegate { Stop(); set.Keys.Usually(); Save(); };
             Explain(usual, "Puts every key back as it was at first.");
         }
@@ -1027,12 +1082,11 @@ namespace RogueOneVr
             name.Visible = naming;
             drop.Visible = !set.Keyboard && (naming || !FixedNow);
             drop.Text = naming ? "CANCEL" : "DELETE";
-            middle.Text = set.GamepadNoDeadZone ? "NO DEAD ZONE: ON" : "NO DEAD ZONE: OFF";
             List<string> all = ProfilesNow();
             bool changed = set.On ? set.Differs() : set.Pad.Differs();
             profileTitle.Text = changed ? "PROFILE (CHANGED, NOT SAVED)" : "PROFILE";
             profile.Fill(all.ConvertAll(delegate(string p) { return new Item(p, p, ""); }).ToArray(), Math.Max(0, all.IndexOf(ProfileNow)));
-            sticks.Visible = pad.Visible = middle.Visible = !set.On && !set.Keyboard;
+            sticks.Visible = pad.Visible = !set.On && !set.Keyboard;
             foreach (string k in PadSettings.Keys)
             {
                 padAxis[k].Value = set.Pad.Map[k].Substring(0, 2);
@@ -1041,8 +1095,6 @@ namespace RogueOneVr
             padRoll.Text = set.Roll ? "Roll" : "Roll (off)";
             level.Value = set.Pad.Level;
             target.Value = set.Pad.Target;
-            roll.Text = set.Roll ? "ROLL: ON" : "ROLL: OFF";
-            roll.Left = set.On || set.Keyboard ? middle.Left : middle.Right + (middle.Left - done.Right);
             other.Visible = set.On && devices.Count > 1;
             Name2();
             foreach (StickRow r in rows) if (r.Turn != null) r.Turn.Text = set.Map[r.Key].EndsWith("-") ? "REVERSED" : "REVERSE";

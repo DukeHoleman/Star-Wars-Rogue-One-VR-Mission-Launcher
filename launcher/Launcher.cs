@@ -77,6 +77,8 @@ namespace RogueOneVr
         const string Project = "https://github.com/DukeHoleman/shadPS4-Rogue_One_VR_Mission";
         readonly Page setup = new Page(true), play = new Page(false), credits = new Page(true);
         readonly StickPage flight = new StickPage();
+        readonly OptionsPage options = new OptionsPage();
+        bool fromOptions;
         readonly Link stick = new Link("", 9f, FontStyle.Regular);
         readonly System.Windows.Forms.Timer lookForStick = new System.Windows.Forms.Timer();
         readonly FolderRow game, update, dlc, modules;
@@ -191,7 +193,7 @@ namespace RogueOneVr
             playNote.SetBounds(41, 368, 360, 40);
             stick.SetBounds(41, 409, 360, 20);
             stick.Visible = false;
-            stick.Click += delegate { ShowFlight(true); };
+            stick.Click += delegate { fromOptions = false; ShowFlight(true); };
             vr.SetBounds(41, 347, 360, 21);
             start = new Push("PLAY", Kind.Main);
             start.Font = Look.Make(19f, FontStyle.Bold);
@@ -202,13 +204,13 @@ namespace RogueOneVr
             place.Font = Look.Make(9.5f, FontStyle.Regular);
             place.SetBounds(40, 374, 360, 30);
             debugLabel.Visible = place.Visible = false;
-            Push again = new Push("SET UP", Kind.Normal), open = new Push("FOLDER", Kind.Normal), log = new Push("LOG", Kind.Normal), controls = new Push("CONTROLS", Kind.Normal);
+            Push again = new Push("SET UP", Kind.Normal), open = new Push("FOLDER", Kind.Normal), log = new Push("LOG", Kind.Normal), more = new Push("OPTIONS", Kind.Normal);
             sound.SetBounds(880, 540, 100, 22);
-            controls.Click += delegate { ShowFlight(false); };
+            more.Click += delegate { ShowOptions(); };
             int x = 40;
-            foreach (Push p in new[] { again, open, log, controls })
+            foreach (Push p in new[] { again, open, log, more })
             {
-                int w = p == controls ? 116 : p == log ? 58 : 80;
+                int w = p == more ? 116 : p == log ? 58 : 80;
                 p.SetBounds(x, 512, w, 32);
                 x += w + (p == again ? 9 : 8);
             }
@@ -245,7 +247,7 @@ namespace RogueOneVr
             {
                 Control[] all = { version, check, project, thanks };
                 int[] widths = new int[all.Length];
-                int left = again.Left, room = controls.Right - left;
+                int left = again.Left, room = more.Right - left;
                 for (int i = 0; i < all.Length; i++) room -= widths[i] = TextRenderer.MeasureText(all[i].Text, all[i].Font, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.SingleLine).Width + 3;
                 for (int i = 0; i < all.Length; i++)
                 {
@@ -260,12 +262,15 @@ namespace RogueOneVr
             newVersion.SetBounds(700, 535, 160, 32);
             newVersion.Visible = false;
             newVersion.Click += delegate { StartUpdate(); };
-            play.Controls.AddRange(new Control[] { stick, title, screen, sizeLabel, full, size, wide, l4, player, l5, rate, screenRate, vr, playNote, debugLabel, place, start, again, open, log, controls, sound, made, maker, version, yours2, check, project, newVersion, thanks });
+            play.Controls.AddRange(new Control[] { stick, title, screen, sizeLabel, full, size, wide, l4, player, l5, rate, screenRate, vr, playNote, debugLabel, place, start, again, open, log, more, sound, made, maker, version, yours2, check, project, newVersion, thanks });
             MakeCredits();
 
             flight.SetBounds(0, 0, 1000, 600);
-            flight.Done = delegate { ShowPage(false); };
-            Controls.AddRange(new Control[] { setup, play, credits, flight });
+            flight.Done = delegate { LeaveFlight(); };
+            options.SetBounds(0, 0, 1000, 600);
+            options.Done = delegate { ShowPage(false); };
+            options.Controls2 = delegate { fromOptions = true; ShowFlight(false); };
+            Controls.AddRange(new Control[] { setup, play, credits, flight, options });
             ResumeLayout(false);
 
             Read();
@@ -348,7 +353,17 @@ namespace RogueOneVr
         {
             flight.Open(stick);
             flight.Visible = true;
-            setup.Visible = play.Visible = false;
+            setup.Visible = play.Visible = options.Visible = false;
+        }
+
+        /// <summary>Back to where it was opened from.</summary>
+        void LeaveFlight() { if (fromOptions) ShowOptions(); else ShowPage(false); }
+
+        void ShowOptions()
+        {
+            options.Open();
+            options.Visible = true;
+            setup.Visible = play.Visible = flight.Visible = false;
         }
 
         StickDevice stickThere;
@@ -367,7 +382,9 @@ namespace RogueOneVr
 
         void ShowStick()
         {
-            bool ready = StickSettings.Exists, on = ready && StickSettings.Load().On;
+            // (The options are in the same file. It is only set up once there is a device in it.)
+            StickSettings set = StickSettings.Exists ? StickSettings.Load() : null;
+            bool ready = set != null && set.Device != "", on = set != null && set.On;
             stick.Visible = !place.Visible && (on || (stickThere != null && !ready));
             string named = stickThere == null || stickThere.Name == Sticks.Generic ? "" : ": " + stickThere.Name;
             stick.Text = stickThere == null ? "The flight stick is not connected" : on ? "Playing with the flight stick" + named : "Flight stick found" + named + ". Set it up";
@@ -389,7 +406,8 @@ namespace RogueOneVr
                 ShowStick();
                 place.Index = 0;
             }
-            if (e.KeyCode == Keys.Escape && flight.Visible) { e.Handled = true; if (!flight.Stop()) ShowPage(false); }
+            if (e.KeyCode == Keys.Escape && flight.Visible) { e.Handled = true; if (!flight.Stop()) LeaveFlight(); }
+            else if (e.KeyCode == Keys.Escape && options.Visible) { e.Handled = true; ShowPage(false); }
             if (e.KeyCode == Keys.Escape && credits.Visible) { e.Handled = true; ShowPage(false); }
             base.OnKeyDown(e);
         }
@@ -425,7 +443,7 @@ namespace RogueOneVr
             if (from == artFrom && setup.Art != null) return;
             artFrom = from;
             Image art = Look.Art(from);
-            setup.Art = play.Art = credits.Art = flight.Art = art;
+            setup.Art = play.Art = credits.Art = flight.Art = options.Art = art;
         }
 
         void ShowSound()
@@ -483,7 +501,7 @@ namespace RogueOneVr
             setup.Visible = folders;
             play.Visible = !folders;
             credits.Visible = false;
-            flight.Visible = false;
+            flight.Visible = options.Visible = false;
             LookForStick();
             back.Visible = state != 0 && !busy;
             setupTitle.Text = state == 1

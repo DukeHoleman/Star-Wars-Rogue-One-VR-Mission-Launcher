@@ -129,9 +129,9 @@ How much you see is set by `fov` in `user\desktop.ini`, which is made the first 
 | Hold OPTIONS, or press Home | Reset the view |
 | F9 / F10 | Zoom out / in (on the monitor) |
 | F8 | With a headset: one 16:9 picture on the monitor, or both eyes |
-| D-pad up, or R on the keyboard | The targeting computer in the cockpit, up or down. **CONTROLS** changes the button |
+| D-pad up, or R on the keyboard | The targeting computer in the cockpit, up or down. **CONTROLS**, under **OPTIONS**, changes the button |
 
-**Gamepad:** press **CONTROLS** and choose **CONTROLLER** to say which stick does what, or to reverse one. **SAVE** keeps it as a profile. Two come with the launcher:
+**Gamepad:** press **OPTIONS**, then **CONTROLS**, and choose **CONTROLLER** to say which stick does what, or to reverse one. **SAVE** keeps it as a profile. Two come with the launcher:
 
 | Profile | Left stick | Right stick |
 |---|---|---|
@@ -140,15 +140,15 @@ How much you see is set by `fov` in `user\desktop.ini`, which is made the first 
 
 Rolling only works with **ROLL** switched on, see below. The sticks change places in the menus too; the D-pad always works there.
 
-**NO DEAD ZONE** (press **CONTROLS**, with **CONTROLLER** chosen) is for the gamepad only. The game ignores the first 22% of its sticks. Switched on, they work from the middle. If the X-wing then turns by itself, your gamepad's stick is worn: switch it off again.
+**NO DEAD ZONE** (under **OPTIONS**) is for the gamepad only. The game ignores the first 22% of its sticks. Switched on, they work from the middle. If the X-wing then turns by itself, your gamepad's stick is worn: switch it off again.
 
-**ROLL** (also under **CONTROLS**, for the gamepad and the flight stick) lets you roll the X-wing with the left stick sideways, or by twisting a flight stick. The original mission has the input for it but never uses it. The further you go, the faster it rolls, and when you let go it stays as it is. The original always pulls the ship back to level: switched off, it does so again. It is off at first: rolling in VR can make you feel sick.
+**ROLL** (also under **OPTIONS**) lets you roll the X-wing with the left stick sideways, or by twisting a flight stick. The original mission has the input for it but never uses it. The further you go, the faster it rolls, and when you let go it stays as it is. The original always pulls the ship back to level: switched off, it does so again. It is off at first: rolling in VR can make you feel sick.
 
-**Auto Level** works while **ROLL** is on. Hold its button for one second and the X-wing comes back to level and stays there. Press it once, or roll further than 45 degrees, and it is off again. The button is R3, or button 10 on the T.Flight Hotas 4, and can be changed under **CONTROLS**.
+**Auto Level** works while **ROLL** is on. Hold its button for one second and the X-wing comes back to level and stays there. Press it once, or roll further than 45 degrees, and it is off again. The button is R3, or button 10 on the T.Flight Hotas 4, and can be changed under **OPTIONS**, **CONTROLS**.
 
 ### Keyboard and mouse
 
-Only for **DESKTOP**. They work as soon as you click in the game or press one of these keys, and a gamepad or flight stick takes over again when you use it. To have them play from the start, press **CONTROLS** and choose **KEYBOARD + MOUSE**. Every key can be changed there: click a white box, then press the key or mouse button you want. **DEFAULT KEYS** puts them all back. Mouse speed and up and down reversed are set there too.
+Only for **DESKTOP**. They work as soon as you click in the game or press one of these keys, and a gamepad or flight stick takes over again when you use it. To have them play from the start, press **OPTIONS**, then **CONTROLS**, and choose **KEYBOARD + MOUSE**. Every key can be changed there: click a white box, then press the key or mouse button you want. **DEFAULT KEYS** puts them all back. Mouse speed and up and down reversed are set there too.
 
 | | |
 |---|---|
@@ -173,7 +173,7 @@ The pause menu works like the hangar, also in the middle of a flight: look aroun
 
 The mission itself only knows the gamepad. The launcher can have a flight stick play the gamepad instead. It was made for the Thrustmaster T.Flight Hotas 4, with its switch on **PC**. Others that Windows shows as a joystick, with up to six axes and 32 buttons, may work too.
 
-1. Plug it in. In the launcher, press **CONTROLS** and choose **FLIGHT STICK**.
+1. Plug it in. In the launcher, press **OPTIONS**, then **CONTROLS**, and choose **FLIGHT STICK**.
 2. Move the stick and press its buttons to see what they do.
 3. Click a white box to give something else that job, or **REVERSE** to turn an axis around. Leave *Aim up and down* as it is and reverse the stick in the game's own options instead: otherwise the stick in the cockpit moves the wrong way.
 4. **SAVE** keeps your controls as a profile. Two come with the launcher: *Default (T.Flight Hotas 4)*, and *Standard*, which any other stick begins with. Check that one before you fly.

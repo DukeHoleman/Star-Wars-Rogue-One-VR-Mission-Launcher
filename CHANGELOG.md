@@ -37,6 +37,7 @@
 
 ### Better in the launcher
 
+- A new **OPTIONS** page, which says what each thing on it does. **CONTROLS**, **ROLL** and **NO DEAD ZONE** are there now.
 - Choose the size of the launcher's window under **SET UP**.
 - A box to switch the music on and off.
 - The sounds of its buttons are much quieter.
