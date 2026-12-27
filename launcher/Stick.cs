@@ -598,7 +598,7 @@ namespace RogueOneVr
         readonly Either roll = new Either("Roll", "OFF", "ON"), middle = new Either("No dead zone", "OFF", "ON");
         readonly Label wrong;
         bool opening;
-        public Action Done = delegate { }, Controls2 = delegate { };
+        public Action Done = delegate { }, Controls2 = delegate { }, Credits = delegate { };
 
         public OptionsPage() : base(true)
         {
@@ -606,30 +606,33 @@ namespace RogueOneVr
             big.SetBounds(38, 20, 400, 40);
             Label under = Look.Label("For the headset and the desktop alike.", 10f, FontStyle.Regular, Look.Dim);
             under.SetBounds(41, 60, 640, 22);
-            card.SetBounds(40, 92, 700, 336);
+            card.SetBounds(40, 92, 700, 416);
             Push controls = new Push("CONTROLS", Kind.Normal);
             controls.Click += delegate { Controls2(); };
-            Row(0, "Controls", "Choose what you play with: controller, flight stick, or keyboard and mouse.\nChange which button does what, reverse a stick, and save your own profiles.", controls);
-            Row(1, "Roll", "Lets you roll the X-wing, which the original mission never does: left stick\nsideways, twist the flight stick, or A and D on the keyboard. Hold Auto Level to\nlevel it again. Rolling in VR can make you feel sick.", roll);
-            Row(2, "No dead zone", "Only for a gamepad's sticks. Off: the game ignores the first 22% of them.\nOn: they work from the middle. If the X-wing then turns by itself, your stick\nis worn: switch it off again.", middle);
+            Row(0, "Controls", "Choose what you play with: controller, flight stick, or keyboard and mouse.\nChange which button does what, reverse a stick, and save your own profiles.", controls, 150);
+            Row(1, "Roll", "Lets you roll the X-wing, which the original mission never does: left stick\nsideways, twist the flight stick, or A and D on the keyboard. Hold Auto Level to\nlevel it again. Rolling in VR can make you feel sick.", roll, 150);
+            Row(2, "No dead zone", "Only for a gamepad's sticks. Off: the game ignores the first 22% of them.\nOn: they work from the middle. If the X-wing then turns by itself, your stick\nis worn: switch it off again.", middle, 150);
             roll.Changed = middle.Changed = Keep;
             wrong = Look.Label("", 10f, FontStyle.Bold, Look.Gold);
-            wrong.SetBounds(41, 440, 900, 24);
+            wrong.SetBounds(290, 540, 670, 24);
             Push back = new Push("BACK", Kind.Normal);
             back.SetBounds(40, 530, 128, 44);
             back.Click += delegate { Done(); };
-            Controls.AddRange(new Control[] { big, under, card, wrong, back });
+            Link thanks = new Link("Credits", 9f, FontStyle.Regular);
+            thanks.SetBounds(188, 543, 80, 20);
+            thanks.Click += delegate { Credits(); };
+            Controls.AddRange(new Control[] { big, under, card, wrong, back, thanks });
             Visible = false;
         }
 
-        void Row(int i, string title, string words, Control what)
+        public void Row(int i, string title, string words, Control what, int wide)
         {
-            int y = 16 + i * 108;
+            int y = 14 + i * 100;
             Label name = Look.Label(title, 12f, FontStyle.Bold, Look.Text), about = Look.Label(words, 9.5f, FontStyle.Regular, Look.Dim);
-            name.SetBounds(18, y, 470, 26);
-            about.SetBounds(18, y + 28, 500, 58);
+            name.SetBounds(18, y, 400, 26);
+            about.SetBounds(18, y + 28, 650 - wide, 58);
             what.Font = Look.Make(9.5f, FontStyle.Bold);
-            what.SetBounds(532, y + 14, 150, 38);
+            what.SetBounds(682 - wide, y + 14, wide, 38);
             card.Controls.AddRange(new Control[] { name, about, what });
         }
 

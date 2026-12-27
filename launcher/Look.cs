@@ -303,36 +303,36 @@ namespace RogueOneVr
         }
     }
 
-    /// <summary>The name on the first page. The first line is as wide as the boxes below it, the others are centred.</summary>
+    /// <summary>The name on the first page. The second line is as wide as the boxes below it, the first is centred over it.</summary>
     class Heading : Control
     {
+        const string Mission = "ROGUE ONE: X-WING VR MISSION";
+
         public Heading()
         {
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.SupportsTransparentBackColor | ControlStyles.ResizeRedraw, true);
             SetStyle(ControlStyles.Selectable, false);
             BackColor = Color.Transparent;
-            Text = "Rogue One: X-Wing VR Mission";
+            Text = "STAR WARS " + Mission;
         }
 
         protected override void OnPaint(PaintEventArgs e)
         {
             const TextFormatFlags how = TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPadding;
-            float size = 36f;
-            Font big = Look.Make(size, FontStyle.Bold);
-            while (size > 8f && TextRenderer.MeasureText(e.Graphics, "Rogue One: X-Wing", big, Size.Empty, TextFormatFlags.NoPadding).Width > Width - 2)
+            float size = 26f;
+            Font second = Look.Make(size, FontStyle.Bold);
+            while (size > 6f && TextRenderer.MeasureText(e.Graphics, Mission, second, Size.Empty, TextFormatFlags.NoPadding).Width > Width - 2)
             {
-                big.Dispose();
-                size -= 0.5f;
-                big = Look.Make(size, FontStyle.Bold);
+                second.Dispose();
+                size -= 0.25f;
+                second = Look.Make(size, FontStyle.Bold);
             }
-            using (big)
-            using (Font second = Look.Make(size * 0.72f, FontStyle.Bold))
-            using (Font third = Look.Make(9.5f, FontStyle.Regular))
+            using (second)
+            using (Font big = Look.Make(size * 2.3f, FontStyle.Bold))
             {
-                int one = Height * 48 / 100, two = Height * 32 / 100;
-                Look.Words(e.Graphics, "Rogue One: X-Wing", big, new Rectangle(0, 0, Width, one), Look.Text, how);
-                Look.Words(e.Graphics, "VR Mission", second, new Rectangle(0, one, Width, two), Look.Text, how);
-                Look.Words(e.Graphics, "Unofficial launcher for shadPS4", third, new Rectangle(0, one + two, Width, Height - one - two), Look.Dim, how);
+                int one = Height * 62 / 100;
+                Look.Words(e.Graphics, "STAR WARS", big, new Rectangle(0, 0, Width, one), Look.Text, how);
+                Look.Words(e.Graphics, Mission, second, new Rectangle(0, one, Width, Height * 26 / 100), Look.Text, how);
             }
         }
     }

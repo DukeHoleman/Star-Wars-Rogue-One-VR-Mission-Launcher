@@ -99,7 +99,7 @@ namespace RogueOneVr
         Builder builder;
         volatile bool busy, stopUpdate, running;
 
-        public MainWindow(bool folders)
+        public MainWindow(bool folders, bool atOptions)
         {
             SuspendLayout();
             AutoScaleDimensions = new SizeF(96f / Look.Zoom, 96f / Look.Zoom);
@@ -154,20 +154,17 @@ namespace RogueOneVr
             yours.SetBounds(41, 572, 700, 18);
             sound2.SetBounds(580, 39, 100, 22);
             sound2.Click += delegate { SwitchMusic(); };
-            Label windowLabel = Look.Label("LAUNCHER WINDOW SIZE", 9f, FontStyle.Bold, Look.Text);
-            windowLabel.SetBounds(721, 92, 240, 20);
             window = new Choice("Launcher window size", Windows());
-            window.SetBounds(720, 113, 240, 40);
             window.Chosen2 = delegate
             {
                 if (busy || running || window.Value == Value("window")) return;
                 // Everything is laid out once, when it starts: so it starts again, on this page.
                 saved["window"] = window.Value;
                 Write();
-                try { Process.Start(Application.ExecutablePath, "--setup"); } catch (Exception) { return; }
+                try { Process.Start(Application.ExecutablePath, "--options"); } catch (Exception) { return; }
                 Close();
             };
-            setup.Controls.AddRange(new Control[] { windowLabel, window, sound2, big, setupTitle, build, back, step, percent, bar, stopBuild, note, yours });
+            setup.Controls.AddRange(new Control[] { sound2, big, setupTitle, build, back, step, percent, bar, stopBuild, note, yours });
 
             // ---- Playing ----
             play.SetBounds(0, 0, 1000, 600);
@@ -226,9 +223,6 @@ namespace RogueOneVr
             project.SetBounds(290, 551, 150, 20);
             check.SetBounds(126, 551, 156, 20);
             check.Click += delegate { if (found != null) StartUpdate(); else LookForUpdate(true); };
-            Link thanks = new Link("Credits", 8.5f, FontStyle.Regular);
-            thanks.SetBounds(448, 551, 60, 20);
-            thanks.Click += delegate { ShowCredits(); };
             Label made = Look.Label("Launcher created by", 8.5f, FontStyle.Regular, Look.Dim);
             Link maker = new Link("Duke Holeman", "https://github.com/DukeHoleman", 8.5f, FontStyle.Regular);
             made.SetBounds(760, 572, 120, 18);
@@ -242,10 +236,10 @@ namespace RogueOneVr
                 made.Left = maker.Left - made.Width;
             };
             project.AccessibleName = "Project page on GitHub";
-            // One row, as wide as the buttons above it, with the same room between all four.
+            // One row, as wide as the buttons above it, with the same room between them.
             Action row = delegate
             {
-                Control[] all = { version, check, project, thanks };
+                Control[] all = { version, check, project };
                 int[] widths = new int[all.Length];
                 int left = again.Left, room = more.Right - left;
                 for (int i = 0; i < all.Length; i++) room -= widths[i] = TextRenderer.MeasureText(all[i].Text, all[i].Font, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.SingleLine).Width + 3;
@@ -262,13 +256,15 @@ namespace RogueOneVr
             newVersion.SetBounds(700, 535, 160, 32);
             newVersion.Visible = false;
             newVersion.Click += delegate { StartUpdate(); };
-            play.Controls.AddRange(new Control[] { stick, title, screen, sizeLabel, full, size, wide, l4, player, l5, rate, screenRate, vr, playNote, debugLabel, place, start, again, open, log, more, sound, made, maker, version, yours2, check, project, newVersion, thanks });
+            play.Controls.AddRange(new Control[] { stick, title, screen, sizeLabel, full, size, wide, l4, player, l5, rate, screenRate, vr, playNote, debugLabel, place, start, again, open, log, more, sound, made, maker, version, yours2, check, project, newVersion });
             MakeCredits();
 
             flight.SetBounds(0, 0, 1000, 600);
             flight.Done = delegate { LeaveFlight(); };
             options.SetBounds(0, 0, 1000, 600);
+            options.Row(3, "Launcher window", "How large this window is. The launcher starts again to change it.\nThe game itself is not affected.", window, 220);
             options.Done = delegate { ShowPage(false); };
+            options.Credits = delegate { ShowCredits(); };
             options.Controls2 = delegate { fromOptions = true; ShowFlight(false); };
             Controls.AddRange(new Control[] { setup, play, credits, flight, options });
             ResumeLayout(false);
@@ -288,6 +284,7 @@ namespace RogueOneVr
             ShowVr();
             Working(false);
             ShowPage(folders || Builder.State() != 2);
+            if (atOptions) ShowOptions();
             Shown += delegate { ActiveControl = play.Visible ? start : build; ShowSound(); NewIcon(); lookForStick.Interval = 4000; lookForStick.Tick += delegate { LookForStick(); }; lookForStick.Start(); LookForStick(); RogueOneVr.Click.Prepare(game.Found); LookForUpdate(false); Headset.Start(delegate(Seen s, string n) { Later(delegate { seen = s; headset = n; ShowVr(); }); }); };
             Resize += delegate { Pause(); };
             Activated += delegate { if (seen != Seen.Found && !Headset.Paused) { Headset.Paused = true; Pause(); } };
@@ -336,7 +333,7 @@ namespace RogueOneVr
             note.SetBounds(41, 464, 700, 56);
             Push home = new Push("BACK", Kind.Normal), page = new Push("PROJECT PAGE", Kind.Normal);
             home.SetBounds(40, 530, 128, 44);
-            home.Click += delegate { ShowPage(false); };
+            home.Click += delegate { ShowOptions(); };
             page.SetBounds(180, 530, 160, 44);
             page.Click += delegate { Open(Project); };
             credits.Controls.AddRange(new Control[] { big, under2, card, note, home, page });
@@ -346,7 +343,7 @@ namespace RogueOneVr
         void ShowCredits()
         {
             credits.Visible = true;
-            setup.Visible = play.Visible = false;
+            setup.Visible = play.Visible = options.Visible = false;
         }
 
         void ShowFlight(bool stick)
@@ -363,7 +360,7 @@ namespace RogueOneVr
         {
             options.Open();
             options.Visible = true;
-            setup.Visible = play.Visible = flight.Visible = false;
+            setup.Visible = play.Visible = flight.Visible = credits.Visible = false;
         }
 
         StickDevice stickThere;
@@ -408,7 +405,7 @@ namespace RogueOneVr
             }
             if (e.KeyCode == Keys.Escape && flight.Visible) { e.Handled = true; if (!flight.Stop()) LeaveFlight(); }
             else if (e.KeyCode == Keys.Escape && options.Visible) { e.Handled = true; ShowPage(false); }
-            if (e.KeyCode == Keys.Escape && credits.Visible) { e.Handled = true; ShowPage(false); }
+            else if (e.KeyCode == Keys.Escape && credits.Visible) { e.Handled = true; ShowOptions(); }
             base.OnKeyDown(e);
         }
 
@@ -779,7 +776,7 @@ namespace RogueOneVr
         {
 #if TEST
             if (Environment.GetEnvironmentVariable("TEST_ROOT") != null) Places.Root = Environment.GetEnvironmentVariable("TEST_ROOT");
-            if (args.Length > 0 && args[0] != "--setup") return Tests.Run(args);
+            if (args.Length > 0 && args[0] != "--setup" && args[0] != "--options") return Tests.Run(args);
 #endif
             bool first;
             using (Mutex one = new Mutex(true, "RogueOneVrLauncher", out first))
@@ -789,7 +786,7 @@ namespace RogueOneVr
                 Updater.Tidy();
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
-                Application.Run(new MainWindow(Array.IndexOf(args, "--setup") >= 0));
+                Application.Run(new MainWindow(Array.IndexOf(args, "--setup") >= 0, Array.IndexOf(args, "--options") >= 0));
             }
             return 0;
         }
