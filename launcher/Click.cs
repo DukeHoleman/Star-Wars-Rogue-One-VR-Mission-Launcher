@@ -22,7 +22,7 @@ namespace RogueOneVr
         const string Mark = "d54384ae725e059f3b0649eca4d491d633278697e198ba7d14ef69ada9a59b74";
         const long At = 689765944, PressAt = 690533328;
         const int Size = 2608, PressSize = 4128, First = 202, Samples = 1152, Rate = 48000, Fade = 160;
-        const float Level = 0.4f;
+        const float Level = 0.08f;
 
         static readonly AutoResetEvent wake = new AutoResetEvent(false);
         static volatile string beside;
