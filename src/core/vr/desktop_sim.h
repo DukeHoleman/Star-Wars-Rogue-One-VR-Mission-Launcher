@@ -293,7 +293,7 @@ inline bool menuPoint(float& right, float& up) {
 }
 /// What the hangar shows in the middle of the picture: nothing, a ring with an arrow to what may be
 /// chosen near it, or a target when the player looks right at that.
-struct Aim { bool near{}, on{}; float x{}, y{}; }; // the arrow's way, to the right and up
+struct Aim { bool beside{}, on{}; float x{}, y{}; }; // the arrow's way, to the right and up
 inline Aim aim_shown, aim_found;
 inline float aim_away{};
 inline Clock04::time_point aim_from{}, aim_seen{};
@@ -308,11 +308,11 @@ inline void buttonAt(float x, float y, float away) {
         aim_found = {};
         aim_from = now;
     }
-    if (aim_found.near && away >= aim_away) return;
+    if (aim_found.beside && away >= aim_away) return;
     aim_away = away;
     aim_seen = now;
     aim_found = {true, away <= 0.f, x, y};
-    if (away <= 0.f || !aim_shown.near) aim_shown = aim_found;
+    if (away <= 0.f || !aim_shown.beside) aim_shown = aim_found;
 }
 inline Aim aimShown() {
     std::lock_guard lock(guard);

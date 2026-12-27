@@ -1009,13 +1009,13 @@ static void DrawMenuAim(const ImVec2 from, const ImVec2 to, float dt) {
     static float on = 0.0f;   // from the ring to the target
     static DesktopSim01::Aim last;
     const auto aim = DesktopSim01::aimShown();
-    if (aim.near) {
+    if (aim.beside) {
         last = aim;
     }
     const auto toward = [](float& now, bool wanted, float step) {
         now = std::clamp(now + (wanted ? step : -step), 0.0f, 1.0f);
     };
-    toward(seen, aim.near, dt / 0.12f);
+    toward(seen, aim.beside, dt / 0.12f);
     toward(on, aim.on, dt / 0.10f);
     if (seen <= 0.0f) {
         return;
