@@ -482,6 +482,69 @@ inline Menus menus;
 /// The button that the player looks at
 inline std::atomic<const u8*> looked_at{nullptr};
 
+/// Which of the title's screens the player has in front of him. When one opens another, the first
+/// is still there for a while, with its buttons at the same places. To give one of those the focus
+/// would bring the first one back, so only the one that came last counts.
+class Screens {
+public:
+    enum class Is : u8 { Behind, Coming, Front };
+
+    /// Each time one of its buttons is there. Times are in seconds of any one steady clock.
+    Is See(const void* screen, double now) {
+        std::scoped_lock lock{mutex};
+        Screen* found = nullptr;
+        double newest = -1.0e9;
+        for (Screen& one : screens) {
+            if (now - one.last > Gone) {
+                one = {};
+            }
+            if (one.id == screen) {
+                found = &one;
+            }
+        }
+        if (found == nullptr) {
+            // (Among so many places there is one: the oldest of all, if need be.)
+            found = &*std::ranges::min_element(screens, {}, &Screen::last);
+            *found = {screen, now, now};
+        }
+        found->last = now;
+        for (const Screen& one : screens) {
+            if (one.id != nullptr) {
+                newest = std::max(newest, one.first);
+            }
+        }
+        if (found->first < newest - Together) {
+            return Is::Behind;
+        }
+        return now - found->first < Settled ? Is::Coming : Is::Front;
+    }
+
+private:
+    static constexpr double Gone = 0.1;      // not seen for so long
+    static constexpr double Together = 0.03; // parts of one that come at the same time
+    static constexpr double Settled = 0.12;  // before the player's look does something
+    struct Screen {
+        const void* id{};
+        double first{-1.0e9};
+        double last{-1.0e9};
+    };
+    std::mutex mutex;
+    std::array<Screen, 12> screens{};
+};
+inline Screens screens;
+
+/// Each button once, for the log
+inline bool FirstSeen(const u8* button) {
+    static std::mutex mutex;
+    static std::vector<const u8*> known;
+    std::scoped_lock lock{mutex};
+    if (known.size() >= 200 || std::ranges::find(known, button) != known.end()) {
+        return false;
+    }
+    known.push_back(button);
+    return true;
+}
+
 /// In the pause menu, what the player looks at is what the mouse is over, as in the hangar. "where"
 /// is the button's left, top, right and bottom in units of its screen: 1920 by 1080, or 2400 wide
 /// for the four plates that lead to the settings.
@@ -500,39 +563,37 @@ inline void BATTLEFRONT_ABI NoteButton(void* all, u8* button, const float* where
     if (!(width > 1.0f && height > 1.0f && width < 1200.0f && height < 1000.0f)) {
         return;
     }
-    const bool plate = std::abs(width - 550.0f) < 4.0f && std::abs(height - 340.0f) < 4.0f;
+    const void* screen;
+    std::memcpy(&screen, button + 0xc8, sizeof(screen));
+    const double now =
+        std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    const Screens::Is is = screens.See(screen, now);
+
+    // (The plates are made 550 by 340 and shown somewhat smaller.)
+    const bool plate = height > 250.0f && std::abs(width / height - 550.0f / 340.0f) < 0.02f;
     float x;
     float y;
     const bool looks = DesktopSim01::menuPoint(plate, x, y);
-
-    // Each of them once, for the log
-    static std::array<std::atomic<const u8*>, 64> known{};
-    const size_t slot = (reinterpret_cast<u64>(button) >> 4) % known.size();
-    static std::atomic<u32> told{0};
-    if (hooks.tell != nullptr && known[slot].exchange(button) != button &&
-        told.fetch_add(1) < 150) {
+    if (hooks.tell != nullptr && FirstSeen(button)) {
         char text[160];
         std::snprintf(text, sizeof(text),
-                      "A button of the pause menu: %.0f %.0f to %.0f %.0f, looked at %.0f %.0f",
-                      where[0], where[1], where[2], where[3], x, y);
+                      "A button of the pause menu: %.0f %.0f to %.0f %.0f, looked at %.0f %.0f, "
+                      "screen %llx",
+                      where[0], where[1], where[2], where[3], x, y,
+                      static_cast<unsigned long long>(reinterpret_cast<u64>(screen)));
         hooks.tell(text, reinterpret_cast<u64>(button));
     }
-    if (!looks) {
+    if (!looks || is != Screens::Is::Front) {
         return;
     }
 
-    // How far it is from there, and which way: its middle, or straight up or down if it is wide
     const float right = std::max({where[0] - x, x - where[2], 0.0f});
     const float down = std::max({where[1] - y, y - where[3], 0.0f});
     const float away = std::hypot(right, down);
-    // (Between two of them are ten units.)
-    const bool there = away < 5.0f;
-    if (away < 130.0f) {
-        DesktopSim01::buttonAt((where[0] + where[2]) * 0.5f - x, y - (where[1] + where[3]) * 0.5f,
-                               there ? 0.0f : away);
-    }
+    DesktopSim01::buttonAt((where[0] + where[2]) * 0.5f - x, y - (where[1] + where[3]) * 0.5f,
+                           away);
     const u8* expected = button;
-    if (!there) {
+    if (away > 0.0f) {
         looked_at.compare_exchange_strong(expected, nullptr);
         return;
     }

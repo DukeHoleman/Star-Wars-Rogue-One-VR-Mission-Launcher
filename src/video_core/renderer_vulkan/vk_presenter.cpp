@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <initializer_list>
 
 #include "core/vr/desktop_sim.h"
 #include "video_core/depth_recorder.h"
@@ -1002,65 +1003,135 @@ Frame* Presenter::PrepareBlankFrame(bool present_thread) {
     return frame;
 }
 
-/// The title's hangar has a small ring with an arrow when something to choose is near the middle of
-/// the picture, and a target when it is right there. Its pause menu has none: this looks like it.
-static void DrawMenuAim(const ImVec2 from, const ImVec2 to, float dt) {
-    static float seen = 0.0f; // how much of it is there
-    static float on = 0.0f;   // from the ring to the target
-    static DesktopSim01::Aim last;
-    const auto aim = DesktopSim01::aimShown();
-    if (aim.beside) {
-        last = aim;
+/// The title's hangar has a reticle in the middle of the picture, its pause menu has none. This one
+/// goes by the title's own data for it (XP_VR/UI/InGame/Widgets/GazeReticule_Frontend): the same
+/// timelines, the same curves, the same angles.
+class MenuReticle {
+public:
+    void Draw(const ImVec2 from, const ImVec2 to, float dt) {
+        const auto aim = DesktopSim01::aimShown();
+        if (aim.beside) {
+            last = aim;
+        } else {
+            last.degrees = 180.0f;
+        }
+        if (aim.on != hovered) {
+            // "Hovering" went on or off: two timelines each, and the one that loops
+            hovered = aim.on;
+            since = 0.0f;
+        } else {
+            since += dt;
+        }
+        // Everything but the arrow, and the arrow, by how far away the thing is in degrees
+        const float seen = Curve({{0.0f, 1.0f}, {12.0f, 1.0f}, {15.0f, 0.0f}}, last.degrees);
+        const float arrow = Curve(
+            {{3.0f, 0.0f}, {5.0f, 1.0f}, {12.0f, 1.0f}, {15.0f, 0.0f}}, last.degrees);
+
+        middle = {(from.x + to.x) * 0.5f, (from.y + to.y) * 0.5f};
+        unit = (to.y - from.y) / 1440.0f;
+        list = ImGui::GetWindowDrawList();
+        if (hovered) {
+            // The full circle, its frame and the shadow grow in a quarter of a second. The hollow
+            // circle goes a moment later.
+            const float grown = std::min(since / 0.25f, 1.0f);
+            const float coloured = Curve({{0.0f, 0.0f}, {0.05f, 1.0f}}, since);
+            Hollow(seen * Curve({{0.1f, 1.0f}, {0.12f, 0.0f}}, since));
+            // For as long as it is hovered, three seconds over and over: once around, and a beat
+            const float time = std::fmod(since, 3.0f);
+            const float turned = 359.0f * time / 3.0f;
+            const float beat =
+                Curve({{0.0f, 1.0f}, {0.15f, 2.0f}, {0.35f, 0.75f}, {0.7f, 1.0f}}, time);
+            Full(seen, grown, grown * beat, turned, coloured);
+        } else {
+            // They shrink in a tenth of a second, and the hollow circle is back.
+            const float left = was_full ? 1.0f - std::min(since / 0.1f, 1.0f) : 0.0f;
+            if (left > 0.0f) {
+                Full(seen, left, left, 0.0f, 1.0f);
+            } else {
+                was_full = false;
+            }
+            const float back = Curve({{0.0f, 0.0f}, {0.078f, 1.0f}}, since);
+            Hollow(seen * back);
+            Arrow(arrow * back);
+        }
+        was_full = was_full || hovered;
     }
-    const auto toward = [](float& now, bool wanted, float step) {
-        now = std::clamp(now + (wanted ? step : -step), 0.0f, 1.0f);
+
+private:
+    struct Key {
+        float at;
+        float value;
     };
-    toward(seen, aim.beside, dt / 0.12f);
-    toward(on, aim.on, dt / 0.10f);
-    if (seen <= 0.0f) {
-        return;
+
+    /// As the title has them: level at each key
+    static float Curve(std::initializer_list<Key> keys, float at) {
+        const Key* before = keys.begin();
+        if (at <= before->at) {
+            return before->value;
+        }
+        for (const Key* key = before + 1; key != keys.end(); before = key++) {
+            if (at < key->at) {
+                const float t = (at - before->at) / (key->at - before->at);
+                return before->value + (key->value - before->value) * t * t * (3.0f - 2.0f * t);
+            }
+        }
+        return before->value;
     }
-    const ImVec2 middle{(from.x + to.x) * 0.5f, (from.y + to.y) * 0.5f};
-    const float unit = (to.y - from.y) / 1440.0f;
-    const auto gold = [](float alpha) {
-        return IM_COL32(255, 199, 47, static_cast<int>(alpha * 255.0f));
-    };
-    const auto dark = [](float alpha) {
-        return IM_COL32(24, 24, 24, static_cast<int>(alpha * 255.0f));
-    };
-    auto* const list = ImGui::GetWindowDrawList();
-    const float ring = seen * (1.0f - on);
-    if (ring > 0.0f) {
-        list->AddCircleFilled(middle, 4.2f * unit, IM_COL32(255, 255, 255, int(ring * 200.0f)), 24);
-        list->AddCircle(middle, 4.3f * unit, dark(ring), 24, 1.7f * unit);
-        const float size = std::hypot(last.x, last.y);
-        if (size > 1e-4f) {
-            const float way = std::atan2(-last.y, last.x);
-            const auto at = [&](float angle, float radius) {
-                return ImVec2{middle.x + std::cos(way + angle) * radius * unit,
-                              middle.y + std::sin(way + angle) * radius * unit};
-            };
-            // Hollow on the ring's side: two halves
-            list->AddTriangleFilled(at(0.0f, 23.0f), at(-0.56f, 12.0f), at(0.0f, 11.2f), gold(ring));
-            list->AddTriangleFilled(at(0.0f, 23.0f), at(0.0f, 11.2f), at(0.56f, 12.0f), gold(ring));
+
+    static ImU32 Colour(int red, int green, int blue, float alpha) {
+        return IM_COL32(red, green, blue,
+                        static_cast<int>(std::clamp(alpha, 0.0f, 1.0f) * 255.0f));
+    }
+
+    void Hollow(float alpha) const {
+        if (alpha > 0.0f) {
+            list->AddCircleFilled(middle, 4.2f * unit, Colour(255, 255, 255, alpha * 0.8f), 24);
+            list->AddCircle(middle, 4.3f * unit, Colour(24, 24, 24, alpha), 24, 1.7f * unit);
         }
     }
-    const float target = seen * on;
-    if (target > 0.0f) {
-        const float larger = 1.0f + 0.5f * (1.0f - on);
-        for (const float radius : {13.0f, 11.5f, 10.0f}) {
-            list->AddCircleFilled(middle, radius * larger * unit, dark(target * 0.14f), 32);
+
+    void Arrow(float alpha) const {
+        if (alpha <= 0.0f || (last.x == 0.0f && last.y == 0.0f)) {
+            return;
         }
-        list->AddCircleFilled(middle, 6.0f * unit, dark(target * 0.6f), 28);
-        list->AddCircleFilled(middle, 5.0f * unit, gold(target), 28);
-        for (const float centre : {-90.0f, 30.0f, 150.0f}) {
-            constexpr float Degree = 0.0174533f;
-            list->PathArcTo(middle, 7.2f * larger * unit, (centre - 50.0f) * Degree,
-                            (centre + 50.0f) * Degree, 14);
-            list->PathStroke(gold(target), 0, 1.8f * unit);
-        }
+        const float way = std::atan2(-last.y, last.x);
+        const auto at = [&](float angle, float radius) {
+            return ImVec2{middle.x + std::cos(way + angle) * radius * unit,
+                          middle.y + std::sin(way + angle) * radius * unit};
+        };
+        // Hollow on the circle's side: two halves
+        const ImU32 gold = Colour(255, 199, 47, alpha);
+        list->AddTriangleFilled(at(0.0f, 23.0f), at(-0.56f, 12.0f), at(0.0f, 11.2f), gold);
+        list->AddTriangleFilled(at(0.0f, 23.0f), at(0.0f, 11.2f), at(0.56f, 12.0f), gold);
     }
-}
+
+    void Full(float alpha, float circle, float frame, float turned, float coloured) const {
+        // The shadow is as large as the frame
+        constexpr int Rings = 12;
+        for (int i = 0; i < Rings; ++i) {
+            const float radius = (4.0f + 0.55f * static_cast<float>(i)) * frame * unit;
+            list->AddCircleFilled(middle, radius, Colour(20, 16, 12, alpha * 0.14f), 36);
+        }
+        const ImU32 gold =
+            Colour(static_cast<int>(255 * coloured), static_cast<int>(203 * coloured),
+                   static_cast<int>(52 * coloured), alpha);
+        constexpr float Degree = 0.01745329f;
+        for (const float arc : {-90.0f, 30.0f, 150.0f}) {
+            list->PathArcTo(middle, 7.05f * frame * unit, (arc + turned - 50.0f) * Degree,
+                            (arc + turned + 50.0f) * Degree, 18);
+            list->PathStroke(gold, 0, 1.75f * frame * unit);
+        }
+        list->AddCircleFilled(middle, 5.0f * circle * unit, gold, 32);
+    }
+
+    DesktopSim01::Aim last{.degrees = 180.0f};
+    bool hovered{};
+    bool was_full{};
+    float since{10.0f};
+    ImVec2 middle{};
+    float unit{};
+    ImDrawList* list{};
+};
 
 void Presenter::Present(Frame* frame, bool is_reusing_frame, bool is_game_frame) {
     // Free the frame for reuse
@@ -1305,8 +1376,9 @@ void Presenter::Present(Frame* frame, bool is_reusing_frame, bool is_game_frame)
                     ImGui::Image(game_texture, size, ImVec2(0.5f - half, 0.5f - half),
                                  ImVec2(0.5f + half, 0.5f + half));
                     // In the pause menu, what the hangar shows in the middle of the picture.
-                    DrawMenuAim(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(),
-                                sim_io.DeltaTime);
+                    static MenuReticle reticle;
+                    reticle.Draw(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(),
+                                 sim_io.DeltaTime);
                 } else {
                     ImGui::Image(game_texture, size);
                 }

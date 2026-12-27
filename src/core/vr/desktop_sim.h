@@ -299,13 +299,13 @@ inline bool menuPoint(bool plates, float& x, float& y) {
     y = (1.f - up) * PanelUnits * .5f;
     return true;
 }
-/// What the hangar shows in the middle of the picture: nothing, a ring with an arrow to what may be
-/// chosen near it, or a target when the player looks right at that.
-struct Aim { bool beside{}, on{}; float x{}, y{}; }; // the arrow's way, to the right and up
+/// What the player looks at in the menu, or what is closest to that: whether he looks right at it,
+/// where its middle is from there (in units, to the right and up) and how many degrees that is.
+struct Aim { bool beside{}, on{}; float x{}, y{}, degrees{}; };
 inline Aim aim_shown, aim_found;
 inline float aim_away{};
 inline Clock04::time_point aim_from{}, aim_seen{};
-/// Each button of the menu, once a frame. x and y: how far it is, `away`: 0 if he looks at it.
+/// Each button of the menu, once a frame. `away`: how far its edge is, 0 if he looks at it.
 inline void buttonAt(float x, float y, float away) {
     std::lock_guard lock(guard);
     const auto now = Clock04::now();
@@ -316,10 +316,12 @@ inline void buttonAt(float x, float y, float away) {
         aim_found = {};
         aim_from = now;
     }
+    aim_seen = now;
     if (aim_found.beside && away >= aim_away) return;
     aim_away = away;
-    aim_seen = now;
-    aim_found = {true, away <= 0.f, x, y};
+    const float metres = std::hypot(x, y) * (PanelHigh * 2.f / PanelUnits);
+    aim_found = {true, away <= 0.f, x, y,
+                 std::atan2(metres, MenuEye.z - MenuPanel.z) * 57.29578f};
     if (away <= 0.f || !aim_shown.beside) aim_shown = aim_found;
 }
 inline Aim aimShown() {
