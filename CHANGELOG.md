@@ -1,5 +1,45 @@
 # What is new
 
+## 1.2
+
+**Play it without a headset.** Choose **DESKTOP** in the launcher and the mission runs as an ordinary 16:9 game on your monitor, with a gamepad, a flight stick, or keyboard and mouse.
+
+### New: desktop mode
+
+- One full 16:9 picture, without the round edges a headset has. Sizes from 1280x720 to 3840x2160; the two largest are experimental. **FULLSCREEN** starts it without a window, and F11 switches while you play.
+- In the hangar you look around with the sticks or the mouse. After each choice, and after the pause menu, you face the front again.
+- With a gamepad or a flight stick, left and right on the D-pad or the hat turn you to the next thing you can choose.
+- In flight your head turns and tips a little with the stick, so you see where you are going. `user\desktop.ini` sets how much, and how wide you see.
+
+### New: keyboard and mouse
+
+- Aim with the mouse, and change every key under **CONTROLS**. Hold C to look around freely while you fly.
+- In the hangar and in both pause menus you point at things by looking: the left mouse button selects, the right one goes back.
+- Whichever you used last plays: keyboard and mouse, gamepad or flight stick.
+
+### New: a button for the targeting computer
+
+- D-pad up, up on the hat, or R on the keyboard brings up the targeting computer in the cockpit, and puts it away again. You no longer have to look at its button. **CONTROLS** changes which button it is. It works in a headset too.
+
+### Better in a headset
+
+- The monitor shows one 16:9 picture of what you see instead of both eyes. It takes nothing away from the headset. F8 shows both eyes.
+- The reticle in the hangar no longer trembles when you move your head.
+
+### Better in the launcher
+
+- Choose the size of the launcher's window under **SET UP**.
+- A box to switch the music on and off.
+
+### Changed
+
+- **Auto Level** now comes on after holding its button for 1 second instead of 1.5.
+- Rolling is quicker, and goes by how far the stick is over.
+
+### Coming from 1.1
+
+- The launcher installs it when you say so. Your built game, settings and saves stay.
+
 ## 1.1
 
 **The big one: Rogue One VR now has its own launcher.** No QtLauncher, no patching by hand. Choose your files once, press **BUILD**, then **PLAY**.
