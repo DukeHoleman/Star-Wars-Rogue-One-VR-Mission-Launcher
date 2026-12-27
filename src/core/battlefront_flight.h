@@ -550,7 +550,8 @@ inline bool FirstSeen(const u8* button) {
 /// for the four plates that lead to the settings.
 inline void BATTLEFRONT_ABI NoteButton(void* all, u8* button, const float* where) {
     menus.place(all, button, where);
-    if (!DesktopSim01::in_menu) {
+    if (!DesktopSim01::in_menu || !DesktopSim01::by_mouse) {
+        looked_at = nullptr;
         return;
     }
     const u8* kind;

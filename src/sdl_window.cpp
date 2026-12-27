@@ -227,6 +227,7 @@ Uint32 SDLCALL PlayKeyboardMouse(void* userdata, SDL_TimerID, Uint32 interval) {
     if (Km::plays && stick_plays) {
         Km::plays = false; // the flight stick was used
     }
+    DesktopSim01::by_mouse = Km::plays.load();
     if (!Km::plays) {
         if (sent != AtRest()) {
             Km::player.LetGo();

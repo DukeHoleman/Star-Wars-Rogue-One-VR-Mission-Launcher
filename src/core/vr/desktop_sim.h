@@ -20,6 +20,9 @@ inline std::atomic_bool flying{false};
 // The title's pause menu is a place of its own. In the hangar and in the middle of a flight it is
 // the same one, and there the player looks around as in the hangar.
 inline std::atomic_bool in_menu{false};
+// Whether keyboard and mouse were used last. Only then is something chosen by looking at it, and is
+// the view held between two places; with a controller or a flight stick the menus are the title's own.
+inline std::atomic_bool by_mouse{false};
 inline bool looking() { return sticks_look && (!flying || in_menu); }
 inline bool steering() { return flying && !in_menu; }
 // Between two places the title lets the picture go dark. In the middle of that the player is turned
@@ -40,7 +43,7 @@ inline bool turnWaits() {
 }
 /// Whether the player's head is not his own at the moment.
 inline bool locked() {
-    return sticks_look && ((dark && within(dark_from, DarkAtMost)) || within(light_from, LightAgain) ||
+    return sticks_look && by_mouse && ((dark && within(dark_from, DarkAtMost)) || within(light_from, LightAgain) ||
                            turnWaits());
 }
 inline void ease04(Clock04::time_point now) {
@@ -379,6 +382,6 @@ inline void buttonAt(float x, float y, float away) {
 }
 inline Aim aimShown() {
     std::lock_guard lock(guard);
-    return in_menu && Clock04::now() - aim_seen < std::chrono::milliseconds(120) ? aim_shown : Aim{};
+    return in_menu && by_mouse && Clock04::now() - aim_seen < std::chrono::milliseconds(120) ? aim_shown : Aim{};
 }
 }
