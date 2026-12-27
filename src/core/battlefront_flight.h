@@ -62,6 +62,33 @@ constexpr u64 InputValueAt = 0x514cd0;
 constexpr std::array<u8, 12> InputValueCode{0x48, 0x8d, 0x05, 0xd1, 0xe4, 0x35,
                                             0x03, 0x31, 0xd2, 0x48, 0x8b, 0x08};
 
+// In the same update. How fast it may turn at all is read twice: once to see whether it is faster,
+// once to slow it down. Then, further on, what slows its turning like air is applied.
+constexpr std::array<u64, 2> LimitAt{0x5770b4, 0x577173};
+constexpr std::array<std::array<u8, 5>, 2> LimitCode{
+    {{0xe8, 0xb7, 0x38, 0xb4, 0xff}, {0xe8, 0xf8, 0x37, 0xb4, 0xff}}};
+constexpr u64 ValueAt = 0xba970;
+constexpr u64 DampingAt = 0x5794f6;
+constexpr std::array<u8, 5> DampingCode{0xe8, 0xd5, 0xea, 0xa8, 0x00};
+
+// What the update itself uses to learn how fast the ship turns, and to set it
+constexpr u64 BodiesAt = 0x514e00;   // bodies of [entity+30]
+constexpr u64 ReadAt = 0xfda220;     // (bodies, &number)
+constexpr u64 BodyAt = 0x1002460;    // (that, &number)
+constexpr u64 TurningAt = 0x1019380; // two halves of a vector, in the world, radians a second
+constexpr u64 TurnAt = 0x1007870;    // (what applyTorque takes, &number, &vector)
+struct CodeAt {
+    u64 at;
+    std::array<u8, 8> code;
+};
+constexpr std::array<CodeAt, 5> TurningCode{{
+    {BodiesAt, {0x55, 0x48, 0x89, 0xe5, 0x53, 0x50, 0x48, 0x89}},
+    {ReadAt, {0x55, 0x48, 0x89, 0xe5, 0x53, 0x48, 0x83, 0xec}},
+    {BodyAt, {0x0f, 0xb7, 0x06, 0x48, 0x8b, 0x8f, 0xb0, 0x00}},
+    {TurningAt, {0x55, 0x48, 0x89, 0xe5, 0x53, 0x48, 0x83, 0xec}},
+    {TurnAt, {0x0f, 0xb7, 0x06, 0x48, 0x8b, 0x8f, 0xb0, 0x00}},
+}};
+
 constexpr size_t RoomNeeded = 0x300;
 
 /// What it needs from outside. Set only when something here is wanted: without them nothing of the
@@ -169,66 +196,153 @@ Adjust(u8* entity) {
     std::memcpy(entity + 0x40, &value, sizeof(value));
 }
 
-using InputValue = float
 #ifdef _WIN32
-    __attribute__((sysv_abi))
+#define BATTLEFRONT_ABI __attribute__((sysv_abi))
+#else
+#define BATTLEFRONT_ABI
 #endif
-    (*)(const void* input, u32 action);
+
+using InputValue = float BATTLEFRONT_ABI (*)(const void* input, u32 action);
 inline InputValue input_value;
 
-/// How far the player wants to roll, -1 to 1, to the right.
+struct Halves {
+    double first;
+    double second;
+};
+/// The title's own functions, see TurningCode.
+struct Turning {
+    void* BATTLEFRONT_ABI (*bodies)(void* component);
+    void* BATTLEFRONT_ABI (*read)(void* bodies, const u32* number);
+    void* BATTLEFRONT_ABI (*body)(void* read, const u32* number);
+    Halves BATTLEFRONT_ABI (*turning)(void* body);
+    void BATTLEFRONT_ABI (*turn)(void* write, const u32* number, const float* turning);
+};
+inline Turning turning;
+
+/// How fast the X-wing rolls with the stick all the way over, compared with how fast the title
+/// lets it turn (60 degrees a second)
+constexpr float RollSpeed = 1.12f;
+/// Seconds until it has most of the speed that is asked for
+constexpr float RollDelay = 0.1f;
+
+/// How fast the player wants to roll, -1 to 1, to the right.
 inline float RollOf(float value) {
-    // A thumb that pushes the energy up or down is never quite straight. A grip that is twisted
-    // does nothing else, and flight_stick.h has seen to its middle.
-    const float middle = Input::FlightStick::stick_plays ? 0.0f : 0.35f;
     const float size = std::min(std::abs(value), 1.0f);
-    return size <= middle ? 0.0f : std::copysign((size - middle) / (1.0f - middle), value);
+    if (Input::FlightStick::stick_plays) {
+        // A grip that is twisted does nothing else, and flight_stick.h has seen to its middle.
+        return std::copysign(size, value);
+    }
+    // A thumb that pushes the energy up or down is never quite straight: slow near the middle.
+    // (The title has taken its own dead zone away before.)
+    constexpr float Middle = 0.06f;
+    return size <= Middle ? 0.0f
+                          : std::copysign(std::pow((size - Middle) / (1.0f - Middle), 1.3f), value);
 }
 
-/// Before one of the forces that level the X-wing is applied. They are gone, so that it stays as
-/// the player leaves it, unless he has turned them on (see AutoLevel): then they only give way
-/// while he rolls. The first is there each time, and takes the player's along.
-/// (The title keeps two of the ship, a client's and a server's. Nothing here may depend on which
-/// one it is or on what came before: where they differ, the cockpit shakes.)
-#ifdef _WIN32
-__attribute__((sysv_abi))
-#endif
-inline void
-Roll(const u8* entity, const u8* input, float* torque, const float* forward, u64 second) {
+inline float RollAsked(const u8* entity, const u8* input) {
     const u8* data;
     std::memcpy(&data, entity + 0x28, sizeof(data));
     u32 action;
-    float strength;
     std::memcpy(&action, data + 0x154, sizeof(action));
-    std::memcpy(&strength, data + 0x158, sizeof(strength)); // of turning left and right
-    strength *= 1.82f;
     const float roll = RollOf(input_value(input, action));
-    if (!std::isfinite(roll)) {
-        return;
-    }
+    return std::isfinite(roll) ? roll : 0.0f;
+}
+
+/// The most the title lets the ship turn, about all axes together. While the player rolls it is
+/// out of the way: Roll keeps to it then, for the other two.
+inline const float* BATTLEFRONT_ABI Limit(const float* degrees, const u8* entity, const u8* input) {
+    static constexpr float Away = 1000.0f;
+    return RollAsked(entity, input) == 0.0f ? degrees : &Away;
+}
+
+/// The ship that this thread is updating, if the player rolls it
+inline thread_local const u8* rolling = nullptr;
+
+/// Before one of the forces that level the X-wing is applied. They are gone, so that it stays as
+/// the player leaves it, unless he has turned them on (see AutoLevel): then they only give way
+/// while he rolls. The first is there each time. There, while he rolls, the ship is given the
+/// speed that he asks for; a force would end at the same speed however far the stick is over.
+/// (The title keeps two of the ship, a client's and a server's. Nothing here may depend on which
+/// one it is or on what came before: where they differ, the cockpit shakes.)
+inline void BATTLEFRONT_ABI Roll(const u8* entity, const u8* input, float* torque,
+                                 const float* forward, u64 second, void* write, float seconds) {
+    const float roll = RollAsked(entity, input);
     static std::atomic_bool told{false};
     if (roll != 0.0f && !told.exchange(true)) {
         hooks.tell("The X-wing rolls", reinterpret_cast<u64>(entity));
     }
+    static std::atomic_bool told_between{false};
+    if (std::abs(roll) > 0.2f && std::abs(roll) < 0.8f && !told_between.exchange(true)) {
+        hooks.tell("The X-wing rolls at a speed in between", reinterpret_cast<u64>(entity));
+    }
     auto& auto_level = Input::FlightStick::auto_level;
     const double now =
         std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
-    float level = 0.0f;
-    if (auto_level.IsOn(now)) {
-        level = 1.0f - std::abs(roll);
-        // The ship's axes lie one after the other: to the side, up, forward. When it flies
-        // straight up or down there is no telling.
+    const bool on = auto_level.IsOn(now);
+    // The ship's axes lie one after the other: to the side, up, forward. When it flies straight up
+    // or down there is no telling.
+    if (on && std::abs(forward[1]) < 0.9f) {
         const float* const side = forward - 8;
         const float* const up = forward - 4;
-        if (std::abs(forward[1]) < 0.9f) {
-            auto_level.At(std::atan2(std::abs(side[1]), up[1]) *
-                              (180.0f / std::numbers::pi_v<float>),
-                          roll != 0.0f);
-        }
+        auto_level.At(std::atan2(std::abs(side[1]), up[1]) * (180.0f / std::numbers::pi_v<float>),
+                      roll != 0.0f);
+    }
+    if (!on || roll != 0.0f) {
+        torque[0] = torque[1] = torque[2] = 0.0f;
+    }
+    if (second != 0) {
+        return;
+    }
+    rolling = roll != 0.0f ? entity : nullptr;
+    if (rolling == nullptr) {
+        return;
+    }
+
+    void* component;
+    std::memcpy(&component, entity + 0x30, sizeof(component));
+    u8* const bodies = static_cast<u8*>(turning.bodies(component));
+    const u32* numbers;
+    std::memcpy(&numbers, bodies + 0x30, sizeof(numbers));
+    const u32 number = numbers[0];
+    const Halves halves = turning.turning(turning.body(turning.read(bodies, &number), &number));
+    alignas(16) std::array<float, 4> speed;
+    std::memcpy(speed.data(), &halves, sizeof(speed));
+
+    const u8* data;
+    std::memcpy(&data, entity + 0x28, sizeof(data));
+    float most;
+    std::memcpy(&most, data + 0x170, sizeof(most));
+    most *= std::numbers::pi_v<float> / 180.0f;
+    const float now_rolling = speed[0] * forward[0] + speed[1] * forward[1] + speed[2] * forward[2];
+    float others = 0.0f;
+    for (int i = 0; i < 3; ++i) {
+        speed[i] -= forward[i] * now_rolling;
+        others += speed[i] * speed[i];
+    }
+    others = std::sqrt(others);
+    // (To the right is the other way around the axis that points forward.)
+    const float wanted = -roll * most * RollSpeed;
+    const float next =
+        now_rolling +
+        (wanted - now_rolling) * (1.0f - std::exp(-std::clamp(seconds, 0.0f, 0.1f) / RollDelay));
+    if (!std::isfinite(next) || !std::isfinite(others)) {
+        return;
     }
     for (int i = 0; i < 3; ++i) {
-        // (To the right is the other way around the axis that points forward.)
-        torque[i] = torque[i] * level - (second == 0 ? forward[i] * roll * strength : 0.0f);
+        speed[i] = speed[i] * (others > most ? most / others : 1.0f) + forward[i] * next;
+    }
+    turning.turn(write, &number, speed.data());
+}
+
+/// Before the force that slows the ship's turning is applied: while the player rolls, his speed
+/// stays as it was set.
+inline void BATTLEFRONT_ABI Damping(const u8* entity, float* torque, const float* forward) {
+    if (rolling != entity) {
+        return;
+    }
+    const float along = torque[0] * forward[0] + torque[1] * forward[1] + torque[2] * forward[2];
+    for (int i = 0; i < 3; ++i) {
+        torque[i] -= forward[i] * along;
     }
 }
 
@@ -298,16 +412,37 @@ inline bool Install(u8* base, u8* room) {
     }
     if (std::memcmp(base + LevelAt[0], LevelCode[0].data(), LevelCode[0].size()) != 0 ||
         std::memcmp(base + LevelAt[1], LevelCode[1].data(), LevelCode[1].size()) != 0 ||
+        std::memcmp(base + LimitAt[0], LimitCode[0].data(), LimitCode[0].size()) != 0 ||
+        std::memcmp(base + LimitAt[1], LimitCode[1].data(), LimitCode[1].size()) != 0 ||
+        std::memcmp(base + DampingAt, DampingCode.data(), DampingCode.size()) != 0 ||
+        !std::ranges::all_of(TurningCode,
+                             [&](const CodeAt& known) {
+                                 return std::memcmp(base + known.at, known.code.data(),
+                                                    known.code.size()) == 0;
+                             }) ||
         std::memcmp(base + InputValueAt, InputValueCode.data(), InputValueCode.size()) != 0) {
         hooks.tell("The X-wing cannot roll in this version", LevelAt[0]);
         return true;
     }
     input_value = reinterpret_cast<InputValue>(base + InputValueAt);
+    turning = {
+        reinterpret_cast<decltype(Turning::bodies)>(base + BodiesAt),
+        reinterpret_cast<decltype(Turning::read)>(base + ReadAt),
+        reinterpret_cast<decltype(Turning::body)>(base + BodyAt),
+        reinterpret_cast<decltype(Turning::turning)>(base + TurningAt),
+        reinterpret_cast<decltype(Turning::turn)>(base + TurnAt),
+    };
+    const auto call_instead = [base](u64 from, const u8* to) {
+        Writer call{base + from};
+        call.Jump(to);
+        base[from] = 0xe8; // a call as before
+    };
     for (size_t i = 0; i < LevelAt.size(); ++i) {
         u8* const at = room + 0x100 + i * 0x80;
         code.at = at;
         code.Bytes(0x57, 0x56, 0x52, 0x48, 0x83, 0xec, 0x10); // push rdi, rsi, rdx; sub rsp, 16
         code.Bytes(0xc5, 0xfa, 0x11, 0x04, 0x24);             // vmovss [rsp], xmm0
+        code.Bytes(0x49, 0x89, 0xf9);                         // mov r9, rdi
         code.Bytes(0x4c, 0x89, 0xe7);                         // mov rdi, r12
         code.Bytes(0x49, 0x8d, 0x76, 0x08);                   // lea rsi, [r14+8]
         code.Bytes(0x48, 0x8d, 0x8d, 0x10, 0xff, 0xff, 0xff); // lea rcx, [rbp-f0]
@@ -318,9 +453,38 @@ inline bool Install(u8* base, u8* room) {
         code.Bytes(0xc5, 0xfa, 0x10, 0x04, 0x24);             // vmovss xmm0, [rsp]
         code.Bytes(0x48, 0x83, 0xc4, 0x10, 0x5a, 0x5e, 0x5f); // add rsp, 16; pop rdx, rsi, rdi
         code.Jump(base + ApplyTorqueAt);
-        Writer call{base + LevelAt[i]};
-        call.Jump(at);
-        base[LevelAt[i]] = 0xe8; // a call as before
+        call_instead(LevelAt[i], at);
+    }
+
+    u8* const damping = room + 0x200;
+    code.at = damping;
+    code.Bytes(0x57, 0x56, 0x52, 0x48, 0x83, 0xec, 0x10); // push rdi, rsi, rdx; sub rsp, 16
+    code.Bytes(0xc5, 0xfa, 0x11, 0x04, 0x24);             // vmovss [rsp], xmm0
+    code.Bytes(0x4c, 0x89, 0xe7);                         // mov rdi, r12
+    code.Bytes(0x48, 0x89, 0xd6);                         // mov rsi, rdx
+    code.Bytes(0x48, 0x8d, 0x95, 0x10, 0xff, 0xff, 0xff); // lea rdx, [rbp-f0]
+    code.Bytes(0x48, 0xb8);                               // mov rax, Damping
+    code.Address(reinterpret_cast<u64>(&Damping));
+    code.Bytes(0xff, 0xd0);                               // call rax
+    code.Bytes(0xc5, 0xfa, 0x10, 0x04, 0x24);             // vmovss xmm0, [rsp]
+    code.Bytes(0x48, 0x83, 0xc4, 0x10, 0x5a, 0x5e, 0x5f); // add rsp, 16; pop rdx, rsi, rdi
+    code.Jump(base + ApplyTorqueAt);
+    call_instead(DampingAt, damping);
+
+    u8* const limit = room + 0x280;
+    code.at = limit;
+    code.Bytes(0x48, 0x83, 0xec, 0x08); // sub rsp, 8
+    code.Jump(base + ValueAt);
+    code.at[-5] = 0xe8;                 // call valueOf
+    code.Bytes(0x48, 0x89, 0xc7);       // mov rdi, rax
+    code.Bytes(0x4c, 0x89, 0xe6);       // mov rsi, r12
+    code.Bytes(0x49, 0x8d, 0x56, 0x08); // lea rdx, [r14+8]
+    code.Bytes(0x48, 0xb8);             // mov rax, Limit
+    code.Address(reinterpret_cast<u64>(&Limit));
+    code.Bytes(0xff, 0xd0);                   // call rax
+    code.Bytes(0x48, 0x83, 0xc4, 0x08, 0xc3); // add rsp, 8; ret
+    for (const u64 from : LimitAt) {
+        call_instead(from, limit);
     }
     return true;
 }
