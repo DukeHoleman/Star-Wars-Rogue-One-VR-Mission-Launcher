@@ -150,7 +150,7 @@ Rolling only works with **ROLL** switched on, see below. The sticks change place
 
 On the desktop they work as soon as you click in the game or press one of these keys, and a gamepad or flight stick takes over again when you use it. To have them play from the start, press **OPTIONS**, then **CONTROLS**, and choose **KEYBOARD + MOUSE**.
 
-In a headset they only work if you choose them there. You look around with your own head, so the mouse only steers and Free Look does nothing. In the hangar and in the pause menu, look at a button and click. The game's window has to be the active one on your PC.
+In a headset they only work if you choose them there. You look around with your own head, so the mouse only steers and Free Look does nothing. In the hangar and in the pause menu, look at a button and click. In the pause menu, W, A, S and D, the arrow keys and the mouse wheel go from one option to the next as well. The game's window has to be the active one on your PC.
 
 Every key can be changed there: click a white box, then press the key or mouse button you want. **DEFAULT KEYS** puts them all back. Mouse speed and up and down reversed are set there too.
 

@@ -76,6 +76,8 @@ constexpr float Push = 0.12f;
 /// A notch of the wheel presses the D-pad for so many seconds, and lets go of it for as long
 constexpr float WheelPress = 0.06f;
 constexpr float WheelRest = 0.05f;
+/// In a menu a key is pressed for so many seconds at least, however short the player's tap is
+constexpr float LeastPress = 0.06f;
 /// Where the wheel goes: nowhere, or from one thing of a menu to the next
 enum class Wheeled : u8 { Nowhere, Down, Across };
 /// How much a count turns the head, in radians
@@ -103,6 +105,13 @@ constexpr std::array<std::pair<std::string_view, Key>, DoCount> Keys{{
     {"fire", MouseKey | 1}, {"lock", MouseKey | 2}, {"look", 0x2e}, // C
     {"target", 0x13},                                               // R
 }};
+
+/// Whether it goes from one thing in a menu to the next, in a headset
+constexpr bool IsWay(Do what) {
+    return what == Do::Up || what == Do::Down || what == Do::Left || what == Do::Right ||
+           what == Do::Faster || what == Do::Slower || what == Do::RollLeft ||
+           what == Do::RollRight;
+}
 
 using Bindings = std::array<Key, DoCount>;
 
@@ -178,6 +187,9 @@ public:
     void Press(Do what, bool down) {
         std::scoped_lock lock{mutex};
         held[static_cast<size_t>(what)] = down;
+        if (down) {
+            tapped[static_cast<size_t>(what)] = LeastPress;
+        }
     }
 
     void Move(float x, float y) {
@@ -205,12 +217,14 @@ public:
     void LetGo() {
         std::scoped_lock lock{mutex};
         held = {};
+        tapped = {};
         wheel = pulse = 0.0f;
         moved_x = moved_y = aim_x = aim_y = roll = energy = 0.0f;
     }
 
     /// Every few milliseconds. `dead_zone`: how much of the middle the title ignores. `looks`: the
-    /// mouse turns the head. `menu`: how its things are ordered, for the wheel.
+    /// mouse turns the head. `menu`: how its things are ordered, for the wheel. In a headset the
+    /// keys that move the left stick go through it as well, as the D-pad.
     Played Play(float dt, bool steering, float dead_zone, bool looks = true,
                 Wheeled menu = Wheeled::Nowhere) {
         std::scoped_lock lock{mutex};
@@ -249,8 +263,13 @@ public:
             }
             now = std::clamp(now + wanted * dt / Push, -1.0f, 1.0f);
         };
-        toward(roll, Do::RollLeft, Do::RollRight);
-        toward(energy, Do::Faster, Do::Slower);
+        const bool keys_choose = menu != Wheeled::Nowhere && !looks;
+        if (keys_choose) {
+            roll = energy = 0.0f;
+        } else {
+            toward(roll, Do::RollLeft, Do::RollRight);
+            toward(energy, Do::Faster, Do::Slower);
+        }
         Stick(played.state, Pad::LeftX, roll, energy, dead_zone);
 
         const auto button = [&](Pad pad, bool on) {
@@ -260,8 +279,12 @@ public:
         };
         button(Pad::R2, Held(Do::Fire));
         button(Pad::L2, Held(Do::Lock));
-        button(Pad::Cross, Held(Do::Select));
-        button(Pad::Circle, Held(Do::Back));
+        const auto pressed = [&](Do what) {
+            const float left_of_it = tapped[static_cast<size_t>(what)];
+            return Held(what) || (menu != Wheeled::Nowhere && left_of_it > 0.0f);
+        };
+        button(Pad::Cross, pressed(Do::Select));
+        button(Pad::Circle, pressed(Do::Back));
         button(Pad::L1, Held(Do::Shield));
         button(Pad::R1, Held(Do::Missile));
         button(Pad::Triangle, Held(Do::Boost));
@@ -279,10 +302,16 @@ public:
         }
         const bool down = pulse > WheelRest && menu == Wheeled::Down;
         const bool across = pulse > WheelRest && menu == Wheeled::Across;
-        button(Pad::Up, Held(Do::Up) || (down && wheel_up));
-        button(Pad::Down, Held(Do::Down) || (down && !wheel_up));
-        button(Pad::Left, Held(Do::Left) || (across && wheel_up));
-        button(Pad::Right, Held(Do::Right) || (across && !wheel_up));
+        const auto way = [&](Do arrow, Do stick) {
+            return pressed(arrow) || (keys_choose && pressed(stick));
+        };
+        button(Pad::Up, way(Do::Up, Do::Faster) || (down && wheel_up));
+        button(Pad::Down, way(Do::Down, Do::Slower) || (down && !wheel_up));
+        button(Pad::Left, way(Do::Left, Do::RollLeft) || (across && wheel_up));
+        button(Pad::Right, way(Do::Right, Do::RollRight) || (across && !wheel_up));
+        for (float& one : tapped) {
+            one = std::max(one - dt, 0.0f);
+        }
         played.level = Held(Do::Level);
         return played;
     }
@@ -305,6 +334,7 @@ private:
     std::mutex mutex;
     Settings settings;
     std::array<bool, DoCount> held{};
+    std::array<float, DoCount> tapped{}; // how long each is pressed yet, at least
     float moved_x{}, moved_y{};
     float aim_x{}, aim_y{};
     float roll{}, energy{};

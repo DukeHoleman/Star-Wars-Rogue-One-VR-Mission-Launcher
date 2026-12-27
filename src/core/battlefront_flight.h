@@ -455,31 +455,51 @@ inline void BATTLEFRONT_ABI NoteView(const u8* view) {
     }
     std::array<float, 3> camera;
     std::memcpy(camera.data(), view + 0xdf0, sizeof(camera));
-    if (!DesktopSim01::sticks_look) {
-        // In a headset the player looks around himself. To his right, and up; back is what is left.
-        std::array<float, 3> right;
-        std::array<float, 3> up;
-        std::memcpy(right.data(), view + 0xdc0, sizeof(right));
-        std::memcpy(up.data(), view + 0xdd0, sizeof(up));
-        const auto dot = [](const auto& a, const auto& b) {
-            return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-        };
-        if (std::abs(dot(right, right) - 1.0f) < 0.02f && std::abs(dot(up, up) - 1.0f) < 0.02f &&
-            std::abs(dot(right, up)) < 0.02f) {
-            // (This is the left eye's place. The head is half of the way to the other.)
-            constexpr float Aside = 0.0315f;
-            DesktopSim01::gaze({camera[0] + right[0] * Aside, camera[1] + right[1] * Aside,
-                                camera[2] + right[2] * Aside},
-                               {right[2] * up[1] - right[1] * up[2],
-                                right[0] * up[2] - right[2] * up[0],
-                                right[1] * up[0] - right[0] * up[1]});
-        }
-        return;
-    }
     static std::atomic<u32> told{0};
     if (DesktopSim01::camera(camera[0], camera[1], camera[2]) && hooks.tell != nullptr &&
         told.fetch_add(1) < 20) {
         hooks.tell("A new place in the menu: facing the front", reinterpret_cast<u64>(view));
+    }
+}
+
+// In a headset that mask is made once, and the player looks around himself. Each frame, when the
+// title has brought its views up to date:
+constexpr u64 ViewsAt = 0x134114e; // lea r14, [r12 + 8aa38]
+constexpr std::array<u8, 11> ViewsCode{0x4d, 0x8d, 0xb4, 0x24, 0x38, 0xaa,
+                                       0x08, 0x00, 0x45, 0x31, 0xed};
+
+inline void BATTLEFRONT_ABI NoteViews(const u8* renderer) {
+    constexpr u64 First = 0x480;
+    constexpr u64 Next = 0x8b080;
+    u32 views;
+    std::memcpy(&views, renderer + 0x414, sizeof(views));
+    for (u32 i = 0; i < std::min(views, 8u); ++i) {
+        const u8* view = renderer + First + i * Next;
+        std::array<u32, 3> which; // how many eyes there are, a part of the picture, and whose
+        std::memcpy(which.data(), view + 0xd18, sizeof(which));
+        if (which[0] == 0 || which[1] != 0 || which[2] != 0) {
+            continue;
+        }
+        // To his right, up, back (which follows from the others), and where he is
+        std::array<float, 16> rows;
+        std::memcpy(rows.data(), view + 0xdc0, sizeof(rows));
+        const float* right = &rows[0];
+        const float* up = &rows[4];
+        const float* eye = &rows[12];
+        const auto dot = [](const float* a, const float* b) {
+            return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        };
+        if (!(std::abs(dot(right, right) - 1.0f) < 0.02f && std::abs(dot(up, up) - 1.0f) < 0.02f &&
+              std::abs(dot(right, up)) < 0.02f)) {
+            continue;
+        }
+        // (This is the left eye's place. The head is half of the way to the other.)
+        constexpr float Aside = 0.0315f;
+        DesktopSim01::gaze(
+            {eye[0] + right[0] * Aside, eye[1] + right[1] * Aside, eye[2] + right[2] * Aside},
+            {right[2] * up[1] - right[1] * up[2], right[0] * up[2] - right[2] * up[0],
+             right[1] * up[0] - right[0] * up[1]});
+        return;
     }
 }
 
@@ -505,6 +525,20 @@ inline std::atomic_bool paused{false};
 
 /// The button that the player looks at
 inline std::atomic<const u8*> looked_at{nullptr};
+/// and where that is. A line of the settings has smaller ones in it: those come first.
+struct Looked {
+    std::array<float, 4> where{};
+    double seen{-1.0e9};
+};
+inline std::mutex looked_guard;
+inline Looked looked;
+inline bool InsideHasIt(const float* where, float x, float y, double now) {
+    std::scoped_lock lock{looked_guard};
+    const auto& in = looked.where;
+    return now - looked.seen < 0.05 && in[2] - in[0] < where[2] - where[0] && in[0] >= where[0] &&
+           in[2] <= where[2] && in[1] >= where[1] - 1.0f && in[3] <= where[3] + 1.0f &&
+           x >= in[0] && x <= in[2] && y >= in[1] && y <= in[3];
+}
 
 inline double Now() {
     return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch())
@@ -620,12 +654,20 @@ inline void BATTLEFRONT_ABI NoteButton(void* all, u8* button, const float* where
                       where[0], where[1], where[2], where[3], x, y,
                       static_cast<unsigned long long>(reinterpret_cast<u64>(screen)));
         hooks.tell(text, reinterpret_cast<u64>(button));
+    }
+    if (hooks.tell != nullptr && DesktopSim01::headset_mouse) {
+        // Now and then, where the player looks
+        static std::atomic<double> next{0.0};
         static std::atomic<u32> told{0};
-        if (DesktopSim01::headset_mouse && told.fetch_add(1) < 12) {
+        double due = next;
+        if (now >= due && told < 60 && next.compare_exchange_strong(due, now + 1.0)) {
+            told.fetch_add(1);
             const auto [from, way] = DesktopSim01::gazeNow();
+            char text[160];
             std::snprintf(text, sizeof(text),
-                          "The head in the pause menu: at %.3f %.3f %.3f, looks %.3f %.3f %.3f",
-                          from.x, from.y, from.z, way.x, way.y, way.z);
+                          "In the pause menu: the head at %.2f %.2f %.2f, looks %.2f %.2f %.2f, "
+                          "at %.0f %.0f of the menu",
+                          from.x, from.y, from.z, way.x, way.y, way.z, x, y);
             hooks.tell(text, reinterpret_cast<u64>(button));
         }
     }
@@ -647,6 +689,14 @@ inline void BATTLEFRONT_ABI NoteButton(void* all, u8* button, const float* where
     if (away > 0.0f) {
         looked_at.compare_exchange_strong(expected, nullptr);
         return;
+    }
+    if (looked_at != button && InsideHasIt(where, x, y, now)) {
+        return;
+    }
+    {
+        std::scoped_lock lock{looked_guard};
+        std::copy_n(where, 4, looked.where.begin());
+        looked.seen = now;
     }
     // Only when it comes to it: from then on the D-pad may go elsewhere.
     if (looked_at.exchange(button) != button) {
@@ -1066,6 +1116,26 @@ inline bool WatchReticle(u8* base, u8* room) {
         call.Jump(room + 0x340);
         base[at] = 0xe8; // a call as before
     }
+    return true;
+}
+
+/// Has NoteViews told of the views. "room" is the same as for Install.
+inline bool WatchViews(u8* base, u8* room) {
+    if (std::memcmp(base + ViewsAt, ViewsCode.data(), ViewsCode.size()) != 0) {
+        return false;
+    }
+    Writer code{room + 0x3c0};
+    code.Bytes(0x48, 0x83, 0xec, 0x08); // sub rsp, 8
+    code.Bytes(0x4c, 0x89, 0xe7);       // mov rdi, r12
+    code.Bytes(0x48, 0xb8);             // mov rax, NoteViews
+    code.Address(reinterpret_cast<u64>(&NoteViews));
+    code.Bytes(0xff, 0xd0);                                           // call rax
+    code.Bytes(0x48, 0x83, 0xc4, 0x08);                               // add rsp, 8
+    code.Bytes(0x4d, 0x8d, 0xb4, 0x24, 0x38, 0xaa, 0x08, 0x00, 0xc3); // what was there; ret
+    Writer call{base + ViewsAt};
+    call.Jump(room + 0x3c0);
+    base[ViewsAt] = 0xe8;         // a call
+    call.Bytes(0x0f, 0x1f, 0x00); // and nothing for the rest
     return true;
 }
 

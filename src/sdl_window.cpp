@@ -635,6 +635,10 @@ bool WindowSDL::OnKeyboardMousePlay(const SDL_Event& event) {
             return false;
         }
         if (event.key.down && !event.key.repeat) {
+            if (DesktopSim01::headset_mouse && Core::BattlefrontFlight::paused &&
+                Km::IsWay(*what)) {
+                DesktopSim01::wheelTurns(true);
+            }
             PlayerDoes(what, KeyOf(key), true);
         }
         return true;

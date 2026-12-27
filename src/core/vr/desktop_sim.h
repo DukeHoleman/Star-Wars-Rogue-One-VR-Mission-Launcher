@@ -418,8 +418,8 @@ inline Place lookWay() { // (held by who calls it)
     const float level = std::cos(current.pitch);
     return {-std::sin(current.yaw) * level, std::sin(current.pitch), -std::cos(current.yaw) * level};
 }
-// The wheel of the mouse goes from one button of the menu to the next. What the player looks at is
-// left alone then, until he looks somewhere else.
+// The wheel of the mouse, and in a headset the keys, go from one button of the menu to the next. What
+// the player looks at is left alone then, until he looks somewhere else.
 inline Place wheel_way{};
 inline bool wheel_turned = false;
 inline void wheelTurns(bool turns) {
@@ -438,6 +438,7 @@ inline bool wheelHolds() {
 }
 /// Where on the pause menu's screen the player looks, in units from its left and top. False if there
 /// is no menu, or it is not in front of him.
+inline float menu_far = MenuEye.z - MenuPanel.z; // how far away that is, in metres
 inline bool menuPoint(bool plates, float& x, float& y) {
     x = y = 0.f;
     const bool headset = headset_mouse;
@@ -458,6 +459,7 @@ inline bool menuPoint(bool plates, float& x, float& y) {
     const float right = std::atan2(ex + dx*t, -(ez + dz*t)) / PanelAngle;
     const float up = (eye.y + dy*t - MenuPanel.y) / PanelHigh;
     if (!(std::abs(right) < 1.3f && std::abs(up) < 1.5f)) return false;
+    if (headset) menu_far = t;
     x = (right + 1.f) * 960.f * wide;
     y = (1.f - up) * PanelUnits * .5f;
     return true;
@@ -484,9 +486,9 @@ inline void buttonAt(float x, float y, float away) {
     if (aim_found.beside && away >= aim_away) return;
     aim_away = away;
     const float metres = std::hypot(x, y) * (PanelHigh * 2.f / PanelUnits);
+    const float far_away = headset_mouse ? menu_far : MenuEye.z - MenuPanel.z;
     aim_found = {true, away <= 0.f, x, y,
-                 std::atan2(metres, MenuEye.z - MenuPanel.z) * 57.29578f, false,
-                 MenuEye.z - MenuPanel.z};
+                 std::atan2(metres, far_away) * 57.29578f, false, far_away};
     if (away <= 0.f || !aim_shown.beside) aim_shown = aim_found;
 }
 // The title's own reticle in the hangar is put where the player looked one or two pictures ago, and
