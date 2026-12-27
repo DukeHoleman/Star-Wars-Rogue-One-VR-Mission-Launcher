@@ -76,6 +76,10 @@ void ReportFrameRate(u32 frame_number) {
     static Clock::time_point report_time = Clock::now();
     static u32 report_frame = 0;
     const auto now = Clock::now();
+    if (frame_number < report_frame) { // the title has started over
+        report_time = now;
+        report_frame = frame_number;
+    }
     if (now - report_time < std::chrono::seconds{10}) {
         return;
     }

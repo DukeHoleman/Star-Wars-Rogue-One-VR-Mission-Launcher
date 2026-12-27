@@ -13,6 +13,7 @@
 #include "core/libraries/ajm/ajm_context.h"
 #include "core/libraries/audio/audioout.h"
 #include "core/libraries/audio/audioout_error.h"
+#include "core/libraries/audio/catch_up.h"
 #include "core/libraries/audio3d/audio3d.h"
 #include "core/libraries/audio3d/audio3d_error.h"
 #include "core/libraries/error_codes.h"
@@ -609,6 +610,11 @@ static void MeasureMixing(Port& port) {
                                       static_cast<float>(AUDIO3D_SAMPLE_RATE)
                               ? 1
                               : 0;
+        if (AudioOut::CatchUp::Hurry() && took < 100.0f) {
+            // Without any waiting: this is how long the title really takes.
+            ++port.stat_hurried;
+            port.stat_hurried_ms += took;
+        }
         if (took > port.stat_longest) {
             port.stat_longest = took;
             port.stat_longest_waited = static_cast<float>(waited - port.stat_before_waited) / 1e6f;
@@ -875,8 +881,14 @@ static u32 ProcessMixQueue(Port& port) {
                  port.stat_resumed, port.stat_waits, port.stat_peak, port.stat_gain,
                  port.stat_directions, port.stat_placed, port.stat_beside);
         LOG_INFO(Lib_AudioOut,
-                 "3D sound was slow {} times, {:.0f} ms at most, {:.0f} of them for decoding",
-                 port.stat_slow, port.stat_longest, port.stat_longest_waited);
+                 "3D sound was slow {} times, {:.0f} ms at most, {:.0f} of them for decoding. {} "
+                 "entries to catch up, {:.2f} ms for each of {:.2f}; {} blocks taken out of turn",
+                 port.stat_slow, port.stat_longest, port.stat_longest_waited, port.stat_hurried,
+                 port.stat_hurried > 0 ? port.stat_hurried_ms / port.stat_hurried : 0.0f,
+                 1000.0f * static_cast<float>(granularity) / static_cast<float>(AUDIO3D_SAMPLE_RATE),
+                 AudioOut::CatchUp::taken.exchange(0));
+        port.stat_hurried = 0;
+        port.stat_hurried_ms = 0.0f;
         port.stat_slow = 0;
         port.stat_longest = port.stat_longest_waited = 0.0f;
         port.stat_entries = port.stat_refused = port.stat_holes = port.stat_waits = 0;

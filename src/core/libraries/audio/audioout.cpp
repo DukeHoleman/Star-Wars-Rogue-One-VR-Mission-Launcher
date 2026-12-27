@@ -16,6 +16,7 @@
 #include "core/libraries/audio/audioout.h"
 #include "core/libraries/audio/audioout_backend.h"
 #include "core/libraries/audio/audioout_error.h"
+#include "core/libraries/audio/catch_up.h"
 #include "core/libraries/kernel/time.h"
 #include "core/libraries/libs.h"
 
@@ -169,11 +170,32 @@ static void AudioOutputThread(std::shared_ptr<PortOut> port, const std::stop_tok
         Common::SetCurrentThreadPriority(Common::ThreadPriority::VeryHigh);
     }
 
-    Common::AccurateTimer timer(
-        std::chrono::nanoseconds(1000000000ULL * port->buffer_frames / port->sample_rate));
+    const std::chrono::nanoseconds period(1000000000ULL * port->buffer_frames / port->sample_rate);
+    Common::AccurateTimer timer(period);
+
+    // Takes a block that is waiting although it is not its turn, if nobody can hear it.
+    const auto take_silent = [&port] {
+        {
+            std::unique_lock lock{port->mutex};
+            const u32 samples = port->buffer_frames * port->format_info.num_channels;
+            if (!port->output_ready ||
+                !(port->format_info.is_float
+                      ? CatchUp::IsSilent(static_cast<const float*>(port->output_buffer), samples,
+                                          1.0f)
+                      : CatchUp::IsSilent(static_cast<const s16*>(port->output_buffer), samples,
+                                          1.0f / 32768.0f))) {
+                return false;
+            }
+            port->output_ready = false;
+            port->last_output_time = Kernel::sceKernelGetProcessTime();
+        }
+        port->output_cv.notify_all();
+        return true;
+    };
 
     while (true) {
         timer.Start();
+        const auto turn = CatchUp::Clock::now();
 
         {
             std::unique_lock lock{port->mutex};
@@ -193,6 +215,12 @@ static void AudioOutputThread(std::shared_ptr<PortOut> port, const std::stop_tok
 
         if (stop.stop_requested()) {
             break;
+        }
+
+        if (port->type == OrbisAudioOutPort::Main) {
+            CatchUp::Between(turn + period, take_silent, [](std::chrono::nanoseconds time) {
+                Common::AccurateSleep(time, nullptr, false);
+            });
         }
 
         timer.End();

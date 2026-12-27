@@ -16,6 +16,7 @@
 #include "core/emulator_settings.h"
 #include "core/libraries/audio/audioout.h"
 #include "core/libraries/audio/audioout_backend.h"
+#include "core/libraries/audio/catch_up.h"
 #include "core/libraries/audio/limiter.h"
 #include "core/libraries/kernel/threads.h"
 
@@ -351,6 +352,11 @@ private:
             LOG_ERROR(Lib_AudioOut, "Failed to output to SDL audio stream: {}", SDL_GetError());
         }
         SDL_UnlockAudioStream(stream);
+        if (at_once) {
+            // The title makes it along with its main output, and can only be hurried there.
+            const float in_ms = 1000.0f / static_cast<float>(sample_rate);
+            CatchUp::Note((level + static_cast<float>(buffer_frames)) * in_ms, reserve * 1000.0f);
+        }
 
         stat_queued += buffer_frames;
         if (stat_queued >= sample_rate * 30) {
