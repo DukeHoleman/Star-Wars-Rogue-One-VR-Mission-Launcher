@@ -27,6 +27,9 @@ using Clock = std::chrono::steady_clock;
 inline std::atomic<s64> until{0};
 /// Blocks that the main output took out of turn, for the log
 inline std::atomic<u32> taken{0};
+/// Blocks that it left because they can be heard, and times that there was none
+inline std::atomic<u32> audible{0};
+inline std::atomic<u32> missing{0};
 
 /// Another block came for the 3D output, of which "waiting" ms are there. "wanted" is what should
 /// be.
@@ -45,11 +48,12 @@ inline bool Hurry() {
     return end != 0 && Clock::now().time_since_epoch().count() < end;
 }
 
-/// Too quiet to be missed. (Battlefront's main output never carries anything in the mission.)
+/// Too quiet to be missed. "unheard" is a channel that is not played, if there is one. (All that
+/// Battlefront's main output can carry in the mission is low sound for a subwoofer.)
 template <class Sample>
-bool IsSilent(const Sample* samples, u32 count, float scale) {
-    for (u32 i = 0; i < count; ++i) {
-        if (std::abs(static_cast<float>(samples[i])) * scale >= 0.005f) {
+bool IsSilent(const Sample* samples, u32 frames, u32 channels, u32 unheard, float scale) {
+    for (u32 i = 0; i < frames * channels; ++i) {
+        if (i % channels != unheard && std::abs(static_cast<float>(samples[i])) * scale >= 0.005f) {
             return false;
         }
     }

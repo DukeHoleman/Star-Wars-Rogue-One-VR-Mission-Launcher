@@ -122,6 +122,14 @@ public:
         return true;
     }
 
+    bool IsAudible(const void* ptr) const override {
+        const u32 unheard = ps4_downmix ? static_cast<u32>(LF) : num_channels;
+        return !(is_float ? CatchUp::IsSilent(static_cast<const float*>(ptr), buffer_frames,
+                                              num_channels, unheard, 1.0f)
+                          : CatchUp::IsSilent(static_cast<const s16*>(ptr), buffer_frames,
+                                              num_channels, unheard, 1.0f / 32768.0f));
+    }
+
     void SetVolume(const std::array<int, 8>& ch_volumes) override {
         if (!stream) [[unlikely]] {
             return;

@@ -22,6 +22,11 @@ public:
     virtual bool OutputAtOnce(void* ptr) {
         return false;
     }
+
+    /// Whether anything would be heard of this buffer
+    virtual bool IsAudible(const void* ptr) const {
+        return true;
+    }
 };
 
 class AudioOutBackend {

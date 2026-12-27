@@ -177,13 +177,12 @@ static void AudioOutputThread(std::shared_ptr<PortOut> port, const std::stop_tok
     const auto take_silent = [&port] {
         {
             std::unique_lock lock{port->mutex};
-            const u32 samples = port->buffer_frames * port->format_info.num_channels;
-            if (!port->output_ready ||
-                !(port->format_info.is_float
-                      ? CatchUp::IsSilent(static_cast<const float*>(port->output_buffer), samples,
-                                          1.0f)
-                      : CatchUp::IsSilent(static_cast<const s16*>(port->output_buffer), samples,
-                                          1.0f / 32768.0f))) {
+            if (!port->output_ready || !port->impl) {
+                CatchUp::missing.fetch_add(1, std::memory_order_relaxed);
+                return false;
+            }
+            if (port->impl->IsAudible(port->output_buffer)) {
+                CatchUp::audible.fetch_add(1, std::memory_order_relaxed);
                 return false;
             }
             port->output_ready = false;

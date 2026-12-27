@@ -882,11 +882,13 @@ static u32 ProcessMixQueue(Port& port) {
                  port.stat_directions, port.stat_placed, port.stat_beside);
         LOG_INFO(Lib_AudioOut,
                  "3D sound was slow {} times, {:.0f} ms at most, {:.0f} of them for decoding. {} "
-                 "entries to catch up, {:.2f} ms for each of {:.2f}; {} blocks taken out of turn",
+                 "entries to catch up, {:.2f} ms for each of {:.2f}; {} blocks taken out of turn, {} "
+                 "audible, {} not there",
                  port.stat_slow, port.stat_longest, port.stat_longest_waited, port.stat_hurried,
                  port.stat_hurried > 0 ? port.stat_hurried_ms / port.stat_hurried : 0.0f,
                  1000.0f * static_cast<float>(granularity) / static_cast<float>(AUDIO3D_SAMPLE_RATE),
-                 AudioOut::CatchUp::taken.exchange(0));
+                 AudioOut::CatchUp::taken.exchange(0), AudioOut::CatchUp::audible.exchange(0),
+                 AudioOut::CatchUp::missing.exchange(0));
         port.stat_hurried = 0;
         port.stat_hurried_ms = 0.0f;
         port.stat_slow = 0;
