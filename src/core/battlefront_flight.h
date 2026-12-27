@@ -461,6 +461,99 @@ inline void BATTLEFRONT_ABI NoteView(const u8* view) {
     }
 }
 
+// The title's menus know a mouse: a button that may be pressed with one takes the focus when it
+// comes over it. Without a mouse on a PS4 that is never asked for. Once a frame, for each button
+// there is:
+constexpr u64 ButtonAt = 0x1895df3; // call placeOf(menus, button, where it is, -1 to 1)
+constexpr std::array<u8, 5> ButtonCode{0xe8, 0x28, 0x00, 0x00, 0x00};
+constexpr u64 PlaceOf = 0x1895e20;
+constexpr u64 FocusAt = 0x1896a00; // (menus, button, true)
+constexpr std::array<u8, 12> FocusCode{0x55, 0x48, 0x89, 0xe5, 0x41, 0x57,
+                                       0x41, 0x56, 0x41, 0x54, 0x53, 0x48};
+constexpr u64 ButtonKind = 0x328fac8; // NavigatableElementZoneEntity
+struct Menus {
+    void(BATTLEFRONT_ABI* place)(void* menus, u8* button, const float* where){};
+    void(BATTLEFRONT_ABI* focus)(void* menus, u8* button, u32 always){};
+    const u8* kind{};
+};
+inline Menus menus;
+
+/// In the pause menu, what the player looks at is what the mouse is over. "size" is the button in
+/// units of its screen, which tells the menu's from others that are beside it.
+inline void BATTLEFRONT_ABI NoteButton(void* all, u8* button, const float* where,
+                                       const float* size) {
+    menus.place(all, button, where);
+    float right;
+    float up;
+    if (!DesktopSim01::menuPoint(right, up)) {
+        return;
+    }
+    const u8* kind;
+    std::memcpy(&kind, button, sizeof(kind));
+    if (kind != menus.kind) {
+        return;
+    }
+    const u8* data;
+    std::memcpy(&data, button + 0x28, sizeof(data));
+    u32 mouse;
+    std::memcpy(&mouse, data + 0xf4, sizeof(mouse));
+    if (mouse == 0 || button[0xf8] == 0) {
+        return; // not for a mouse, or not to be pressed now
+    }
+    const float wide = std::abs(where[2] - where[0]);
+    const float high = std::abs(where[3] - where[1]);
+    const float shape = (wide * std::abs(size[3] - size[1])) / (high * std::abs(size[2] - size[0]));
+    if (!(shape > 0.5f && shape < 0.63f)) {
+        return; // no screen of 16 by 9
+    }
+    // (The smaller y of a screen is at its top.)
+    const float y = where[1] >= where[3] ? up : -up;
+    const float x_away = std::max(
+        {std::min(where[0], where[2]) - right, right - std::max(where[0], where[2]), 0.0f});
+    const float y_away =
+        std::max({std::min(where[1], where[3]) - y, y - std::max(where[1], where[3]), 0.0f});
+    if (x_away < 0.08f && y_away < 0.14f) {
+        DesktopSim01::nearButton();
+    }
+    // Only when it comes to it: from then on the D-pad may go elsewhere.
+    static const u8* over = nullptr;
+    const bool there = x_away == 0.0f && y_away == 0.0f;
+    if (!there) {
+        if (over == button) {
+            over = nullptr;
+        }
+        return;
+    }
+    if (over != button) {
+        over = button;
+        menus.focus(all, button, 1);
+        static std::atomic<u32> told{0};
+        if (hooks.tell != nullptr && told.fetch_add(1) < 20) {
+            hooks.tell("The player looks at a button of the pause menu",
+                       reinterpret_cast<u64>(button));
+        }
+    }
+}
+
+/// Has NoteButton told of the buttons. "room" is the same as for Install.
+inline bool WatchButtons(u8* base, u8* room) {
+    if (std::memcmp(base + ButtonAt, ButtonCode.data(), ButtonCode.size()) != 0 ||
+        std::memcmp(base + FocusAt, FocusCode.data(), FocusCode.size()) != 0) {
+        return false;
+    }
+    menus = {reinterpret_cast<decltype(Menus::place)>(base + PlaceOf),
+             reinterpret_cast<decltype(Menus::focus)>(base + FocusAt), base + ButtonKind};
+    Writer code{room + 0x2e0};
+    code.Bytes(0x4c, 0x89, 0xf9); // mov rcx, r15
+    code.Bytes(0x48, 0xb8);       // mov rax, NoteButton
+    code.Address(reinterpret_cast<u64>(&NoteButton));
+    code.Bytes(0xff, 0xe0); // jmp rax
+    Writer call{base + ButtonAt};
+    call.Jump(room + 0x2e0);
+    base[ButtonAt] = 0xe8; // a call as before
+    return true;
+}
+
 /// Has NoteView told of the views. "room" is the same as for Install.
 inline bool WatchView(u8* base, u8* room) {
     constexpr u64 MakesMaskAt = 0x133dbc8;

@@ -1,9 +1,11 @@
 // SPDX-FileCopyrightText: Copyright 2024-2026 shadPS4 Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include <array>
 #include <chrono>
 #include <optional>
 #include <utility>
+#include <vector>
 
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_hints.h>
@@ -113,60 +115,104 @@ bool ShownFlat() {
     return Core::Vr::Runtime::Instance().GetConfig().flat;
 }
 
-std::optional<Km::Do> KeyDoes(SDL_Scancode key) {
-    using Km::Do;
-    // (By their place, whatever is printed on them.)
+/// The place of a key, whatever is printed on it, as KeyboardMouse has it
+Km::Key KeyOf(SDL_Scancode key) {
+    constexpr std::array<SDL_Scancode, 0x54> plain{
+        SDL_SCANCODE_UNKNOWN,      SDL_SCANCODE_ESCAPE,       SDL_SCANCODE_1,
+        SDL_SCANCODE_2,            SDL_SCANCODE_3,            SDL_SCANCODE_4,
+        SDL_SCANCODE_5,            SDL_SCANCODE_6,            SDL_SCANCODE_7,
+        SDL_SCANCODE_8,            SDL_SCANCODE_9,            SDL_SCANCODE_0,
+        SDL_SCANCODE_MINUS,        SDL_SCANCODE_EQUALS,       SDL_SCANCODE_BACKSPACE,
+        SDL_SCANCODE_TAB,          SDL_SCANCODE_Q,            SDL_SCANCODE_W,
+        SDL_SCANCODE_E,            SDL_SCANCODE_R,            SDL_SCANCODE_T,
+        SDL_SCANCODE_Y,            SDL_SCANCODE_U,            SDL_SCANCODE_I,
+        SDL_SCANCODE_O,            SDL_SCANCODE_P,            SDL_SCANCODE_LEFTBRACKET,
+        SDL_SCANCODE_RIGHTBRACKET, SDL_SCANCODE_RETURN,       SDL_SCANCODE_LCTRL,
+        SDL_SCANCODE_A,            SDL_SCANCODE_S,            SDL_SCANCODE_D,
+        SDL_SCANCODE_F,            SDL_SCANCODE_G,            SDL_SCANCODE_H,
+        SDL_SCANCODE_J,            SDL_SCANCODE_K,            SDL_SCANCODE_L,
+        SDL_SCANCODE_SEMICOLON,    SDL_SCANCODE_APOSTROPHE,   SDL_SCANCODE_GRAVE,
+        SDL_SCANCODE_LSHIFT,       SDL_SCANCODE_BACKSLASH,    SDL_SCANCODE_Z,
+        SDL_SCANCODE_X,            SDL_SCANCODE_C,            SDL_SCANCODE_V,
+        SDL_SCANCODE_B,            SDL_SCANCODE_N,            SDL_SCANCODE_M,
+        SDL_SCANCODE_COMMA,        SDL_SCANCODE_PERIOD,       SDL_SCANCODE_SLASH,
+        SDL_SCANCODE_RSHIFT,       SDL_SCANCODE_KP_MULTIPLY,  SDL_SCANCODE_LALT,
+        SDL_SCANCODE_SPACE,        SDL_SCANCODE_CAPSLOCK,     SDL_SCANCODE_F1,
+        SDL_SCANCODE_F2,           SDL_SCANCODE_F3,           SDL_SCANCODE_F4,
+        SDL_SCANCODE_F5,           SDL_SCANCODE_F6,           SDL_SCANCODE_F7,
+        SDL_SCANCODE_F8,           SDL_SCANCODE_F9,           SDL_SCANCODE_F10,
+        SDL_SCANCODE_NUMLOCKCLEAR, SDL_SCANCODE_SCROLLLOCK,   SDL_SCANCODE_KP_7,
+        SDL_SCANCODE_KP_8,         SDL_SCANCODE_KP_9,         SDL_SCANCODE_KP_MINUS,
+        SDL_SCANCODE_KP_4,         SDL_SCANCODE_KP_5,         SDL_SCANCODE_KP_6,
+        SDL_SCANCODE_KP_PLUS,      SDL_SCANCODE_KP_1,         SDL_SCANCODE_KP_2,
+        SDL_SCANCODE_KP_3,         SDL_SCANCODE_KP_0,         SDL_SCANCODE_KP_PERIOD};
+    static_assert(plain[0x39] == SDL_SCANCODE_SPACE && plain[0x53] == SDL_SCANCODE_KP_PERIOD);
+    for (size_t i = 1; i < plain.size(); ++i) {
+        if (plain[i] == key) {
+            return static_cast<Km::Key>(i);
+        }
+    }
     switch (key) {
-    case SDL_SCANCODE_W:
-        return Do::Faster;
-    case SDL_SCANCODE_S:
-        return Do::Slower;
-    case SDL_SCANCODE_A:
-        return Do::RollLeft;
-    case SDL_SCANCODE_D:
-        return Do::RollRight;
-    case SDL_SCANCODE_Q:
-        return Do::Shield;
-    case SDL_SCANCODE_E:
-        return Do::Missile;
-    case SDL_SCANCODE_SPACE:
-        return Do::Boost;
-    case SDL_SCANCODE_F:
-        return Do::Level;
-    case SDL_SCANCODE_RETURN:
+    case SDL_SCANCODE_NONUSBACKSLASH:
+        return 0x56;
     case SDL_SCANCODE_KP_ENTER:
-        return Do::Select;
-    case SDL_SCANCODE_BACKSPACE:
-        return Do::Back;
-    case SDL_SCANCODE_ESCAPE:
-        return Do::Options;
+        return 0xe01c;
+    case SDL_SCANCODE_RCTRL:
+        return 0xe01d;
+    case SDL_SCANCODE_KP_DIVIDE:
+        return 0xe035;
+    case SDL_SCANCODE_RALT:
+        return 0xe038;
     case SDL_SCANCODE_UP:
-        return Do::Up;
-    case SDL_SCANCODE_DOWN:
-        return Do::Down;
+        return 0xe048;
+    case SDL_SCANCODE_PAGEUP:
+        return 0xe049;
     case SDL_SCANCODE_LEFT:
-        return Do::Left;
+        return 0xe04b;
     case SDL_SCANCODE_RIGHT:
-        return Do::Right;
-    case SDL_SCANCODE_T:
-        return Do::Touchpad;
-    case SDL_SCANCODE_C:
-        return Do::Square;
+        return 0xe04d;
+    case SDL_SCANCODE_DOWN:
+        return 0xe050;
+    case SDL_SCANCODE_PAGEDOWN:
+        return 0xe051;
+    case SDL_SCANCODE_DELETE:
+        return 0xe053;
     default:
-        return std::nullopt;
+        return 0;
     }
 }
 
+std::optional<Km::Do> KeyDoes(SDL_Scancode key) {
+    return Km::WhatDoes(KeyOf(key));
+}
+
 std::optional<Km::Do> ButtonDoes(u8 button) {
-    switch (button) {
-    case SDL_BUTTON_LEFT:
-        return Km::Do::Fire;
-    case SDL_BUTTON_RIGHT:
-        return Km::Do::Lock;
-    case SDL_BUTTON_MIDDLE:
-        return Km::Do::Missile;
-    default:
-        return std::nullopt;
+    // In a menu, whatever they do in flight, one selects and the other goes back.
+    if (!DesktopSim01::steering()) {
+        if (button == SDL_BUTTON_LEFT) {
+            return Km::Do::Select;
+        }
+        if (button == SDL_BUTTON_RIGHT) {
+            return Km::Do::Back;
+        }
+    }
+    // (SDL counts the middle one before the right one.)
+    const int number = button == SDL_BUTTON_MIDDLE ? 3 : button == SDL_BUTTON_RIGHT ? 2 : button;
+    return Km::WhatDoes(static_cast<Km::Key>(Km::MouseKey | number));
+}
+
+/// What is let go of is what was pressed, even if it means something else by now.
+void PlayerDoes(std::optional<Km::Do> what, Km::Key key, bool down) {
+    static std::vector<std::pair<Km::Key, Km::Do>> held;
+    std::erase_if(held, [&](const auto& one) {
+        if (one.first == key) {
+            Km::player.Press(one.second, false);
+        }
+        return one.first == key;
+    });
+    if (down && what) {
+        held.emplace_back(key, *what);
+        Km::player.Press(*what, true);
     }
 }
 
@@ -184,6 +230,7 @@ Uint32 SDLCALL PlayKeyboardMouse(void* userdata, SDL_TimerID, Uint32 interval) {
     if (!Km::plays) {
         if (sent != AtRest()) {
             Km::player.LetGo();
+            DesktopSim01::lookAround(false, 0.0f, 0.0f);
             auto_level.Button(AutoLevel::Source::Keyboard, false, now);
             Send(*controller, AtRest(), sent, false);
             sent = AtRest();
@@ -195,8 +242,11 @@ Uint32 SDLCALL PlayKeyboardMouse(void* userdata, SDL_TimerID, Uint32 interval) {
     }
     const float ignored =
         std::min(static_cast<float>(dead_zone[0]), static_cast<float>(dead_zone[2]));
-    const Km::Played played = Km::player.Play(dt, DesktopSim01::flying, ignored);
-    DesktopSim01::lookBy(played.look_x, played.look_y);
+    const Km::Played played = Km::player.Play(dt, DesktopSim01::steering(), ignored);
+    if (!played.look_around) {
+        DesktopSim01::lookBy(played.look_x, played.look_y);
+    }
+    DesktopSim01::lookAround(played.look_around, played.look_x, played.look_y);
     if (!controller->ReadState().connected) {
         controller->ConnectController(nullptr);
     }
@@ -361,7 +411,7 @@ void WindowSDL::WaitEvent() {
         if (key || event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
             TakeKeyboardMouse();
             if (key) {
-                Km::player.Key(*key, true, DesktopSim01::flying);
+                PlayerDoes(key, KeyOf(event.key.scancode), true);
             }
             return;
         }
@@ -518,7 +568,6 @@ bool WindowSDL::OnKeyboardMousePlay(const SDL_Event& event) {
     if (!taken) {
         return false;
     }
-    const bool flying = DesktopSim01::flying;
     switch (event.type) {
     case SDL_EVENT_WINDOW_FOCUS_LOST:
         Km::player.LetGo();
@@ -528,9 +577,8 @@ bool WindowSDL::OnKeyboardMousePlay(const SDL_Event& event) {
         return true;
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
     case SDL_EVENT_MOUSE_BUTTON_UP:
-        if (const auto what = ButtonDoes(event.button.button)) {
-            Km::player.Key(*what, event.button.down, flying);
-        }
+        PlayerDoes(ButtonDoes(event.button.button),
+                   static_cast<Km::Key>(Km::MouseKey | event.button.button), event.button.down);
         return true;
     case SDL_EVENT_KEY_DOWN:
     case SDL_EVENT_KEY_UP: {
@@ -542,16 +590,20 @@ bool WindowSDL::OnKeyboardMousePlay(const SDL_Event& event) {
             return key == SDL_SCANCODE_TAB;
         }
         const auto what = KeyDoes(key);
+        if (!event.key.down) {
+            PlayerDoes(std::nullopt, KeyOf(key), false);
+        }
         if (!what) {
             // The rest is the emulator's, but no letter is a button of the gamepad's now.
             return key >= SDL_SCANCODE_A && key <= SDL_SCANCODE_0;
         }
-        // (With Alt or Ctrl it is not for the game. Letting go always is.)
-        if (event.key.down && (event.key.mod & (SDL_KMOD_CTRL | SDL_KMOD_ALT)) != 0) {
+        // With Alt it is not for the game, unless Alt itself is.
+        if (event.key.down && (event.key.mod & SDL_KMOD_ALT) != 0 &&
+            !KeyDoes(SDL_SCANCODE_LALT) && !KeyDoes(SDL_SCANCODE_RALT)) {
             return false;
         }
-        if (!event.key.repeat) {
-            Km::player.Key(*what, event.key.down, flying);
+        if (event.key.down && !event.key.repeat) {
+            PlayerDoes(what, KeyOf(key), true);
         }
         return true;
     }

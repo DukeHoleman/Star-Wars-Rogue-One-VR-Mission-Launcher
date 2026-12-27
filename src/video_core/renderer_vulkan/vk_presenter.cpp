@@ -1169,13 +1169,20 @@ void Presenter::Present(Frame* frame, bool is_reusing_frame, bool is_game_frame)
                     };
                     const float right_x = stick(Input::Axis::RightX);
                     const float right_y = stick(Input::Axis::RightY);
-                    // (A flight stick may have its throttle on the left one.)
-                    const float left_y =
-                        Input::FlightStick::stick_plays ? 0.0f : stick(Input::Axis::LeftY);
+                    // (A flight stick may have its throttle on the left one, and in the pause menu it
+                    // goes from button to button.)
+                    const bool menu = DesktopSim01::in_menu;
+                    const float left_x = menu ? 0.0f : stick(Input::Axis::LeftX);
+                    const float left_y = menu || Input::FlightStick::stick_plays
+                                             ? 0.0f
+                                             : stick(Input::Axis::LeftY);
                     DesktopSim01::look(
-                        either(right_x, stick(Input::Axis::LeftX)), either(right_y, left_y),
+                        either(right_x, left_x), either(right_y, left_y),
                         True(pad.buttonsState & Libraries::Pad::OrbisPadButtonDataOffset::R3),
                         sim_io.DeltaTime);
+                    if (True(pad.buttonsState & Libraries::Pad::OrbisPadButtonDataOffset::Options)) {
+                        DesktopSim01::toMenu();
+                    }
                     DesktopSim01::steer(right_x, right_y);
                 }
                 if (vr_sim && !flat && ImGui::IsKeyPressed(ImGuiKey_F8, false)) {
@@ -1240,6 +1247,28 @@ void Presenter::Present(Frame* frame, bool is_reusing_frame, bool is_game_frame)
                     const float half = 50.0f / closer;
                     ImGui::Image(game_texture, size, ImVec2(0.5f - half, 0.5f - half),
                                  ImVec2(0.5f + half, 0.5f + half));
+                    // In the pause menu, the middle of the picture as the hangar shows it: a small
+                    // ring while there is a button near it.
+                    static float ring = 0.0f;
+                    const float step = sim_io.DeltaTime / 0.12f;
+                    ring = std::clamp(ring + (DesktopSim01::isNearButton() ? step : -step), 0.0f,
+                                      1.0f);
+                    if (ring > 0.0f) {
+                        const ImVec2 from = ImGui::GetItemRectMin();
+                        const ImVec2 to = ImGui::GetItemRectMax();
+                        const ImVec2 middle{(from.x + to.x) * 0.5f, (from.y + to.y) * 0.5f};
+                        const float unit = (to.y - from.y) / 1080.0f;
+                        const auto colour = [](int white, float alpha) {
+                            return IM_COL32(white, white, white, static_cast<int>(alpha * 255.0f));
+                        };
+                        // (The room is white: it needs something dark around it.)
+                        auto* const list = ImGui::GetWindowDrawList();
+                        const float radius = (13.0f + 5.0f * (1.0f - ring)) * unit;
+                        list->AddCircle(middle, radius, colour(0, 0.55f * ring), 40, 6.5f * unit);
+                        list->AddCircle(middle, radius, colour(255, ring), 40, 3.0f * unit);
+                        list->AddCircleFilled(middle, 4.6f * unit, colour(0, 0.55f * ring), 20);
+                        list->AddCircleFilled(middle, 3.0f * unit, colour(255, ring), 20);
+                    }
                 } else {
                     ImGui::Image(game_texture, size);
                 }

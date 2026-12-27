@@ -139,27 +139,30 @@ Rolling only works with **ROLL** switched on, see below. The sticks change place
 
 **ROLL** (also under **CONTROLS**, for the gamepad and the flight stick) lets you roll the X-wing with the left stick sideways, or by twisting a flight stick. The original mission has the input for it but never uses it. The further you go, the faster it rolls, and when you let go it stays as it is. The original always pulls the ship back to level: switched off, it does so again. It is off at first: rolling in VR can make you feel sick.
 
-**Auto Level** works while **ROLL** is on. Hold its button for 1.5 seconds and the X-wing comes back to level and stays there. Press it once, or roll further than 45 degrees, and it is off again. The button is R3, or button 10 on the T.Flight Hotas 4, and can be changed under **CONTROLS**.
+**Auto Level** works while **ROLL** is on. Hold its button for one second and the X-wing comes back to level and stays there. Press it once, or roll further than 45 degrees, and it is off again. The button is R3, or button 10 on the T.Flight Hotas 4, and can be changed under **CONTROLS**.
 
 ### Keyboard and mouse
 
-Only for **DESKTOP**. They work as soon as you click in the game or press one of these keys, and a gamepad or flight stick takes over again when you use it. To have them play from the start, press **CONTROLS** and choose **KEYBOARD + MOUSE**. Mouse speed and up and down reversed are set there too.
+Only for **DESKTOP**. They work as soon as you click in the game or press one of these keys, and a gamepad or flight stick takes over again when you use it. To have them play from the start, press **CONTROLS** and choose **KEYBOARD + MOUSE**. Every key can be changed there: click a white box, then press the key or mouse button you want. **DEFAULT KEYS** puts them all back. Mouse speed and up and down reversed are set there too.
 
 | | |
 |---|---|
-| Mouse | Aim. In the hangar: look around |
-| Left mouse button | Fire. In the hangar: select |
-| Right mouse button | Soft Lock (hold). In the hangar: back |
+| Mouse | Aim. In menus: look around |
+| Left mouse button | Fire. In menus: select |
+| Right mouse button | Soft Lock (hold). In menus: back |
+| C | Free Look (hold): the mouse turns your head while you fly, and it comes back when you let go |
 | W / S | Energy Distribution: faster / slower |
 | A / D | Roll |
 | Q | Shield |
-| E, or middle mouse button | Missile |
+| E | Missile |
 | Space | Boost |
 | F | Auto Level (hold) |
 | Enter / Backspace | Select / back |
 | Esc | Options menu |
 | Arrow keys | D-pad |
 | Tab | Free the mouse. Click in the game to go on |
+
+The pause menu also goes by what you look at: a small ring shows when a button is near.
 
 ### Flight stick
 

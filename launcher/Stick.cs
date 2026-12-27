@@ -180,6 +180,7 @@ namespace RogueOneVr
         public int MouseSpeed = 100;   // percent
         public string Device = "", Profile = Standard;
         public readonly PadSettings Pad = new PadSettings();
+        public readonly KeySettings Keys = new KeySettings();
         public readonly Dictionary<string, string> Map = new Dictionary<string, string>();
 
         static string PathOf { get { return Path.Combine(Places.User, "flightstick.ini"); } }
@@ -227,6 +228,7 @@ namespace RogueOneVr
                 else if (k == "device") Device = v;
                 else if (k == "profile") Profile = v.StartsWith("Duke's Default") ? Hotas : v;   // as it was called at first
                 else if (k.StartsWith("pad_")) Pad.Take(k, v);
+                else if (k.StartsWith("key_")) Keys.Take(k.Substring(4), v);
                 else if (k == "keyboard") Keyboard = v == "1";
                 else if (k == "mouse_speed") { int n; if (int.TryParse(v, out n) && n >= 10 && n <= 500) MouseSpeed = n; }
                 else if (k == "mouse_reverse") MouseReversed = v == "1";
@@ -256,7 +258,7 @@ namespace RogueOneVr
         public void Save()
         {
             Directory.CreateDirectory(Places.User);
-            File.WriteAllText(PathOf, "on=" + (On ? "1" : "0") + "\r\nkeyboard=" + (Keyboard && !On ? "1" : "0") + "\r\nmouse_speed=" + MouseSpeed + "\r\nmouse_reverse=" + (MouseReversed ? "1" : "0") + "\r\ndevice=" + Device + "\r\nprofile=" + Profile + "\r\ngamepad_no_dead_zone=" + (GamepadNoDeadZone ? "1" : "0") + "\r\nroll=" + (Roll ? "1" : "0") + "\r\npad_profile=" + Pad.Profile + "\r\n" + Pad.Controls() + Controls(), new UTF8Encoding(false));
+            File.WriteAllText(PathOf, "on=" + (On ? "1" : "0") + "\r\nkeyboard=" + (Keyboard && !On ? "1" : "0") + "\r\nmouse_speed=" + MouseSpeed + "\r\nmouse_reverse=" + (MouseReversed ? "1" : "0") + "\r\n" + Keys.Controls() + "device=" + Device + "\r\nprofile=" + Profile + "\r\ngamepad_no_dead_zone=" + (GamepadNoDeadZone ? "1" : "0") + "\r\nroll=" + (Roll ? "1" : "0") + "\r\npad_profile=" + Pad.Profile + "\r\n" + Pad.Controls() + Controls(), new UTF8Encoding(false));
         }
 
         /// <summary>Another device than before: its own profile, unless the player chose one he made.</summary>
@@ -509,7 +511,83 @@ namespace RogueOneVr
         public Light Lamp;
     }
 
-    class StickPage : Page
+    /// <summary>Which key does what. A key is the code of its place, see src/input/keyboard_mouse.h.</summary>
+    class KeySettings
+    {
+        public static readonly string[][] All =
+        {
+            new[] { "fire", "Fire", "f001" }, new[] { "lock", "Soft Lock (hold)", "f002" }, new[] { "look", "Free Look (hold)", "2e" }, new[] { "shield", "Shield", "10" },
+            new[] { "missile", "Missile", "12" }, new[] { "boost", "Boost", "39" }, new[] { "level", "Auto Level (hold)", "21" }, new[] { "faster", "Energy: faster", "11" },
+            new[] { "slower", "Energy: slower", "1f" }, new[] { "roll_left", "Roll left", "1e" }, new[] { "roll_right", "Roll right", "20" }, new[] { "select", "Select", "1c" },
+            new[] { "back", "Back", "e" }, new[] { "options", "Options Menu", "1" }, new[] { "up", "D-Pad up", "e048" }, new[] { "down", "D-Pad down", "e050" },
+            new[] { "left", "D-Pad left", "e04b" }, new[] { "right", "D-Pad right", "e04d" }
+        };
+        public readonly Dictionary<string, int> Map = new Dictionary<string, int>();
+
+        public KeySettings() { Usually(); }
+        public void Usually() { foreach (string[] k in All) Map[k[0]] = Convert.ToInt32(k[2], 16); }
+
+        public void Take(string key, string value)
+        {
+            int n;
+            if (Map.ContainsKey(key) && int.TryParse(value, System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out n) && MayBe(n)) Map[key] = n;
+        }
+
+        /// <summary>What had it before gets what this one had.</summary>
+        public void Choose(string key, int code)
+        {
+            foreach (string[] k in All) if (k[0] != key && Map[k[0]] == code) Map[k[0]] = Map[key];
+            Map[key] = code;
+        }
+
+        public string Controls()
+        {
+            StringBuilder b = new StringBuilder();
+            foreach (string[] k in All) b.Append("key_").Append(k[0]).Append('=').Append(Map[k[0]].ToString("x2")).Append("\r\n");
+            return b.ToString();
+        }
+
+        // As a PC keyboard counts its keys, from Esc on. A space is one that is not for the player.
+        const string Plain = "  ESC 1 2 3 4 5 6 7 8 9 0 - = BACKSPACE  Q W E R T Y U I O P [ ] ENTER LEFT?CTRL A S D F G H J K L ; ' ` LEFT?SHIFT \\ Z X C V B N M , . / RIGHT?SHIFT NUM?* LEFT?ALT SPACE CAPS?LOCK             NUM?7 NUM?8 NUM?9 NUM?- NUM?4 NUM?5 NUM?6 NUM?+ NUM?1 NUM?2 NUM?3 NUM?0 NUM?.";
+        static readonly string[] names = Plain.Substring(1).Split(' ');
+        static readonly int[] longer = { 0x56, 0xe01c, 0xe01d, 0xe035, 0xe038, 0xe048, 0xe049, 0xe04b, 0xe04d, 0xe050, 0xe051, 0xe053, 0xf001, 0xf002, 0xf003, 0xf004, 0xf005 };
+        static readonly string[] longerNames = { "< >", "NUM ENTER", "RIGHT CTRL", "NUM /", "RIGHT ALT", "ARROW UP", "PAGE UP", "ARROW LEFT", "ARROW RIGHT", "ARROW DOWN", "PAGE DOWN", "DELETE", "LEFT MOUSE", "RIGHT MOUSE", "MIDDLE MOUSE", "MOUSE BUTTON 4", "MOUSE BUTTON 5" };
+
+        static string Name(int code)
+        {
+            if (code > 0 && code < names.Length) return names[code].Replace('?', ' ');
+            int i = Array.IndexOf(longer, code);
+            return i >= 0 ? longerNames[i] : "";
+        }
+
+        public static bool MayBe(int code) { return Name(code) != ""; }
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        static extern int GetKeyNameTextW(int code, StringBuilder name, int size);
+
+        /// <summary>What is printed on it: a German keyboard has its Z elsewhere.</summary>
+        public static string Words(int code)
+        {
+            string usual = Name(code);
+            if (usual.Length == 1 && Environment.OSVersion.Platform == PlatformID.Win32NT)
+                try
+                {
+                    StringBuilder b = new StringBuilder(40);
+                    if (GetKeyNameTextW(code << 16, b, b.Capacity) > 0) return b.ToString().ToUpperInvariant();
+                }
+                catch (Exception) { }
+            return usual == "" ? "NOTHING" : usual;
+        }
+
+        public static int CodeOf(long l, int key)
+        {
+            if (Environment.OSVersion.Platform == PlatformID.Win32NT) { int code = (int)(l >> 16 & 0xff) | ((l >> 24 & 1) != 0 ? 0xe000 : 0); return code == 0xe036 ? 0x36 : code; }
+            string n = ((Keys)key).ToString();   // only where the launcher is tested
+            return n == "Escape" ? 1 : Math.Max(0, Array.IndexOf(names, n.ToUpperInvariant()));
+        }
+    }
+
+    class StickPage : Page, IMessageFilter
     {
         readonly List<StickRow> rows = new List<StickRow>();
         readonly Label under, tell;
@@ -521,7 +599,9 @@ namespace RogueOneVr
         readonly Either which = new Either("Play with", "CONTROLLER", "FLIGHT STICK", "KEYBOARD + MOUSE");
         readonly Card moves = new Card(), presses = new Card(), sticks = new Card(), pad = new Card(), keys = new Card(), mouse = new Card();
         Choice speed;
-        Push turned;
+        Push turned, usual;
+        readonly Dictionary<string, Push> keyChoice = new Dictionary<string, Push>();
+        string waitingKey;
         readonly Dictionary<string, Choice> padAxis = new Dictionary<string, Choice>();
         readonly Dictionary<string, Push> padTurn = new Dictionary<string, Push>();
         Label padRoll;
@@ -540,7 +620,7 @@ namespace RogueOneVr
 
         const string Own = "Choose which stick does what. Choosing one that is in use swaps the two.";
 
-        const string Fixed2 = "A click or a key takes over from a gamepad or a flight stick, and using one of those takes over again.";
+        const string Fixed2 = "Click a white box to change it. In menus, the left mouse button always selects and the right one goes back. TAB frees the mouse.";
 
         string Usual { get { return set.On ? Free : set.Keyboard ? Fixed2 : Own; } }
 
@@ -655,7 +735,7 @@ namespace RogueOneVr
                 Stop();
                 Save();
             };
-            Controls.AddRange(new Control[] { big, under, which, moves, presses, sticks, pad, keys, mouse, tell, done, middle, roll, profileTitle, profile, name, keep, drop, other });
+            Controls.AddRange(new Control[] { big, under, which, moves, presses, sticks, pad, keys, mouse, usual, tell, done, middle, roll, profileTitle, profile, name, keep, drop, other });
             clock.Interval = 33;
             clock.Tick += delegate { Tick(); };
             Visible = false;
@@ -664,8 +744,8 @@ namespace RogueOneVr
         /// <summary>What a button is for, while the mouse is on it.</summary>
         void Explain(Push p, string words)
         {
-            p.MouseEnter += delegate { if (waiting == null && !naming) tell.Text = words; };
-            p.MouseLeave += delegate { if (waiting == null && !naming) tell.Text = Usual; };
+            p.MouseEnter += delegate { if (waiting == null && waitingKey == null && !naming) tell.Text = words; };
+            p.MouseLeave += delegate { if (waiting == null && waitingKey == null && !naming) tell.Text = Usual; };
         }
 
         void Keep()
@@ -710,7 +790,7 @@ namespace RogueOneVr
             level.Font = Look.Make(8.5f, FontStyle.Bold);
             level.SetBounds(168, y, 152, 34);
             level.Chosen2 = delegate { set.Pad.Level = level.Value; Save(); };
-            Label how = Look.Label("Hold 1.5 s: on\nPress: off", 8f, FontStyle.Regular, Look.Dim);
+            Label how = Look.Label("Hold 1 s: on\nPress: off", 8f, FontStyle.Regular, Look.Dim);
             how.SetBounds(330, y + 2, 104, 32);
             sticks.Controls.AddRange(new Control[] { name, level, how });
             pad.SetBounds(492, 92, 468, 372);
@@ -747,26 +827,74 @@ namespace RogueOneVr
         void MakeKeys()
         {
             keys.SetBounds(40, 92, 440, 372);
-            Lines(keys, 39, 190, "Aim=Mouse", "Fire=Left mouse button", "Soft Lock=Right mouse button (hold)", "Energy Distribution=W  faster,  S  slower",
-                "Roll=A  and  D", "Shield=Q", "Missile=E, or middle mouse button", "Boost=SPACE", "Auto Level=F (hold 1.5 s: on, press: off)");
             mouse.SetBounds(492, 92, 468, 372);
-            Lines(mouse, 39, 190, "Look (in the hangar)=Mouse", "Select=Left mouse button, or ENTER", "Back=Right mouse button, or BACKSPACE", "Options Menu=ESC", "D-Pad=Arrow keys", "Free the mouse=TAB  (click in the game to go on)");
+            Lines(keys, 32, 190, "Aim=Mouse. Look, in the hangar");
+            for (int i = 0; i < KeySettings.All.Length; i++)
+            {
+                string key = KeySettings.All[i][0], say = KeySettings.All[i][1];
+                Card card = i < 10 ? keys : mouse;
+                int y = i < 10 ? 45 + i * 32 : 13 + (i - 10) * 32;
+                Label what = Look.Label(say, 10.5f, FontStyle.Bold, Look.Text);
+                what.SetBounds(18, y + 1, 168, 24);
+                Push p = new Push("", Kind.Normal);
+                p.Font = Look.Make(8.5f, FontStyle.Bold);
+                p.SetBounds(190, y, 170, 27);
+                p.Click += delegate
+                {
+                    if (waitingKey == key) { Stop(); return; }
+                    Stop();
+                    waitingKey = key;
+                    tell.Text = "Press a key or a mouse button for \"" + say + "\".   (" + (key == "options" ? "Click again" : "Esc") + ": leave it as it is)";
+                    tell.ForeColor = Look.Gold;
+                    ShowAll();
+                    Application.AddMessageFilter(this);
+                };
+                keyChoice[key] = p;
+                card.Controls.Add(what);
+                card.Controls.Add(p);
+            }
             Label fast = Look.Label("Mouse speed", 10.5f, FontStyle.Bold, Look.Text);
-            fast.SetBounds(18, 273, 160, 24);
+            fast.SetBounds(18, 286, 160, 24);
             List<Item> all = new List<Item>();
             foreach (int n in new[] { 25, 50, 75, 100, 125, 150, 200, 300 }) all.Add(new Item(n.ToString(), n + "%", n == 100 ? "Usual" : ""));
             speed = new Choice("Mouse speed", all.ToArray());
             speed.Font = Look.Make(9f, FontStyle.Bold);
-            speed.SetBounds(190, 268, 152, 34);
+            speed.SetBounds(190, 283, 170, 32);
             speed.Chosen2 = delegate { set.MouseSpeed = int.Parse(speed.Value); Save(); };
             Label way = Look.Label("Up and down", 10.5f, FontStyle.Bold, Look.Text);
-            way.SetBounds(18, 321, 160, 24);
+            way.SetBounds(18, 326, 160, 24);
             turned = new Push("", Kind.Normal);
-            turned.Font = Look.Make(8f, FontStyle.Bold);
-            turned.SetBounds(190, 316, 152, 34);
+            turned.Font = Look.Make(8.5f, FontStyle.Bold);
+            turned.SetBounds(190, 323, 170, 32);
             turned.Click += delegate { set.MouseReversed = !set.MouseReversed; Save(); };
             Explain(turned, "For steering. As it is, the mouse works like a stick: pull it toward you for what pulling the stick back does.");
             mouse.Controls.AddRange(new Control[] { fast, speed, way, turned });
+            usual = new Push("DEFAULT KEYS", Kind.Normal);
+            usual.SetBounds(252, 520, 150, 40);
+            usual.Click += delegate { Stop(); set.Keys.Usually(); Save(); };
+            Explain(usual, "Puts every key back as it was at first.");
+        }
+
+        /// <summary>While a key is waited for, all keys and mouse buttons come here first.</summary>
+        public bool PreFilterMessage(ref Message m)
+        {
+            if (waitingKey == null) { Application.RemoveMessageFilter(this); return false; }
+            int code = 0;
+            switch (m.Msg)
+            {
+                case 0x100: case 0x104: code = KeySettings.CodeOf(m.LParam.ToInt64(), (int)m.WParam.ToInt64()); break;
+                case 0x201: case 0x203: if (keyChoice[waitingKey].RectangleToScreen(keyChoice[waitingKey].ClientRectangle).Contains(Cursor.Position) && waitingKey == "options") return false; code = 0xf001; break;
+                case 0x204: case 0x206: code = 0xf002; break;
+                case 0x207: case 0x209: code = 0xf003; break;
+                case 0x20b: case 0x20d: code = (m.WParam.ToInt64() >> 16 & 3) == 2 ? 0xf005 : 0xf004; break;
+                default: return false;
+            }
+            if (code == 1 && waitingKey != "options") { Stop(); return true; }
+            if (!KeySettings.MayBe(code)) { tell.Text = "This one cannot be used: Tab, Home, End, Insert and F1 to F12 belong to the emulator. Press another."; return true; }
+            set.Keys.Choose(waitingKey, code);
+            Stop();
+            Save();
+            return true;
         }
 
         int PadRow(int y, string key, string title)
@@ -848,7 +976,7 @@ namespace RogueOneVr
 
         protected override void OnVisibleChanged(EventArgs e)
         {
-            if (!Visible) { clock.Stop(); waiting = null; naming = false; }
+            if (!Visible) { clock.Stop(); waiting = null; waitingKey = null; naming = false; }
             base.OnVisibleChanged(e);
         }
 
@@ -880,7 +1008,8 @@ namespace RogueOneVr
             moves.Visible = presses.Visible = set.On;
             profile.Visible = !naming && !set.Keyboard;
             profileTitle.Visible = keep.Visible = !set.Keyboard;
-            keys.Visible = mouse.Visible = set.Keyboard;
+            keys.Visible = mouse.Visible = usual.Visible = set.Keyboard;
+            foreach (KeyValuePair<string, Push> k in keyChoice) k.Value.Text = k.Key == waitingKey ? "NOW..." : KeySettings.Words(set.Keys.Map[k.Key]);
             speed.Value = set.MouseSpeed.ToString();
             turned.Text = set.MouseReversed ? "REVERSED" : "REVERSE";
             name.Visible = naming;
@@ -922,8 +1051,9 @@ namespace RogueOneVr
         /// <summary>True if something was being waited for.</summary>
         public bool Stop()
         {
-            bool was = waiting != null || naming;
+            bool was = waiting != null || naming || waitingKey != null;
             waiting = null;
+            waitingKey = null;
             naming = false;
             tell.Text = Usual;
             tell.ForeColor = Look.Dim;

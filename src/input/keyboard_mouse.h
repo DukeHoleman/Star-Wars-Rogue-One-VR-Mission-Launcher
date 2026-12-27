@@ -11,6 +11,7 @@
 //   keyboard=1          they play from the start. Otherwise a click or a key takes over
 //   mouse_speed=100     in percent
 //   mouse_reverse=1     up and down the other way
+//   key_boost=39        what does what, see Keys below
 //
 // This part knows nothing of windows and events, see sdl_window.cpp for that.
 
@@ -18,9 +19,14 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <cmath>
+#include <istream>
 #include <mutex>
 #include <optional>
+#include <sstream>
+#include <string>
+#include <string_view>
 #include <utility>
 
 #include "common/types.h"
@@ -28,7 +34,7 @@
 
 namespace Input::KeyboardMouse {
 
-/// What a key does. (The first ones are the same for the hangar and the flight.)
+/// What a key does
 enum class Do : u8 {
     Faster,
     Slower,
@@ -47,8 +53,9 @@ enum class Do : u8 {
     Right,
     Touchpad,
     Square,
-    Fire, // the left button of the mouse: in a menu it selects
-    Lock, // the right one: in a menu it goes back
+    Fire,
+    Lock,
+    Look, // as long as it is held the mouse turns the head, also in flight
     Count
 };
 constexpr size_t DoCount = static_cast<size_t>(Do::Count);
@@ -65,7 +72,77 @@ constexpr float Reach = 2.6f;
 /// Seconds until a key has pushed its stick all the way over
 constexpr float Push = 0.12f;
 /// How much a count turns the head, in radians
-constexpr float Look = 0.0016f;
+constexpr float LookTurn = 0.0016f;
+
+/// A key by its place: the code that PC keyboards have for it, with e0 before it for those that do.
+/// A button of the mouse: f001 the left one, f002 the right one, f003 the middle one, and so on.
+using Key = u16;
+constexpr Key MouseKey = 0xf000;
+constexpr std::array<std::pair<std::string_view, Key>, DoCount> Keys{{
+    {"faster", 0x11},     // W
+    {"slower", 0x1f},     // S
+    {"roll_left", 0x1e},  // A
+    {"roll_right", 0x20}, // D
+    {"shield", 0x10},     // Q
+    {"missile", 0x12},    // E
+    {"boost", 0x39},      // space
+    {"level", 0x21},      // F
+    {"select", 0x1c},     // enter
+    {"back", 0x0e},       // backspace
+    {"options", 0x01},    // escape
+    {"up", 0xe048},         {"down", 0xe050},       {"left", 0xe04b},
+    {"right", 0xe04d},      {"touchpad", 0x14},                     // T
+    {"square", 0x2d},                                               // X
+    {"fire", MouseKey | 1}, {"lock", MouseKey | 2}, {"look", 0x2e}, // C
+}};
+
+using Bindings = std::array<Key, DoCount>;
+
+/// "key_boost=39" and so on, in the same file. What is not there is as above.
+inline Bindings ParseKeys(std::istream& in) {
+    Bindings bindings;
+    for (size_t i = 0; i < DoCount; ++i) {
+        bindings[i] = Keys[i].second;
+    }
+    for (std::string line; std::getline(in, line);) {
+        while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) {
+            line.pop_back();
+        }
+        const auto at = line.find('=');
+        if (at == std::string::npos || !line.starts_with("key_")) {
+            continue;
+        }
+        const std::string_view name = std::string_view{line}.substr(4, at - 4);
+        const std::string_view value = std::string_view{line}.substr(at + 1);
+        u32 key = 0;
+        const auto [end, error] =
+            std::from_chars(value.data(), value.data() + value.size(), key, 16);
+        if (error != std::errc{} || end != value.data() + value.size() || key > 0xffff) {
+            continue;
+        }
+        for (size_t i = 0; i < DoCount; ++i) {
+            if (Keys[i].first == name) {
+                bindings[i] = static_cast<Key>(key);
+            }
+        }
+    }
+    return bindings;
+}
+
+/// (Set before there is a window.)
+inline Bindings bindings = [] {
+    std::istringstream nothing;
+    return ParseKeys(nothing);
+}();
+
+inline std::optional<Do> WhatDoes(Key key) {
+    for (size_t i = 0; key != 0 && i < DoCount; ++i) {
+        if (bindings[i] == key) {
+            return static_cast<Do>(i);
+        }
+    }
+    return std::nullopt;
+}
 
 struct Settings {
     float speed{1.0f};
@@ -76,6 +153,7 @@ struct Played {
     PadState state{FlightStick::AtRest()};
     float look_x{}; // radians to the right and down
     float look_y{};
+    bool look_around{};
     bool level{};
 };
 
@@ -86,12 +164,8 @@ public:
         settings = wanted;
     }
 
-    /// `flying`: what a button of the mouse means is settled when it is pressed.
-    void Key(Do what, bool down, bool flying) {
+    void Press(Do what, bool down) {
         std::scoped_lock lock{mutex};
-        if (down && (what == Do::Fire || what == Do::Lock)) {
-            in_menu[what == Do::Lock] = !flying;
-        }
         held[static_cast<size_t>(what)] = down;
     }
 
@@ -112,13 +186,14 @@ public:
     }
 
     /// Every few milliseconds. `dead_zone`: how much of the middle the title ignores.
-    Played Play(float dt, bool flying, float dead_zone) {
+    Played Play(float dt, bool steering, float dead_zone) {
         std::scoped_lock lock{mutex};
         dt = std::clamp(dt, 0.0f, 0.05f);
         const float x = std::exchange(moved_x, 0.0f) * settings.speed;
         const float y = std::exchange(moved_y, 0.0f) * settings.speed;
         Played played;
-        if (flying) {
+        played.look_around = steering && Held(Do::Look);
+        if (steering && !played.look_around) {
             aim_x += x / Counts;
             aim_y += (settings.reversed ? -y : y) / Counts;
             const float size = std::hypot(aim_x, aim_y);
@@ -127,9 +202,11 @@ public:
                 aim_y *= Reach / size;
             }
         } else {
-            aim_x = aim_y = 0.0f;
-            played.look_x = x * Look;
-            played.look_y = y * Look;
+            if (!steering) {
+                aim_x = aim_y = 0.0f;
+            }
+            played.look_x = x * LookTurn;
+            played.look_y = y * LookTurn;
         }
         const float size = std::hypot(aim_x, aim_y);
         const float over = std::max(size, 1.0f);
@@ -155,11 +232,10 @@ public:
                 played.state[static_cast<size_t>(pad)] = 255;
             }
         };
-        const bool first = Held(Do::Fire), second = Held(Do::Lock);
-        button(Pad::R2, first && !in_menu[0]);
-        button(Pad::L2, second && !in_menu[1]);
-        button(Pad::Cross, Held(Do::Select) || (first && in_menu[0]));
-        button(Pad::Circle, Held(Do::Back) || (second && in_menu[1]));
+        button(Pad::R2, Held(Do::Fire));
+        button(Pad::L2, Held(Do::Lock));
+        button(Pad::Cross, Held(Do::Select));
+        button(Pad::Circle, Held(Do::Back));
         button(Pad::L1, Held(Do::Shield));
         button(Pad::R1, Held(Do::Missile));
         button(Pad::Triangle, Held(Do::Boost));
@@ -193,7 +269,6 @@ private:
     std::mutex mutex;
     Settings settings;
     std::array<bool, DoCount> held{};
-    std::array<bool, 2> in_menu{};
     float moved_x{}, moved_y{};
     float aim_x{}, aim_y{};
     float roll{}, energy{};

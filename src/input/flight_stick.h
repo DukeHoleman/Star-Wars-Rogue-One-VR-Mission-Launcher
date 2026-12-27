@@ -74,7 +74,7 @@ inline void GamepadAxis(u8& axis, s16& value) {
 /// far enough turns it off as well.
 class AutoLevel {
 public:
-    static constexpr double HoldSeconds = 1.5;
+    static constexpr double HoldSeconds = 1.0;
     static constexpr float OffDegrees = 45.0f;
 
     enum class Source : u8 { FlightStick = 1, Gamepad = 2, Keyboard = 4 };

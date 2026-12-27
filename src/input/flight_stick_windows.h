@@ -208,6 +208,11 @@ inline void Start(std::string_view title) {
     }
     gamepad_level = settings.gamepad_level;
     KeyboardMouse::player.Choose({settings.mouse_speed, settings.mouse_reversed});
+    if (file.is_open()) {
+        file.clear(); // it was read to its end
+        file.seekg(0);
+        KeyboardMouse::bindings = KeyboardMouse::ParseKeys(file);
+    }
     // (Also while the gamepad is chosen: whichever is used plays.)
     const bool stick = settings.vendor != 0;
     if (stick) {
