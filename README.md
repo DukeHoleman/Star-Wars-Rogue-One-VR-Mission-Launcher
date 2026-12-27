@@ -1,19 +1,20 @@
-# shadPS4 - Rogue One VR Mission
+# Star Wars Rogue One VR Mission Launcher
 
-A Windows build of [shadPS4](https://github.com/shadps4-emu/shadPS4) that plays **Rogue One: X-wing VR Mission**, the PlayStation VR mission of *Star Wars Battlefront* (2015, CUSA00640), on a PC.
+Play **Rogue One: X-wing VR Mission**, the PlayStation VR mission of *Star Wars Battlefront* (2015, CUSA00640), on a Windows PC: in a VR headset, or on your monitor without one. This is a launcher together with its own build of the PS4 emulator [shadPS4](https://github.com/shadps4-emu/shadPS4).
 
 **Built on [AstroQuest](https://github.com/bigmak94/AstroQuest) by bigmak94.** Its PlayStation VR support was moved to shadPS4 0.21 and then changed for Battlefront. See [Thanks](#thanks).
 
 **Made with Claude AI.** Everything I, Duke Holeman, have done on this project was done with [Claude](https://claude.ai), the AI made by Anthropic: the code that was added and changed, the launcher, the fixes and this page. I decided what it should do and tested it by playing. shadPS4 and AstroQuest are the work of their own authors.
 
-- Plays in a real PC VR headset through OpenXR.
+- Plays in a real PC VR headset through OpenXR, or as an ordinary 16:9 game on the desktop.
 - Comes with its own launcher: choose your files once, press **BUILD**, then **PLAY**.
 - Makes a small copy with only what the mission needs, about 9 GB instead of more than 40.
 - Opens directly at the VR mission's menu. Leaving the mission closes the game.
-- Eight picture sizes, up to 2880x3240 for each eye.
+- Eight picture sizes for a headset, up to 2880x3240 for each eye, and 1280x720 to 3840x2160 on the desktop.
+- Up to 90 frames a second in a headset and 120 on the desktop. The original runs at 60.
 - Shows whether your headset is found, and which one it is.
-- Plays with a gamepad or a flight stick, and switches between them while you fly.
-- Optional: roll the X-wing, which the original mission never let you do.
+- Plays with a gamepad, a flight stick, or keyboard and mouse, and switches between them while you fly.
+- Optional: roll the X-wing, which the original mission never let you do. **ORIGINAL**, under **OPTIONS**, makes it play as on the PS4 again.
 
 What is new in each version: [CHANGELOG.md](CHANGELOG.md).
 
@@ -43,8 +44,8 @@ Other graphics cards, headsets and releases of the game are untested, and so are
 ## What you need
 
 - Windows 10 or 11, 64-bit, and the [Visual C++ runtime](https://aka.ms/vs/17/release/vc_redist.x64.exe)
-- A PC VR headset whose software supports OpenXR with Vulkan
-- A controller, or a flight stick
+- A PC VR headset whose software supports OpenXR with Vulkan. The desktop mode needs none
+- A controller, a flight stick, or keyboard and mouse
 - About 10 GB of free space
 - Dumped from your own console:
   - *Star Wars Battlefront* (CUSA00640) with update 01.12
@@ -92,7 +93,7 @@ Your own files are only read, never changed. Everything the launcher makes stays
 ## Playing
 
 1. Connect your headset and start its software. Set it to 60 Hz if it can do that, or choose another frame rate in step 3.
-2. Start the launcher. It says **VR Headset Found** with your headset's name. Without a headset, PLAY stays gray.
+2. Start the launcher. It says **VR Headset Found** with your headset's name. Without a headset, PLAY stays gray until you choose **DESKTOP**.
 3. Choose a picture size, a frame rate and your player name, and press **PLAY**.
 
 If you use SteamVR, start it before you press PLAY.
@@ -226,8 +227,8 @@ The small copy works only with the emulator in this project.
 You need Visual Studio 2022 with the C++ and Clang tools.
 
 ```
-git clone --recursive https://github.com/DukeHoleman/shadPS4-Rogue_One_VR_Mission
-cd shadPS4-Rogue_One_VR_Mission
+git clone --recursive https://github.com/DukeHoleman/Star-Wars-Rogue-One-VR-Mission-Launcher
+cd Star-Wars-Rogue-One-VR-Mission-Launcher
 cmake -S . -B build -G Ninja -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl -DCMAKE_BUILD_TYPE=Release -DENABLE_OPENXR=ON
 cmake --build build --target shadps4
 launcher\build.cmd
