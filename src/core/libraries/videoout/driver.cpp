@@ -395,6 +395,9 @@ void VideoOutDriver::SubmitHmdFrameInternal(VideoOutPort* port, const HmdFrame& 
         *frame.release_label = 0;
     }
     std::scoped_lock lock{mutex};
+    DisplayGrid::NoteArrival(DisplayGrid::Clock::now(),
+                             DisplayGrid::Ns{1000000000 /
+                                             Core::Vr::Runtime::Instance().GetConfig().refresh_rate});
     requests.push({
         .frame = frames.shown,
         .port = port,

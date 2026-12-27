@@ -251,9 +251,11 @@ void Runtime::Configure(bool psvr_supported, bool psvr_required) {
         config.headset_connected = true;
     }
 #endif
-    else if (const char* flat = std::getenv("SHADPS4_VR_FLAT");
-             config.headset_connected && flat != nullptr && flat[0] == '1') {
-        ShowFlat();
+    else if (config.headset_connected) {
+        DisplayGrid::KeepOwnTime();
+        if (const char* flat = std::getenv("SHADPS4_VR_FLAT"); flat != nullptr && flat[0] == '1') {
+            ShowFlat();
+        }
     }
     // The desktop simulator has no OpenXR session that would enable the gestures.
     EnableViewGestures(config.headset_connected);
@@ -842,15 +844,19 @@ void Runtime::ShowFlat() {
     }
     config.flat = true;
     DesktopSim01::sticks_look = true;
-    config.flat_wide = view.wide;
+    ParseSize(std::getenv("SHADPS4_VR_FLAT_SIZE"), view.width, view.height);
+    if (view.wide) {
+        config.flat_width = view.width;
+        config.flat_height = view.height;
+    }
     config.fov_from_headset = false;
     config.fov = {view.TanHorizontal(), view.TanHorizontal(), view.TanVertical(),
                   view.TanVertical()};
     // Both eyes in the middle of the head. (Not quite: a title may divide by what is between.)
     config.ipd = 0.001f;
-    LOG_INFO(Core_Vr, "Shown flat on the monitor: {:.0f} by {:.0f} degrees{}",
+    LOG_INFO(Core_Vr, "Shown flat on the monitor: {:.0f} by {:.0f} degrees, pictures of {}x{}",
              Degrees(view.TanHorizontal()) * 2.0f, Degrees(view.TanVertical()) * 2.0f,
-             view.wide ? ", wide pictures" : "");
+             config.flat_width, config.flat_height);
 }
 
 Fov Runtime::TitleFov() {

@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <istream>
 #include <numbers>
@@ -23,6 +24,9 @@ struct FlatView {
     /// The title is told of a wide display as well, so that its pictures have as many pixels to the
     /// side as they need. Else they are as they are for a headset, and get stretched.
     bool wide{true};
+    /// What it is to draw. The title's own scale is applied to it.
+    unsigned width{1280};
+    unsigned height{720};
 
     static constexpr float Aspect = 16.0f / 9.0f;
 
@@ -42,6 +46,20 @@ inline constexpr const char* FlatViewText =
     "fov=90\n"
     "# wide: 1 draws wide pictures. If the game does not start with it: 0\n"
     "wide=1\n";
+
+/// "1920x1080"
+inline bool ParseSize(const char* text, unsigned& width, unsigned& height) {
+    unsigned w = 0;
+    unsigned h = 0;
+    char rest = 0;
+    if (text == nullptr || std::sscanf(text, "%ux%u%c", &w, &h, &rest) != 2 || w < 640 ||
+        w > 3840 || h < 360 || h > 2160 || w % 2 != 0 || h % 2 != 0) {
+        return false;
+    }
+    width = w;
+    height = h;
+    return true;
+}
 
 inline FlatView ParseFlatView(std::istream& file) {
     FlatView view;

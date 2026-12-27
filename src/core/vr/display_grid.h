@@ -2,6 +2,7 @@
 // The refreshes of a real headset as a steady grid in time. The title is held to it, and its frames
 // are handed over at a fixed point before each refresh. Three clocks of "about 60 Hz" each drift
 // past one another instead, and for many seconds at a time frames come just too late to be shown.
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <mutex>
@@ -74,8 +75,45 @@ inline void Note(float rate, Clock::time_point woke) {
     }
 }
 
+/// Without a headset there are no refreshes to follow. The emulated ones and the title still have to
+/// keep the same time: each with a clock of its own, a frame now and then comes just before the
+/// moment it is taken instead of just after, and is shown for one refresh or three instead of two.
+inline bool own = false;
+inline Clock::time_point own_start{};
+/// How long after a refresh the title may present, so that its frame is there half way between two
+/// moments at which one is taken. How long it takes to get there is only known by looking.
+inline Ns own_present{PresentAfter};
+constexpr Ns OwnPeriod{16'666'667};
+
+inline void KeepOwnTime() {
+    std::scoped_lock lock{mutex};
+    own = true;
+    own_start = Clock::now();
+}
+
+inline Ns PresentAt() {
+    std::scoped_lock lock{mutex};
+    return own ? own_present : PresentAfter;
+}
+
+/// A frame of the title is there to be taken, which happens every "step", see PresentThread.
+inline void NoteArrival(Clock::time_point when, Ns step) {
+    std::scoped_lock lock{mutex};
+    if (!own) {
+        return;
+    }
+    const Ns wait = Grid{own_start, OwnPeriod}.Next(when, step - HandOverLead, step) - when;
+    // One that waits nearly a whole step has only just missed the moment before.
+    const Ns early = wait > step * 7 / 8 ? wait - step : wait;
+    const Ns off = early - step / 2;
+    own_present += std::clamp(off / 32, Ns{-40'000}, Ns{40'000});
+}
+
 inline std::optional<Grid> Get() {
     std::scoped_lock lock{mutex};
+    if (own) {
+        return Grid{own_start, OwnPeriod};
+    }
     if (steady < 60 || period_ns == 0.0 ||
         Clock::now() - last_note > std::chrono::milliseconds{300}) {
         return std::nullopt;

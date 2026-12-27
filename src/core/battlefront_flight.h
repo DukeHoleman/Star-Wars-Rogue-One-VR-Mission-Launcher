@@ -424,6 +424,48 @@ inline bool RemoveLensMask(u8* base) {
     return true;
 }
 
+/// Before the title makes the mask for a view, once for each eye and frame
+inline void BATTLEFRONT_ABI NoteView(const u8* view) {
+    u32 eyes;
+    u32 eye;
+    u32 part;
+    std::memcpy(&eyes, view + 0xd18, sizeof(eyes));
+    std::memcpy(&part, view + 0xd1c, sizeof(part));
+    std::memcpy(&eye, view + 0xd20, sizeof(eye));
+    if (eyes == 0 || eye != 0 || part != 0) {
+        return;
+    }
+    std::array<float, 3> camera;
+    std::memcpy(camera.data(), view + 0xdf0, sizeof(camera));
+    static std::atomic<u32> told{0};
+    if (DesktopSim01::camera(camera[0], camera[1], camera[2]) && hooks.tell != nullptr &&
+        told.fetch_add(1) < 20) {
+        hooks.tell("A new place in the menu: facing the front", reinterpret_cast<u64>(view));
+    }
+}
+
+/// Has NoteView told of the views. "room" is the same as for Install.
+inline bool WatchView(u8* base, u8* room) {
+    constexpr u64 MakesMaskAt = 0x133dbc8;
+    constexpr u64 MaskOf = 0x1364b90;
+    constexpr std::array<u8, 5> CallCode{0xe8, 0xc3, 0x6f, 0x02, 0x00};
+    if (std::memcmp(base + MakesMaskAt, CallCode.data(), CallCode.size()) != 0) {
+        return false;
+    }
+    Writer code{room + 0x2c0};
+    code.Bytes(0x57, 0x56, 0x52); // push rdi, rsi, rdx
+    code.Bytes(0x48, 0x89, 0xd7); // mov rdi, rdx
+    code.Bytes(0x48, 0xb8);       // mov rax, NoteView
+    code.Address(reinterpret_cast<u64>(&NoteView));
+    code.Bytes(0xff, 0xd0);       // call rax
+    code.Bytes(0x5a, 0x5e, 0x5f); // pop rdx, rsi, rdi
+    code.Jump(base + MaskOf);
+    Writer call{base + MakesMaskAt};
+    call.Jump(room + 0x2c0);
+    base[MakesMaskAt] = 0xe8; // a call as before
+    return true;
+}
+
 /// Puts both detours into the loaded title, if it is the version that is known. "room" has to be
 /// executable and within reach of a near jump.
 inline bool Install(u8* base, u8* room) {

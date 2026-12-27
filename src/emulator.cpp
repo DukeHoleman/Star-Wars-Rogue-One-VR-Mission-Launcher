@@ -22,6 +22,7 @@
 #include "common/string_util.h"
 #include "common/thread.h"
 #include "core/emulator_settings.h"
+#include "core/vr/flat_view.h"
 #include "core/vr/vr_runtime.h"
 #include "core/ipc/ipc.h"
 #ifdef ENABLE_DISCORD_RPC
@@ -325,6 +326,18 @@ static double BattlefrontScaleInFile(std::span<const u8> settings) {
     return (whole - '0') + (tenth - '0') * 0.1;
 }
 
+/// A picture for the monitor, compared with the one for an eye: 1 is as many pixels.
+static double BattlefrontFlatScale() {
+    const char* openxr = std::getenv("SHADPS4_OPENXR");
+    unsigned width = 0;
+    unsigned height = 0;
+    if (openxr == nullptr || openxr[0] != '0' ||
+        !Core::Vr::ParseSize(std::getenv("SHADPS4_VR_FLAT_SIZE"), width, height)) {
+        return 1.0;
+    }
+    return std::sqrt(static_cast<double>(width) * height / (960.0 * 1080.0));
+}
+
 /// The largest scale ticked among this title's resolution patches, or 0. A launcher only sends its
 /// patches after the memory is set up, so they are looked up in the file.
 static double BattlefrontScaleInPatches() {
@@ -545,7 +558,8 @@ void Emulator::Run(std::filesystem::path file, std::vector<std::string> args,
     ApplyTitleDefaults(id);
     if (id == "CUSA00640") {
         if (const auto settings = mnt->ReadFile("/app0/Patch/initfs_Gen4b")) {
-            ApplyBattlefrontMemory(BattlefrontScaleInFile(*settings));
+            const double scale = BattlefrontScaleInFile(*settings);
+            ApplyBattlefrontMemory(scale * BattlefrontFlatScale());
             // Set to start at the VR mission: there is no other menu to go back to, so leaving
             // the mission closes the game.
             const std::string_view text{reinterpret_cast<const char*>(settings->data()),

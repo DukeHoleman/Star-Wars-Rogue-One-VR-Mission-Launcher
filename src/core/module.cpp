@@ -382,16 +382,14 @@ void Module::LoadModuleToMemory(u32& max_tls_index) {
 #ifdef ARCH_X86_64
             const bool flat = Vr::Runtime::Instance().GetConfig().flat;
             BattlefrontFlight::hooks.watch = flat;
+            u8* const base = reinterpret_cast<u8*>(base_virtual_addr);
+            u8* const room = reinterpret_cast<u8*>(trampoline_vaddr + TrampolineSize - DetourSize);
             if (flat) {
-                LOG_INFO(Core, "Battlefront's lens mask {}",
-                         BattlefrontFlight::RemoveLensMask(reinterpret_cast<u8*>(base_virtual_addr))
-                             ? "is off"
-                             : "was not found");
+                LOG_INFO(Core, "Battlefront's lens mask {}, its camera {}",
+                         BattlefrontFlight::RemoveLensMask(base) ? "is off" : "was not found",
+                         BattlefrontFlight::WatchView(base, room) ? "is watched" : "was not found");
             }
             if (BattlefrontFlight::hooks.copy != nullptr) {
-                u8* const base = reinterpret_cast<u8*>(base_virtual_addr);
-                u8* const room =
-                    reinterpret_cast<u8*>(trampoline_vaddr + TrampolineSize - DetourSize);
                 if (BattlefrontFlight::hooks.flight || flat) {
                     const bool done = BattlefrontFlight::Install(base, room);
                     LOG_INFO(Core, "Battlefront's flight controls {}",

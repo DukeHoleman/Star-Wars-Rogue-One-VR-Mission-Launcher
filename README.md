@@ -109,6 +109,14 @@ If you use SteamVR, start it before you press PLAY.
 
 This is the size the game really draws, not a picture scaled up afterwards. If the game drops below 60 fps, go down a step.
 
+### On the monitor
+
+Choose **MONITOR** instead of **VR HEADSET** to play without a headset. The game then draws one ordinary 16:9 picture, without the round edges a headset has, and the list offers the usual sizes from 1280x720 to 3840x2160. The two largest are experimental.
+
+In the hangar you choose things by looking at them: turn your head with either stick. R3 faces the front again. Once you fly, the sticks only fly.
+
+How much you see is set by `fov` in `user\desktop.ini`, which is made the first time you play this way: 90 degrees from top to bottom, 40 to 100.
+
 **Updates:** the launcher looks for a new version here when it starts, or when you press **Check for updates**. If there is one, press **UPDATE TO** to install it. Your built game, settings and saves stay.
 
 ## Controls
@@ -116,8 +124,7 @@ This is the size the game really draws, not a picture scaled up afterwards. If t
 | | |
 |---|---|
 | Hold OPTIONS, or press Home | Reset the view |
-| F8 | Both eyes or one (picture on the monitor) |
-| F9 / F10 | Zoom out / in (picture on the monitor) |
+| F9 / F10 | Zoom out / in (on the monitor) |
 
 **Gamepad:** press **CONTROLS** and choose **CONTROLLER** to say which stick does what, or to reverse one. **SAVE** keeps it as a profile. Two come with the launcher:
 
@@ -153,7 +160,7 @@ A gamepad can stay connected. Whichever you used last plays, and it switches whi
 - **A folder is not accepted:** the red words beside it say what is missing.
 - **BUILD says a file was changed:** the launcher needs unchanged files of CUSA00640 with update 01.12.
 - **The game closes right after it starts:** press **LOG** in the launcher. The last lines show why.
-- **For testing:** press **Insert** on the launcher's first page. You can then start at another part of the mission, or play on the monitor with a simulated headset. There it shows one eye, zoomed in: a proper flat picture does not exist yet. Look around with the right mouse button.
+- **For testing:** press **Insert** on the launcher's first page. You can then start at another part of the mission.
 
 ## Built-in settings
 
@@ -164,7 +171,8 @@ These apply only to CUSA00640. The launcher always uses these. If you start the 
 | `SHADPS4_VR` | `1` | PlayStation VR is connected |
 | `SHADPS4_OPENXR` | `1` | Look for a real headset; `0` always uses the monitor |
 | `SHADPS4_VR_FOLLOW_DISPLAY` | `0` | The simulated headset keeps its own time |
-| `SHADPS4_MIRROR_WIDTH` | `3072` | Width of the picture on the monitor |
+| `SHADPS4_VR_FLAT` | `1` | Without a headset: one ordinary picture on the monitor; `0` shows both eyes |
+| `SHADPS4_VR_FLAT_SIZE` | | Size of that picture, such as `1920x1080`. The launcher sets it |
 | Readbacks | Precise | Used if they are off in the emulator's settings |
 
 ## How the launcher works

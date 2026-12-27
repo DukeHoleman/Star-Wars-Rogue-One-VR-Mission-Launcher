@@ -35,6 +35,17 @@ namespace RogueOneVr
             new Item("3.0", "2880 x 3240", "experimental")
         };
 
+        // For the monitor. The game draws at its normal scale then, and is told how large that is.
+        static readonly Item[] Screens =
+        {
+            new Item("1280x720", "1280 x 720", "720p"),
+            new Item("1600x900", "1600 x 900", "900p"),
+            new Item("1920x1080", "1920 x 1080", "1080p"),
+            new Item("2560x1440", "2560 x 1440", "1440p"),
+            new Item("3200x1800", "3200 x 1800", "experimental"),
+            new Item("3840x2160", "3840 x 2160", "4K, experimental")
+        };
+
         // For testing: places of the mission to begin at. Every next start is at the menu again.
         static readonly Item[] Starts =
         {
@@ -55,13 +66,13 @@ namespace RogueOneVr
         readonly System.Windows.Forms.Timer lookForStick = new System.Windows.Forms.Timer();
         readonly FolderRow game, update, dlc, modules;
         readonly Push build, start, stopBuild, newVersion, back, sound, sound2;
-        readonly Label step, percent, playNote, setupTitle, debugLabel;
+        readonly Label step, percent, playNote, setupTitle, debugLabel, sizeLabel;
         readonly Light vr = new Light();
         readonly Link check = new Link("Check for updates", 8.5f, FontStyle.Regular);
         Seen seen = Seen.Looking;
         string headset = "";
         readonly Bar bar = new Bar();
-        readonly Choice size = new Choice("Resolution for each eye", Sizes), place = new Choice("Start at", Starts);
+        readonly Choice size = new Choice("Resolution for each eye", Sizes), wide = new Choice("Resolution", Screens), place = new Choice("Start at", Starts);
         readonly Either screen = new Either("Play on", "VR HEADSET", "MONITOR");
         readonly Entry player = new Entry("Player name", 11.5f);
         readonly Dictionary<string, string> saved = new Dictionary<string, string>();
@@ -131,31 +142,31 @@ namespace RogueOneVr
             play.SetBounds(0, 0, 1000, 600);
             Heading title = new Heading();
             title.SetBounds(40, 34, 360, 112);
-            Label l1 = Look.Label("RESOLUTION FOR EACH EYE", 9f, FontStyle.Bold, Look.Text);
-            l1.SetBounds(41, 172, 340, 20);
-            size.SetBounds(40, 194, 360, 42);
-            // Only with Insert, until there is an ordinary flat picture for the monitor.
-            screen.Font = Look.Make(9f, FontStyle.Bold);
-            screen.SetBounds(40, 388, 360, 32);
+            screen.Font = Look.Make(9.5f, FontStyle.Bold);
+            screen.SetBounds(40, 160, 360, 36);
+            sizeLabel = Look.Label("", 9f, FontStyle.Bold, Look.Text);
+            sizeLabel.SetBounds(41, 210, 340, 20);
+            size.SetBounds(40, 231, 360, 40);
+            wide.SetBounds(40, 231, 360, 40);
             Label l4 = Look.Label("PLAYER NAME", 9f, FontStyle.Bold, Look.Text);
-            l4.SetBounds(41, 256, 340, 20);
-            player.SetBounds(40, 278, 360, 42);
+            l4.SetBounds(41, 282, 340, 20);
+            player.SetBounds(40, 303, 360, 40);
             player.Box.MaxLength = Player.Longest;
             playNote = Look.Label("", 9f, FontStyle.Regular, Look.Dim);
-            playNote.SetBounds(41, 362, 360, 38);
-            stick.SetBounds(41, 404, 360, 20);
+            playNote.SetBounds(41, 368, 360, 40);
+            stick.SetBounds(41, 409, 360, 20);
             stick.Visible = false;
             stick.Click += delegate { ShowFlight(true); };
-            vr.SetBounds(41, 338, 360, 22);
+            vr.SetBounds(41, 347, 360, 21);
             start = new Push("PLAY", Kind.Main);
             start.Font = Look.Make(19f, FontStyle.Bold);
             start.SetBounds(40, 432, 360, 68);
             start.Click += delegate { StartGame(); };
-            debugLabel = Look.Label("Debug: start this one time at, and play on", 9f, FontStyle.Regular, Look.Gold);
-            debugLabel.SetBounds(41, 332, 360, 18);
+            debugLabel = Look.Label("Debug: start this one time at", 9f, FontStyle.Regular, Look.Gold);
+            debugLabel.SetBounds(41, 354, 360, 18);
             place.Font = Look.Make(9.5f, FontStyle.Regular);
-            place.SetBounds(40, 352, 360, 30);
-            debugLabel.Visible = place.Visible = screen.Visible = false;
+            place.SetBounds(40, 374, 360, 30);
+            debugLabel.Visible = place.Visible = false;
             Push again = new Push("SET UP", Kind.Normal), open = new Push("FOLDER", Kind.Normal), log = new Push("LOG", Kind.Normal), controls = new Push("CONTROLS", Kind.Normal);
             sound = new Push("", Kind.Normal);
             sound.SetBounds(864, 552, 116, 32);
@@ -186,7 +197,7 @@ namespace RogueOneVr
             newVersion.SetBounds(696, 552, 160, 32);
             newVersion.Visible = false;
             newVersion.Click += delegate { StartUpdate(); };
-            play.Controls.AddRange(new Control[] { stick, title, l1, size, l4, player, vr, playNote, debugLabel, place, screen, start, again, open, log, controls, sound, version, yours2, check, project, newVersion, thanks });
+            play.Controls.AddRange(new Control[] { stick, title, screen, sizeLabel, size, wide, l4, player, vr, playNote, debugLabel, place, start, again, open, log, controls, sound, version, yours2, check, project, newVersion, thanks });
             MakeCredits();
 
             flight.SetBounds(0, 0, 1000, 600);
@@ -197,7 +208,9 @@ namespace RogueOneVr
             Read();
             foreach (FolderRow r in new[] { game, update, dlc, modules }) if (saved.ContainsKey(r.Key)) r.Folder = saved[r.Key];
             size.Value = Value("resolution");
-            saved.Remove("play_on");
+            wide.Value = "1920x1080";
+            wide.Value = Value("resolution_monitor");
+            screen.Index = Value("play_on") == "monitor" ? 1 : 0;
             player.Box.Text = Player.Name;
             screen.Changed = ShowVr;
             ShowVr();
@@ -298,16 +311,16 @@ namespace RogueOneVr
         bool InVr { get { return screen.Index == 0; } }
         bool MusicOn { get { return Value("music") != "off"; } }
 
-        /// <summary>Insert shows where to begin and the monitor, for testing.</summary>
+        /// <summary>Insert shows where to begin, for testing.</summary>
         protected override void OnKeyDown(KeyEventArgs e)
         {
             if (e.KeyData == Keys.Insert && play.Visible)
             {
                 e.Handled = e.SuppressKeyPress = true;
-                debugLabel.Visible = screen.Visible = place.Visible = !place.Visible;
+                debugLabel.Visible = place.Visible = !place.Visible;
                 playNote.Visible = vr.Visible = !place.Visible;
                 ShowStick();
-                place.Index = screen.Index = 0;
+                place.Index = 0;
             }
             if (e.KeyCode == Keys.Escape && flight.Visible) { e.Handled = true; if (!flight.Stop()) ShowPage(false); }
             if (e.KeyCode == Keys.Escape && credits.Visible) { e.Handled = true; ShowPage(false); }
@@ -374,6 +387,8 @@ namespace RogueOneVr
         {
             foreach (FolderRow r in new[] { game, update, dlc, modules }) saved[r.Key] = r.Folder;
             saved["resolution"] = size.Value;
+            saved["resolution_monitor"] = wide.Value;
+            saved["play_on"] = InVr ? "headset" : "monitor";
             if (Value("music") == "") saved["music"] = "on";
             StringBuilder s = new StringBuilder();
             foreach (KeyValuePair<string, string> p in saved) s.Append(p.Key).Append('=').Append(p.Value).Append("\r\n");
@@ -427,7 +442,7 @@ namespace RogueOneVr
         /// <summary>No question about the headset now, or the next one at once.</summary>
         void Pause() { Headset.Paused = busy || running || WindowState == FormWindowState.Minimized; }
 
-        /// <summary>Says whether there is a headset. Without one the game can only be started on the monitor, for testing.</summary>
+        /// <summary>Says whether there is a headset, which only matters when it is played on one.</summary>
         void ShowVr()
         {
             string help = "Set it to 60 Hz if it can do that.\nHold OPTIONS or press Home to reset the view.";
@@ -445,6 +460,15 @@ namespace RogueOneVr
                 case Seen.NoVulkan: say = "This VR Software Cannot Be Used"; help = "It does not support Vulkan through OpenXR. Choose\nanother OpenXR runtime, such as SteamVR."; break;
                 default: say = "VR headset could not be checked"; color = Look.Dim; can = true; help = "Start your headset's software first, at 60 Hz if it can.\nHold OPTIONS or press Home to reset the view."; break;
             }
+            if (!InVr)
+            {
+                say = "A normal flat picture on your monitor";
+                color = Look.Good;
+                help = "In the hangar, look around with either stick.\nR3 faces the front again.";
+            }
+            sizeLabel.Text = InVr ? "RESOLUTION FOR EACH EYE" : "RESOLUTION";
+            size.Visible = InVr;
+            wide.Visible = !InVr;
             vr.Show(say, color);
             playNote.Text = help;
             can |= !InVr;
@@ -548,12 +572,12 @@ namespace RogueOneVr
             {
                 if (!File.Exists(Places.Emulator)) throw new UserError("The emulator is missing:\n" + Places.Emulator + "\n\nIf your antivirus removed it, allow it and unzip the launcher again.");
                 byte[] now = File.ReadAllBytes(Places.StartFile);
-                byte[] want = StartSettings.WithScale(now, size.Value);
+                byte[] want = StartSettings.WithScale(now, InVr ? size.Value : "1.0");
                 want = StartSettings.WithStart(want, place.Value);
                 if (StartSettings.Sha(now) != StartSettings.Sha(want)) File.WriteAllBytes(Places.StartFile, want);
                 Player.Name = player.Box.Text;
                 player.Box.Text = Player.Name;
-                p = Process.Start(Command(Places.Emulator, Path.Combine(Places.Game, "eboot.bin"), InVr));
+                p = Process.Start(Command(Places.Emulator, Path.Combine(Places.Game, "eboot.bin"), InVr, wide.Value));
             }
             catch (Exception e)
             {
@@ -585,7 +609,7 @@ namespace RogueOneVr
             WindowState = FormWindowState.Minimized;
         }
 
-        public static ProcessStartInfo Command(string exe, string eboot, bool vr)
+        public static ProcessStartInfo Command(string exe, string eboot, bool vr, string screen)
         {
             ProcessStartInfo i = new ProcessStartInfo(exe, "-g \"" + eboot + "\"");
             i.WorkingDirectory = Places.Root;   // its "user" folder is looked for here
@@ -595,6 +619,7 @@ namespace RogueOneVr
             foreach (string k in i.EnvironmentVariables.Keys) if (k.StartsWith("SHADPS4_", StringComparison.OrdinalIgnoreCase)) old.Add(k);
             foreach (string k in old) i.EnvironmentVariables.Remove(k);
             i.EnvironmentVariables["SHADPS4_OPENXR"] = vr ? "1" : "0";
+            if (!vr) i.EnvironmentVariables["SHADPS4_VR_FLAT_SIZE"] = screen;
             i.EnvironmentVariables["SDL_JOYSTICK_HIDAPI_PS4"] = "1";
             i.EnvironmentVariables["SDL_JOYSTICK_ENHANCED_REPORTS"] = "1";
             Directory.CreateDirectory(Places.User);

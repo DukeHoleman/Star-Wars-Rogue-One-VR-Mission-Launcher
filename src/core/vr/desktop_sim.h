@@ -91,6 +91,37 @@ inline void startFlying() {
     swipe = {};
     returnToFront(0.f);
 }
+struct Place { float x{}, y{}, z{}; };
+inline Place last_place, settled_place;
+inline bool place_known = false;
+inline int still_frames = 0;
+/// Where the title's camera is, once for each frame. A choice in the menu takes it to another place,
+/// made to be seen facing the front there. (Returns whether it did.)
+inline bool camera(float x, float y, float z) {
+    if (!looking()) return false;
+    std::lock_guard lock(guard);
+    const auto away = [](const Place& a, const Place& b) {
+        return std::sqrt((a.x-b.x)*(a.x-b.x) + (a.y-b.y)*(a.y-b.y) + (a.z-b.z)*(a.z-b.z));
+    };
+    const Place now{x, y, z};
+    if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z)) return false;
+    if (!place_known) {
+        place_known = true;
+        last_place = settled_place = now;
+        return false;
+    }
+    const float step = away(now, last_place);
+    last_place = now;
+    still_frames = step < .002f ? still_frames + 1 : 0;
+    // There at once, or after a ride. (The keys move the head too, but not as far.)
+    const bool there = step > .3f || (still_frames >= 5 && away(now, settled_place) > 1.f);
+    if (!there) return false;
+    settled_place = now;
+    current.yaw = current.pitch = 0.f;
+    swipe = {};
+    returning04 = false;
+    return true;
+}
 /// Back in the menu, or in another one.
 inline void stopFlying() {
     flying = false;
@@ -99,6 +130,7 @@ inline void stopFlying() {
     current = {};
     swipe = {};
     returning04 = false;
+    place_known = false;
 }
 /// How far a stick is over, -1 to 1, to what it does: nothing around the middle, slow beside it.
 inline float shaped(float x) {

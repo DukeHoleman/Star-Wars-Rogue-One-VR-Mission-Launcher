@@ -13,13 +13,14 @@ inline void pace() {
     static Clock::time_point due = Clock::now();
     if (const auto grid = DisplayGrid::Get()) {
         // One frame for each refresh. A late one goes at once, and the next is due as ever.
-        const auto next = grid->Next(due + grid->period / 2, DisplayGrid::PresentAfter, grid->period);
+        const auto after = DisplayGrid::PresentAt();
+        const auto next = grid->Next(due + grid->period / 2, after, grid->period);
         const auto now = Clock::now();
         if (now < next + grid->period && next < now + 2 * grid->period) {
             due = next;
             DisplayGrid::WaitUntil(due);
         } else {
-            due = grid->Next(now - grid->period, DisplayGrid::PresentAfter, grid->period);
+            due = grid->Next(now - grid->period, after, grid->period);
         }
         return;
     }

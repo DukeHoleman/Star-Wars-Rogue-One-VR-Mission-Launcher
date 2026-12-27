@@ -145,7 +145,9 @@ struct Config {
     bool headset_connected{false};
     /// There is no headset, and the monitor shows one wide picture (see flat_view.h).
     bool flat{false};
-    bool flat_wide{false};
+    /// The picture it is told to draw, 0 for a headset's.
+    u32 flat_width{};
+    u32 flat_height{};
     float ipd{0.063f};
     Fov fov{};
     /// The field of view the title is told of is the headset's own (as the host found it), not
