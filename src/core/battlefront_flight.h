@@ -282,13 +282,30 @@ inline Ship ShipOf(const u8* entity) {
 }
 
 /// The same X-wing stands in the hangar, where it does not move.
-inline void NoteFlight(const u8* entity) {
-    if (!hooks.watch || DesktopSim01::flying) {
+inline void NoteFlight(const u8* entity, const float* forward) {
+    if (!hooks.watch) {
         return;
     }
-    const Halves halves = turning.moving(ShipOf(entity).body);
+    void* const body = ShipOf(entity).body;
+    const Halves halves = turning.moving(body);
     std::array<float, 4> speed;
     std::memcpy(speed.data(), &halves, sizeof(speed));
+    if (DesktopSim01::flying) {
+        // Which way the nose goes: the player may have turned up and down around.
+        const Halves turn_halves = turning.turning(body);
+        std::array<float, 4> turn;
+        std::memcpy(turn.data(), &turn_halves, sizeof(turn));
+        const float* const up = forward - 4;
+        const float ahead = speed[0] * forward[0] + speed[1] * forward[1] + speed[2] * forward[2];
+        // How the front moves, turn x forward, upwards
+        const float rise = (turn[1] * forward[2] - turn[2] * forward[1]) * up[0] +
+                           (turn[2] * forward[0] - turn[0] * forward[2]) * up[1] +
+                           (turn[0] * forward[1] - turn[1] * forward[0]) * up[2];
+        if (std::abs(ahead) > 1.0f) {
+            DesktopSim01::shipTurns(std::copysign(1.0f, ahead) * rise);
+        }
+        return;
+    }
     if (std::hypot(speed[0], speed[1], speed[2]) > 5.0f) {
         DesktopSim01::startFlying();
         hooks.tell("The X-wing flies: the sticks no longer turn the head",
@@ -305,7 +322,7 @@ inline void NoteFlight(const u8* entity) {
 inline void BATTLEFRONT_ABI Roll(const u8* entity, const u8* input, float* torque,
                                  const float* forward, u64 second, void* write, float seconds) {
     if (second == 0) {
-        NoteFlight(entity);
+        NoteFlight(entity, forward);
     }
     if (!hooks.roll) {
         return;

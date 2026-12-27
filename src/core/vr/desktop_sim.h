@@ -34,10 +34,21 @@ constexpr float LeanYaw = .314f, LeanPitch = .42f;      // 18 and 24 degrees, if
 constexpr float LeanMore = 1.5f;                        // and all the way over: 27 and 36
 constexpr float LeanFrom = .75f, LeanTo = .95f;         // where it gets there
 constexpr float LeanTime = .3f;                         // seconds, twice over: starts and ends softly
+// The title tilts the view by itself, some 12 degrees against the way the nose goes: less of ours is
+// needed to look up as far when it goes down, or the cockpit is out of sight.
+constexpr float LeanNoseDown = .28f;
 inline std::atomic<float> lean_share{0.f};              // 1: as above, 0: not at all
 struct Lean { float yaw{}, pitch{}; };
 inline Lean lean_wanted, lean_half, lean;
 inline Clock04::time_point lean_moved{};
+inline float stick_y{};
+inline float back_is_up = 1.f; // below 0: the player has turned up and down around
+/// How fast the ship really turns up, 1: as fast as it can. Tells which way is up on the stick.
+inline void shipTurns(float up) {
+    std::lock_guard lock(guard);
+    if (std::isfinite(up) && std::abs(stick_y) > .4f && std::abs(up) > .03f)
+        back_is_up += ((stick_y * up > 0.f ? 1.f : -1.f) - back_is_up) * .04f;
+}
 /// The stick that steers, x to the right and y back, -1 to 1.
 inline void steer(float x, float y) {
     const auto much = [](float v) {
@@ -49,7 +60,10 @@ inline void steer(float x, float y) {
     const float t = std::clamp((std::hypot(x, y) - LeanFrom) / (LeanTo - LeanFrom), 0.f, 1.f);
     const float more = 1.f + (LeanMore - 1.f) * t * t * (3.f - 2.f * t);
     std::lock_guard lock(guard);
-    lean_wanted = {-much(x) * LeanYaw * more, std::abs(much(y)) * LeanPitch * more};
+    stick_y = much(y);
+    const bool nose_down = stick_y * back_is_up < 0.f;
+    lean_wanted = {-much(x) * LeanYaw * more,
+                   std::abs(stick_y) * LeanPitch * more * (nose_down ? LeanNoseDown : 1.f)};
 }
 inline void leanOn(Clock04::time_point now) {
     const float dt = std::clamp(std::chrono::duration<float>(now - lean_moved).count(), 0.f, .1f);
