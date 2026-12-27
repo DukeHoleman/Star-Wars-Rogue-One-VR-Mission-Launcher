@@ -31,7 +31,7 @@ namespace RogueOneVr
             return n == "starwarsrogueonevrmissionlauncherzip" || n == "rogueonevrlauncherzip";
         }
 
-        public const string ExeName = "Rogue One VR Launcher.exe";
+        public const string ExeName = "Star Wars Rogue One VR Mission Launcher.exe", FirstName = "Rogue One VR Launcher.exe";
 #if TEST
         public static string Api = Environment.GetEnvironmentVariable("TEST_API");
 #else
@@ -181,6 +181,9 @@ namespace RogueOneVr
             try
             {
                 foreach (string f in Directory.GetFiles(Places.Root, "*.old")) File.Delete(f);
+                // This program had another name before 1.2. Who copied this one over it has both.
+                if (string.Equals(Path.GetFileName(System.Windows.Forms.Application.ExecutablePath), ExeName, StringComparison.OrdinalIgnoreCase))
+                    File.Delete(Path.Combine(Places.Root, FirstName));
                 if (Directory.Exists(Places.App))
                     foreach (string f in Directory.GetFiles(Places.App, "*.old", SearchOption.AllDirectories)) File.Delete(f);
             }

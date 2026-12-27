@@ -803,7 +803,7 @@ namespace RogueOneVr
             drop.Click += delegate
             {
                 if (naming) { Stop(); return; }
-                if (MessageBox.Show(FindForm(), "Delete the profile \"" + ProfileNow + "\"?", "Rogue One VR Launcher", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
+                if (MessageBox.Show(FindForm(), "Delete the profile \"" + ProfileNow + "\"?", "Star Wars Rogue One VR Mission Launcher", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
                 try { if (set.On) set.DeleteProfile(); else set.Pad.DeleteProfile(); } catch (Exception e) { tell.Text = e.Message; }
                 Save();
             };
@@ -850,7 +850,7 @@ namespace RogueOneVr
             if (set.On ? StickSettings.Taken(n) : PadSettings.Taken(n)) { tell.Text = "\"" + n + "\" comes with the launcher and cannot be changed. Choose another name."; return; }
             foreach (string p in ProfilesNow())
                 if (p.Equals(n, StringComparison.OrdinalIgnoreCase) && p != ProfileNow &&
-                    MessageBox.Show(FindForm(), "Replace the profile \"" + p + "\"?", "Rogue One VR Launcher", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
+                    MessageBox.Show(FindForm(), "Replace the profile \"" + p + "\"?", "Star Wars Rogue One VR Mission Launcher", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
             try { if (set.On) set.SaveProfile(n); else set.Pad.SaveProfile(n); } catch (Exception e) { tell.Text = "This could not be saved: " + e.Message; return; }
             Stop();
             Save();

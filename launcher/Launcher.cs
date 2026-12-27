@@ -14,7 +14,7 @@ using System.Text;
 using System.Threading;
 using System.Windows.Forms;
 
-[assembly: AssemblyTitle("Rogue One VR Launcher")]
+[assembly: AssemblyTitle("Star Wars Rogue One VR Mission Launcher")]
 [assembly: AssemblyProduct("shadPS4 - Rogue One VR Mission")]
 [assembly: AssemblyVersion("1.2.0.0")]
 [assembly: AssemblyFileVersion("1.2.0.0")]
@@ -104,7 +104,7 @@ namespace RogueOneVr
             SuspendLayout();
             AutoScaleDimensions = new SizeF(96f / Look.Zoom, 96f / Look.Zoom);
             AutoScaleMode = AutoScaleMode.Dpi;
-            Text = "Rogue One VR Launcher";
+            Text = "Star Wars Rogue One VR Mission Launcher";
             BackColor = Look.Back;
             ForeColor = Look.Text;
             FormBorderStyle = FormBorderStyle.FixedSingle;
@@ -487,7 +487,7 @@ namespace RogueOneVr
             }
         }
 
-        void Tell(string text) { MessageBox.Show(this, text, "Rogue One VR Launcher", MessageBoxButtons.OK, MessageBoxIcon.Information); }
+        void Tell(string text) { MessageBox.Show(this, text, "Star Wars Rogue One VR Mission Launcher", MessageBoxButtons.OK, MessageBoxIcon.Information); }
 
         static void Open(string what)
         {
@@ -652,7 +652,7 @@ namespace RogueOneVr
             if (Environment.OSVersion.Platform == PlatformID.Win32NT &&
                 (!File.Exists(Path.Combine(system, "vcruntime140_1.dll")) || !File.Exists(Path.Combine(system, "msvcp140.dll"))))
             {
-                if (MessageBox.Show(this, "Microsoft's Visual C++ runtime is missing. Open the download page?", "Rogue One VR Launcher", MessageBoxButtons.YesNo) == DialogResult.Yes)
+                if (MessageBox.Show(this, "Microsoft's Visual C++ runtime is missing. Open the download page?", "Star Wars Rogue One VR Mission Launcher", MessageBoxButtons.YesNo) == DialogResult.Yes)
                     Open("https://aka.ms/vs/17/release/vc_redist.x64.exe");
                 return;
             }
@@ -760,7 +760,7 @@ namespace RogueOneVr
         {
             if (busy)
             {
-                if (MessageBox.Show(this, "Stop what is being done and close?", "Rogue One VR Launcher", MessageBoxButtons.YesNo) != DialogResult.Yes) { e.Cancel = true; return; }
+                if (MessageBox.Show(this, "Stop what is being done and close?", "Star Wars Rogue One VR Mission Launcher", MessageBoxButtons.YesNo) != DialogResult.Yes) { e.Cancel = true; return; }
                 stopUpdate = true;
                 if (builder != null) builder.Stop = true;
             }

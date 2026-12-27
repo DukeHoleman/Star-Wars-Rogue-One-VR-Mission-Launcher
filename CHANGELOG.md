@@ -51,7 +51,7 @@
 
 ### Coming from 1.1
 
-- The download has a new name, **Star Wars Rogue One VR Mission Launcher**, so 1.1 does not find it by itself. Unzip it and copy what is in the new folder over your old one. Your built game, settings and saves stay.
+- The launcher has a new name, **Star Wars Rogue One VR Mission Launcher**, so 1.1 does not find it by itself. Unzip it and copy what is in the new folder over your old one. Your built game, settings and saves stay.
 
 ## 1.1
 

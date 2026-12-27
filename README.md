@@ -73,7 +73,7 @@ The launcher copies those it finds and ignores everything else in the folder. If
 ## Installing
 
 1. Download `Star.Wars.Rogue.One.VR.Mission.Launcher.zip` from [Releases](../../releases/latest) and unzip it into a normal folder, not *Program Files*. Open the folder **Star Wars Rogue One VR Mission Launcher**.
-2. Start `Rogue One VR Launcher.exe`. Windows may warn you because the program is not signed: choose **More info > Run anyway**.
+2. Start `Star Wars Rogue One VR Mission Launcher.exe`. Windows may warn you because the program is not signed: choose **More info > Run anyway**.
 3. Choose your folders. Each one says **Found** when it is right.
 
    | Box | Folder |
