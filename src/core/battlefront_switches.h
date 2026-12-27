@@ -26,6 +26,8 @@ struct Switches {
     unsigned desktop_height{};
     /// Frames a second, or 0
     int frame_rate{};
+    /// At the mission's own menu, without a changed file
+    bool start_at_mission{};
     bool roll{};
     bool no_dead_zone{};
     bool head_tilt{};
@@ -53,6 +55,8 @@ struct Switches {
             }
         } else if (std::sscanf(name.c_str(), "Frame Rate %u", &number) == 1) {
             frame_rate = std::max(frame_rate, static_cast<int>(number));
+        } else if (name == "Start at the Mission Menu") {
+            start_at_mission = true;
         } else if (name == "Roll") {
             roll = true;
         } else if (name == "No Dead Zone") {
@@ -66,6 +70,9 @@ struct Switches {
     std::string Text() const {
         std::string text;
         const auto add = [&](const std::string& one) { text += (text.empty() ? "" : ", ") + one; };
+        if (start_at_mission) {
+            add("start at the mission's menu");
+        }
         if (Desktop()) {
             add("desktop " + std::to_string(desktop_width) + "x" + std::to_string(desktop_height));
         } else if (eye_scale > 0.0) {

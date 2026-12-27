@@ -2,12 +2,24 @@
 <!-- Star Wars Battlefront (CUSA00640, 01.12): Rogue One X-wing VR Mission.
      With nothing ticked the mission plays as on the PS4: in a headset, 960x1080 for each eye, 60 frames
      a second, no rolling. Tick one picture size only, for the headset or for the desktop.
-     "Desktop", "Frame Rate", "Roll", "No Dead Zone" and "Head Tilt" are switches of the emulator
-     shadPS4-Rogue_One_VR_Mission.exe, which reads this file. They do nothing in any other. -->
+     All but "Resolution" are switches of the emulator shadPS4-Rogue_One_VR_Mission.exe, which reads this
+     file. They do nothing in any other. -->
 <Patch>
     <TitleID>
         <ID>CUSA00640</ID>
     </TitleID>
+    <Metadata Title="STAR WARS Battlefront"
+              Name="Rogue One VR X-Wing Mission Start at the Mission Menu"
+              Note="Starts right at the VR mission's menu instead of Battlefront's own, and leaving the mission closes the game. No file of the game is changed. For an unchanged Patch/initfs_Gen4b of update 01.12. Needs shadPS4-Rogue_One_VR_Mission.exe, newer than version 1.2."
+              Author="Battlefront VR"
+              PatchVer="2.0"
+              AppVer="01.12"
+              AppElf="eboot.bin"
+              isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x01536335" Value="0000803f"/>
+        </PatchList>
+    </Metadata>
     <Metadata Title="STAR WARS Battlefront"
               Name="Rogue One VR X-Wing Mission Resolution 1 (960x1080)"
               Note="In a headset, for each eye. Tick one picture size only. As on the PS4."

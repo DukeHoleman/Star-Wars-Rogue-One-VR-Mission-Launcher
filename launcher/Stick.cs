@@ -521,8 +521,8 @@ namespace RogueOneVr
     {
         public static readonly string[][] All =
         {
-            new[] { "fire", "Fire", "f001" }, new[] { "lock", "Soft Lock (hold)", "f002" }, new[] { "look", "Free Look (hold)", "2e" }, new[] { "shield", "Shield", "10" },
-            new[] { "missile", "Missile", "12" }, new[] { "boost", "Boost", "39" }, new[] { "level", "Auto Level (hold)", "21" }, new[] { "faster", "Energy: faster", "11" },
+            new[] { "fire", "Fire", "f001" }, new[] { "lock", "Soft Lock (hold)", "f002" }, new[] { "look", "Free Look (hold)", "39" }, new[] { "shield", "Shield", "10" },
+            new[] { "missile", "Missile", "f003" }, new[] { "boost", "Boost", "2a" }, new[] { "level", "Auto Level (hold)", "21" }, new[] { "faster", "Energy: faster", "11" },
             new[] { "slower", "Energy: slower", "1f" }, new[] { "roll_left", "Roll left", "1e" }, new[] { "roll_right", "Roll right", "20" }, new[] { "select", "Select", "1c" },
             new[] { "back", "Back", "e" }, new[] { "options", "Options Menu", "f" }, new[] { "up", "D-Pad up", "e048" }, new[] { "down", "D-Pad down", "e050" },
             new[] { "left", "D-Pad left", "e04b" }, new[] { "right", "D-Pad right", "e04d" }, new[] { "target", "Targeting", "13" }

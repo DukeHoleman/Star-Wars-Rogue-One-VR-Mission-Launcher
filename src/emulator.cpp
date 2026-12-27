@@ -21,6 +21,7 @@
 #include "common/logging/log.h"
 #include "common/string_util.h"
 #include "common/thread.h"
+#include "core/battlefront_start.h"
 #include "core/battlefront_switches.h"
 #include "core/emulator_settings.h"
 #include "core/vr/flat_view.h"
@@ -563,7 +564,18 @@ void Emulator::Run(std::filesystem::path file, std::vector<std::string> args,
 
     EmulatorSettings.Load(id);
     ApplyTitleDefaults(id);
+    bool start_replaced = false;
     if (id == "CUSA00640") {
+        if (Core::BattlefrontSwitches::ticked.start_at_mission) {
+            const std::string file{Core::BattlefrontStart::SettingsFile};
+            if (const auto settings = mnt->ReadFile("/app0" + file)) {
+                if (const auto changed = Core::BattlefrontStart::AtMissionMenu(*settings)) {
+                    mnt->Replace("/app0" + file, *changed);
+                    mnt->Replace("/hostapp" + file, *changed);
+                    start_replaced = true;
+                }
+            }
+        }
         if (const auto settings = mnt->ReadFile("/app0/Patch/initfs_Gen4b")) {
             const double scale = BattlefrontScaleInFile(*settings);
             ApplyBattlefrontMemory(scale * BattlefrontFlatScale());
@@ -591,6 +603,11 @@ void Emulator::Run(std::filesystem::path file, std::vector<std::string> args,
     if (Core::BattlefrontSwitches::ticked.found) {
         LOG_INFO(Loader, "Ticked among Battlefront's patches: {}",
                  Core::BattlefrontSwitches::ticked.Text());
+        if (Core::BattlefrontSwitches::ticked.start_at_mission) {
+            LOG_INFO(Loader, "Battlefront's settings {}",
+                     start_replaced ? "are changed in memory to start at the VR mission's menu"
+                                    : "are not the original ones of 01.12, and used as they are");
+        }
     }
 
     auto guest_eboot_path = "/app0/" + eboot_name.generic_string();

@@ -93,17 +93,22 @@ constexpr std::array<std::pair<std::string_view, Key>, DoCount> Keys{{
     {"roll_left", 0x1e},  // A
     {"roll_right", 0x20}, // D
     {"shield", 0x10},     // Q
-    {"missile", 0x12},    // E
-    {"boost", 0x39},      // space
-    {"level", 0x21},      // F
-    {"select", 0x1c},     // enter
-    {"back", 0x0e},       // backspace
-    {"options", 0x0f},    // tab
-    {"up", 0xe048},         {"down", 0xe050},       {"left", 0xe04b},
-    {"right", 0xe04d},      {"touchpad", 0x14},                     // T
-    {"square", 0x2d},                                               // X
-    {"fire", MouseKey | 1}, {"lock", MouseKey | 2}, {"look", 0x2e}, // C
-    {"target", 0x13},                                               // R
+    {"missile", MouseKey | 3},
+    {"boost", 0x2a},   // left shift
+    {"level", 0x21},   // F
+    {"select", 0x1c},  // enter
+    {"back", 0x0e},    // backspace
+    {"options", 0x0f}, // tab
+    {"up", 0xe048},
+    {"down", 0xe050},
+    {"left", 0xe04b},
+    {"right", 0xe04d},
+    {"touchpad", 0x14}, // T
+    {"square", 0x2d},   // X
+    {"fire", MouseKey | 1},
+    {"lock", MouseKey | 2},
+    {"look", 0x39},   // space
+    {"target", 0x13}, // R
 }};
 
 /// Whether it goes from one thing in a menu to the next, in a headset

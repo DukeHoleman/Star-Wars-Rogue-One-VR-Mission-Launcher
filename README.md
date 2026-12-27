@@ -165,12 +165,12 @@ Every key can be changed there: click a white box, then press the key or mouse b
 | Left mouse button | Fire. In menus: select |
 | Right mouse button | Soft Lock (hold). In menus: back |
 | Mouse wheel | In the pause menu: the next or the previous option |
-| C | Free Look (hold): the mouse turns your head while you fly, and it comes back when you let go |
+| Space | Free Look (hold): the mouse turns your head while you fly, and it comes back when you let go |
 | W / S | Energy Distribution: faster / slower |
 | A / D | Roll |
 | Q | Shield |
-| E | Missile |
-| Space | Boost |
+| Middle mouse button | Missile |
+| Left Shift | Boost |
 | F | Auto Level (hold) |
 | Enter / Backspace | Select / back |
 | Tab | Options menu |
@@ -242,11 +242,11 @@ You can also play without this launcher, from [shadPS4 QtLauncher](https://githu
 
 1. In QtLauncher, add `shadPS4-Rogue_One_VR_Mission.exe` as a version and choose it.
 2. While QtLauncher is open, run `Install-Resolution-Patches.cmd`.
-3. To start at the VR mission's menu, run `Patch-GameFile-to-Boot-to-VR-Mission.cmd`. It changes one settings file of that copy of the game and keeps the original beside it. `-Undo` puts it back.
-4. Right click Battlefront, choose **Cheats / Patches**, then **Patches**, pick the file, tick what you want and save.
+3. Right click Battlefront, choose **Cheats / Patches**, then **Patches**, pick the file, tick what you want and save.
 
 | Patch | |
 |---|---|
+| Start at the Mission Menu | Starts right at the VR mission's menu. The game's files stay as they are |
 | Resolution 1 to 8 | The picture for each eye in a headset, 960x1080 to 2880x3240 |
 | Desktop 1 to 6 | On the monitor, without a headset, 1280x720 to 3840x2160 |
 | Frame Rate 72, 80, 90, 120 | Set the headset or monitor to the same number of Hz |
@@ -254,9 +254,13 @@ You can also play without this launcher, from [shadPS4 QtLauncher](https://githu
 | No Dead Zone | For gamepads |
 | Head Tilt | On the desktop, your head turns a little to where you steer |
 
-Tick one picture size only. With nothing ticked the mission plays as on the PS4: in a headset, 960x1080 for each eye, 60 frames a second, no rolling, and the gamepad's dead zone. What is ticked counts from the next start of the game.
+Tick **Start at the Mission Menu**, and one picture size only. With nothing else ticked the mission plays as on the PS4: in a headset, 960x1080 for each eye, 60 frames a second, no rolling, and the gamepad's dead zone. What is ticked counts from the next start of the game.
 
-Flight sticks, other keys and other buttons are only set in this project's own launcher.
+On the desktop, keyboard and mouse take over when you click in the game. For QtLauncher's **Full Screen** button, press Esc first to free the mouse.
+
+Flight sticks, other keys and other buttons are set in this project's own launcher, under **CONTROLS**. To use them here too, copy `flightstick.ini` from its `user` folder into the one of QtLauncher (**File**, **Open shadPS4 Folder**). What is on for **ROLL**, **NO DEAD ZONE** and **HEAD TILT** in that file stays on, whatever is ticked.
+
+`Patch-GameFile-to-Boot-to-VR-Mission.cmd` is no longer needed. If you ran it before, the game starts at the mission's menu with or without the box; with `-Undo` it puts the original file back.
 
 ## What was changed
 

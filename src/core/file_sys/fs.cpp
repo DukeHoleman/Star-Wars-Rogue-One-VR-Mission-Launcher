@@ -8,6 +8,7 @@
 #include "common/logging/log.h"
 #include "common/string_util.h"
 #include "core/file_sys/backends/host_fs.h"
+#include "core/file_sys/backends/replaced_file.h"
 #include "core/file_sys/backends/zarchive_fs.h"
 #include "core/file_sys/devices/logger.h"
 #include "core/file_sys/devices/nop_device.h"
@@ -508,7 +509,11 @@ bool MntPoints::Stat(std::string_view guest_path, FileStat& out) {
     const auto rel = RelativeToMount(*corrected, *mount);
     for (const auto& backend : mount->backends) {
         if (backend->Exists(rel)) {
-            return backend->Stat(rel, out);
+            const bool found = backend->Stat(rel, out);
+            if (const auto contents = Replaced(*corrected); contents != nullptr) {
+                out.size = contents->size();
+            }
+            return found;
         }
     }
     return false;
@@ -542,7 +547,13 @@ std::unique_ptr<IFile> MntPoints::Open(std::string_view guest_path,
 
     for (const auto& backend : mount->backends) {
         if (backend->Exists(rel) && !backend->IsDirectory(rel)) {
-            return backend->Open(rel_copy, mode);
+            auto file = backend->Open(rel_copy, mode);
+            if (!writable && file != nullptr) {
+                if (auto contents = Replaced(*corrected); contents != nullptr) {
+                    return std::make_unique<ReplacedFile>(std::move(file), std::move(contents));
+                }
+            }
+            return file;
         }
     }
     return nullptr;
@@ -619,6 +630,22 @@ std::optional<std::vector<u8>> MntPoints::ReadFile(std::string_view guest_path) 
         return std::nullopt;
     }
     return buf;
+}
+
+void MntPoints::Replace(std::string_view guest_path, std::vector<u8> contents) {
+    if (const auto path = SanitizeGuestPath(guest_path)) {
+        m_replaced.emplace_back(Common::ToLower(*path),
+                                std::make_shared<const std::vector<u8>>(std::move(contents)));
+    }
+}
+
+std::shared_ptr<const std::vector<u8>> MntPoints::Replaced(std::string_view sanitized_path) const {
+    if (m_replaced.empty()) {
+        return nullptr;
+    }
+    const std::string path = Common::ToLower(std::string{sanitized_path});
+    const auto it = std::ranges::find(m_replaced, path, [](const auto& one) { return one.first; });
+    return it != m_replaced.end() ? it->second : nullptr;
 }
 
 int HandleTable::CreateHandle() {

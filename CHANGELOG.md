@@ -4,7 +4,11 @@
 
 ### New: everything in QtLauncher
 
-- For those who play from shadPS4 QtLauncher: the patch file now has the desktop mode with six sizes, 72, 80, 90 and 120 frames a second, rolling, no dead zone and head tilt, besides the sizes for a headset. With nothing ticked the mission plays as on the PS4. It needs the emulator of this version.
+- For those who play from shadPS4 QtLauncher: the patch file now starts the game right at the mission's menu without changing any of its files, and has the desktop mode with six sizes, 72, 80, 90 and 120 frames a second, rolling, no dead zone and head tilt, besides the sizes for a headset. With nothing ticked the mission plays as on the PS4. It needs the emulator of this version.
+
+### Changed
+
+- Other keys at first: Free Look is Space, Boost is Left Shift, and Missile is the middle mouse button. Keys that you saved before stay as they are; **DEFAULT KEYS** under **CONTROLS** gives you the new ones.
 
 ## 1.2
 

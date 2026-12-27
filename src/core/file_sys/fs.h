@@ -93,6 +93,10 @@ public:
     /// when the file does not exist or is unreadable.
     std::optional<std::vector<u8>> ReadFile(std::string_view guest_path);
 
+    /// From now on this file, which has to be there, reads as `contents`. Nothing is written. (To be
+    /// called before the title runs.)
+    void Replace(std::string_view guest_path, std::vector<u8> contents);
+
     /// Normalizes and validates a guest path (resolves dot and dot-dot components).
     static std::optional<std::string> SanitizeGuestPath(std::string_view path);
 
@@ -124,6 +128,10 @@ public:
     }
 
 private:
+    /// What a file reads as instead, or nullptr
+    std::shared_ptr<const std::vector<u8>> Replaced(std::string_view sanitized_path) const;
+
+    std::vector<std::pair<std::string, std::shared_ptr<const std::vector<u8>>>> m_replaced;
     std::vector<MntPair> m_mnt_pairs;
     std::vector<std::filesystem::path> path_parts;
     tsl::robin_map<std::filesystem::path, std::filesystem::path> path_cache;
