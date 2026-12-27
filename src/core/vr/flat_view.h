@@ -19,7 +19,7 @@ namespace Core::Vr {
 struct FlatView {
     bool on{true};
     /// Degrees from the top of the picture to its bottom
-    float field_of_view{65.0f};
+    float field_of_view{90.0f};
     /// The title is told of a wide display as well, so that its pictures have as many pixels to the
     /// side as they need. Else they are as they are for a headset, and get stretched.
     bool wide{true};
@@ -39,7 +39,7 @@ inline constexpr const char* FlatViewText =
     "# view: flat (one picture over the whole window) or eyes (what a headset would show)\n"
     "view=flat\n"
     "# fov: how much is seen from top to bottom, in degrees, 40 to 100\n"
-    "fov=65\n"
+    "fov=90\n"
     "# wide: 1 draws wide pictures. If the game does not start with it: 0\n"
     "wide=1\n";
 

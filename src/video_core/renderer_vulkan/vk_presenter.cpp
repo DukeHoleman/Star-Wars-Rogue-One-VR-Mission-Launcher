@@ -25,6 +25,8 @@
 #include "imgui/renderer/imgui_core.h"
 #include "imgui/renderer/imgui_impl_vulkan.h"
 #include "imgui/shadnet_notifications_layer.h"
+#include "input/controller.h"
+#include "input/flight_stick.h"
 #include "sdl_window.h"
 #include "video_core/buffer_cache/buffer.h"
 #include "video_core/renderdoc.h"
@@ -1152,6 +1154,25 @@ void Presenter::Present(Frame* frame, bool is_reusing_frame, bool is_game_frame)
                                          held(ImGuiKey_D) - held(ImGuiKey_A),
                                          held(ImGuiKey_E) - held(ImGuiKey_Q),
                                          held(ImGuiKey_S) - held(ImGuiKey_W));
+                }
+                if (flat && DesktopSim01::looking()) {
+                    const auto pad =
+                        (*Common::Singleton<Input::GameControllers>::Instance())[0]->ReadState();
+                    const auto stick = [&](Input::Axis axis) {
+                        return (pad.axes[std::to_underlying(axis)] - 128) / 127.0f;
+                    };
+                    const auto either = [](float a, float b) {
+                        return std::abs(a) > std::abs(b) ? a : b;
+                    };
+                    // (A flight stick may have its throttle on the left one.)
+                    const float left_y = Input::FlightStick::stick_plays
+                                             ? 0.0f
+                                             : stick(Input::Axis::LeftY);
+                    DesktopSim01::look(
+                        either(stick(Input::Axis::RightX), stick(Input::Axis::LeftX)),
+                        either(stick(Input::Axis::RightY), left_y),
+                        True(pad.buttonsState & Libraries::Pad::OrbisPadButtonDataOffset::R3),
+                        sim_io.DeltaTime);
                 }
                 if (vr_sim && !flat && ImGui::IsKeyPressed(ImGuiKey_F8, false)) {
                     eye_mode = (eye_mode + 1) % 3;

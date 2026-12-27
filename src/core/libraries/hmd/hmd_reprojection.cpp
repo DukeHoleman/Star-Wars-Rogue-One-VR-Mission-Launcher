@@ -18,6 +18,7 @@
 #include "core/libraries/hmd/hmd_error.h"
 #include "core/libraries/libs.h"
 #include "core/libraries/videoout/video_out.h"
+#include "core/vr/desktop_sim.h"
 #include "core/vr/frame_pace60.h"
 #include "core/vr/vr_runtime.h"
 #include "core/vr/htl_pose_telemetry.h"
@@ -287,6 +288,8 @@ s32 PS4_SYSV_ABI sceHmdReprojectionDebugGetLastInfoMultilayer() {
 
 s32 PS4_SYSV_ABI sceHmdReprojectionFinalize() {
     LOG_INFO(Lib_Hmd, "called");
+    // (Battlefront does this on its way from the mission back to the hangar.)
+    DesktopSim01::stopFlying();
     const char* closes = std::getenv("SHADPS4_VR_EXIT_CLOSES");
     std::scoped_lock lock{g_reprojection.mutex};
     if (g_reprojection.initialized && g_reprojection.submitted_frames > 0 && closes != nullptr &&

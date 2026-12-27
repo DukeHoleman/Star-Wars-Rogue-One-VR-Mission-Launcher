@@ -1,5 +1,6 @@
 #pragma once
 #include <algorithm>
+#include <atomic>
 #include <mutex>
 #include <chrono>
 #include <cmath>
@@ -11,6 +12,11 @@ using Clock04 = std::chrono::steady_clock;
 inline bool returning04=false;
 inline Clock04::time_point release04;
 inline float yaw04{}, pitch04{};
+// On the monitor the sticks turn the head while there is no ship to fly, and it stays where it was
+// turned: menus for a headset are used by looking at things.
+inline std::atomic_bool sticks_look{false};
+inline std::atomic_bool flying{false};
+inline bool looking() { return sticks_look && !flying; }
 inline void ease04(Clock04::time_point now) {
     if (!returning04) return;
     float t = std::chrono::duration<float>(now-release04).count();
@@ -49,7 +55,7 @@ inline Swipe swipe;
 inline void stopSwipe(bool reset = false) {
     std::lock_guard lock(guard);
     if (reset) { current = {}; returning04=false; }
-    else if (swipe.active) {
+    else if (swipe.active && !looking()) {
         release04=Clock04::now();
         yaw04=std::remainder(current.yaw,6.283185307f);
         pitch04=current.pitch;
@@ -68,5 +74,54 @@ inline void touch(bool down, bool up, float x, float y) {
     swipe = {true,x,y};
     current.yaw -= dx * 3.14159265f;
     current.pitch = std::clamp(current.pitch - dy * 1.57079633f,-1.48f,1.48f);
+}
+}
+
+namespace DesktopSim01 {
+inline void returnToFront(float wait) {
+    release04 = Clock04::now() + std::chrono::microseconds(static_cast<int>((wait - .25f) * 1e6f));
+    yaw04 = std::remainder(current.yaw, 6.283185307f);
+    pitch04 = current.pitch;
+    returning04 = true;
+}
+/// The ship moves: from now on the sticks are for flying, and the head faces the front.
+inline void startFlying() {
+    if (flying.exchange(true) || !sticks_look) return;
+    std::lock_guard lock(guard);
+    swipe = {};
+    returnToFront(0.f);
+}
+/// Back in the menu, or in another one.
+inline void stopFlying() {
+    flying = false;
+    if (!sticks_look) return;
+    std::lock_guard lock(guard);
+    current = {};
+    swipe = {};
+    returning04 = false;
+}
+/// How far a stick is over, -1 to 1, to what it does: nothing around the middle, slow beside it.
+inline float shaped(float x) {
+    constexpr float Middle = .12f;
+    const float size = std::min(std::abs(x), 1.f);
+    if (size <= Middle) return 0.f;
+    return std::copysign(std::pow((size - Middle) / (1.f - Middle), 1.6f), x);
+}
+/// x to the right, y down. "front" is a button that faces the front again.
+inline void look(float x, float y, bool front, float dt) {
+    static bool held = false;
+    const bool pressed = front && !held;
+    held = front;
+    if (!looking()) return;
+    x = shaped(x);
+    y = shaped(y);
+    std::lock_guard lock(guard);
+    ease04(Clock04::now());
+    if (pressed) { returnToFront(0.f); return; }
+    if (x == 0.f && y == 0.f) return;
+    returning04 = false;
+    dt = std::clamp(dt, 0.f, .05f);
+    current.yaw = std::remainder(current.yaw - x * 2.f * dt, 6.283185307f);
+    current.pitch = std::clamp(current.pitch - y * 1.4f * dt, -1.48f, 1.48f);
 }
 }

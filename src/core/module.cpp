@@ -380,7 +380,9 @@ void Module::LoadModuleToMemory(u32& max_tls_index) {
             MemoryPatcher::g_eboot_name = name;
             MemoryPatcher::OnGameLoaded();
 #ifdef ARCH_X86_64
-            if (Vr::Runtime::Instance().GetConfig().flat) {
+            const bool flat = Vr::Runtime::Instance().GetConfig().flat;
+            BattlefrontFlight::hooks.watch = flat;
+            if (flat) {
                 LOG_INFO(Core, "Battlefront's lens mask {}",
                          BattlefrontFlight::RemoveLensMask(reinterpret_cast<u8*>(base_virtual_addr))
                              ? "is off"
@@ -390,7 +392,7 @@ void Module::LoadModuleToMemory(u32& max_tls_index) {
                 u8* const base = reinterpret_cast<u8*>(base_virtual_addr);
                 u8* const room =
                     reinterpret_cast<u8*>(trampoline_vaddr + TrampolineSize - DetourSize);
-                if (BattlefrontFlight::hooks.flight) {
+                if (BattlefrontFlight::hooks.flight || flat) {
                     const bool done = BattlefrontFlight::Install(base, room);
                     LOG_INFO(Core, "Battlefront's flight controls {}",
                              done ? "are ready" : "are of an unknown version");

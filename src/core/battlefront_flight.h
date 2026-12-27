@@ -28,6 +28,7 @@
 #include <vector>
 
 #include "common/types.h"
+#include "core/vr/desktop_sim.h"
 #include "input/flight_stick.h"
 
 namespace Core::BattlefrontFlight {
@@ -76,16 +77,18 @@ constexpr u64 BodiesAt = 0x514e00;   // bodies of [entity+30]
 constexpr u64 ReadAt = 0xfda220;     // (bodies, &number)
 constexpr u64 BodyAt = 0x1002460;    // (that, &number)
 constexpr u64 TurningAt = 0x1019380; // two halves of a vector, in the world, radians a second
+constexpr u64 MovingAt = 0x1019200;  // the same for metres a second
 constexpr u64 TurnAt = 0x1007870;    // (what applyTorque takes, &number, &vector)
 struct CodeAt {
     u64 at;
     std::array<u8, 8> code;
 };
-constexpr std::array<CodeAt, 5> TurningCode{{
+constexpr std::array<CodeAt, 6> TurningCode{{
     {BodiesAt, {0x55, 0x48, 0x89, 0xe5, 0x53, 0x50, 0x48, 0x89}},
     {ReadAt, {0x55, 0x48, 0x89, 0xe5, 0x53, 0x48, 0x83, 0xec}},
     {BodyAt, {0x0f, 0xb7, 0x06, 0x48, 0x8b, 0x8f, 0xb0, 0x00}},
     {TurningAt, {0x55, 0x48, 0x89, 0xe5, 0x53, 0x48, 0x83, 0xec}},
+    {MovingAt, {0x55, 0x48, 0x89, 0xe5, 0x48, 0x89, 0xf8, 0x48}},
     {TurnAt, {0x0f, 0xb7, 0x06, 0x48, 0x8b, 0x8f, 0xb0, 0x00}},
 }};
 
@@ -99,6 +102,8 @@ struct Hooks {
     void (*tell)(const char* what, u64 address){};
     bool roll{};
     bool flight{true};
+    /// Tell DesktopSim01 when the ship flies.
+    bool watch{};
 };
 inline Hooks hooks;
 
@@ -215,6 +220,7 @@ struct Turning {
     void* BATTLEFRONT_ABI (*read)(void* bodies, const u32* number);
     void* BATTLEFRONT_ABI (*body)(void* read, const u32* number);
     Halves BATTLEFRONT_ABI (*turning)(void* body);
+    Halves BATTLEFRONT_ABI (*moving)(void* body);
     void BATTLEFRONT_ABI (*turn)(void* write, const u32* number, const float* turning);
 };
 inline Turning turning;
@@ -240,6 +246,9 @@ inline float RollOf(float value) {
 }
 
 inline float RollAsked(const u8* entity, const u8* input) {
+    if (!hooks.roll) {
+        return 0.0f;
+    }
     const u8* data;
     std::memcpy(&data, entity + 0x28, sizeof(data));
     u32 action;
@@ -258,6 +267,35 @@ inline const float* BATTLEFRONT_ABI Limit(const float* degrees, const u8* entity
 /// The ship that this thread is updating, if the player rolls it
 inline thread_local const u8* rolling = nullptr;
 
+struct Ship {
+    void* body;
+    u32 number;
+};
+inline Ship ShipOf(const u8* entity) {
+    void* component;
+    std::memcpy(&component, entity + 0x30, sizeof(component));
+    u8* const bodies = static_cast<u8*>(turning.bodies(component));
+    const u32* numbers;
+    std::memcpy(&numbers, bodies + 0x30, sizeof(numbers));
+    const u32 number = numbers[0];
+    return {turning.body(turning.read(bodies, &number), &number), number};
+}
+
+/// The same X-wing stands in the hangar, where it does not move.
+inline void NoteFlight(const u8* entity) {
+    if (!hooks.watch || DesktopSim01::flying) {
+        return;
+    }
+    const Halves halves = turning.moving(ShipOf(entity).body);
+    std::array<float, 4> speed;
+    std::memcpy(speed.data(), &halves, sizeof(speed));
+    if (std::hypot(speed[0], speed[1], speed[2]) > 5.0f) {
+        DesktopSim01::startFlying();
+        hooks.tell("The X-wing flies: the sticks no longer turn the head",
+                   reinterpret_cast<u64>(entity));
+    }
+}
+
 /// Before one of the forces that level the X-wing is applied. They are gone, so that it stays as
 /// the player leaves it, unless he has turned them on (see AutoLevel): then they only give way
 /// while he rolls. The first is there each time. There, while he rolls, the ship is given the
@@ -266,6 +304,12 @@ inline thread_local const u8* rolling = nullptr;
 /// one it is or on what came before: where they differ, the cockpit shakes.)
 inline void BATTLEFRONT_ABI Roll(const u8* entity, const u8* input, float* torque,
                                  const float* forward, u64 second, void* write, float seconds) {
+    if (second == 0) {
+        NoteFlight(entity);
+    }
+    if (!hooks.roll) {
+        return;
+    }
     const float roll = RollAsked(entity, input);
     static std::atomic_bool told{false};
     if (roll != 0.0f && !told.exchange(true)) {
@@ -298,13 +342,8 @@ inline void BATTLEFRONT_ABI Roll(const u8* entity, const u8* input, float* torqu
         return;
     }
 
-    void* component;
-    std::memcpy(&component, entity + 0x30, sizeof(component));
-    u8* const bodies = static_cast<u8*>(turning.bodies(component));
-    const u32* numbers;
-    std::memcpy(&numbers, bodies + 0x30, sizeof(numbers));
-    const u32 number = numbers[0];
-    const Halves halves = turning.turning(turning.body(turning.read(bodies, &number), &number));
+    const Ship ship = ShipOf(entity);
+    const Halves halves = turning.turning(ship.body);
     alignas(16) std::array<float, 4> speed;
     std::memcpy(speed.data(), &halves, sizeof(speed));
 
@@ -331,7 +370,7 @@ inline void BATTLEFRONT_ABI Roll(const u8* entity, const u8* input, float* torqu
     for (int i = 0; i < 3; ++i) {
         speed[i] = speed[i] * (others > most ? most / others : 1.0f) + forward[i] * next;
     }
-    turning.turn(write, &number, speed.data());
+    turning.turn(write, &ship.number, speed.data());
 }
 
 /// Before the force that slows the ship's turning is applied: while the player rolls, his speed
@@ -422,7 +461,7 @@ inline bool Install(u8* base, u8* room) {
     detour(energy, room, EnergyMoved);
     detour(dead_zone, second, DeadZoneMoved);
 
-    if (!hooks.roll) {
+    if (!hooks.roll && !hooks.watch) {
         return true;
     }
     if (std::memcmp(base + LevelAt[0], LevelCode[0].data(), LevelCode[0].size()) != 0 ||
@@ -445,6 +484,7 @@ inline bool Install(u8* base, u8* room) {
         reinterpret_cast<decltype(Turning::read)>(base + ReadAt),
         reinterpret_cast<decltype(Turning::body)>(base + BodyAt),
         reinterpret_cast<decltype(Turning::turning)>(base + TurningAt),
+        reinterpret_cast<decltype(Turning::moving)>(base + MovingAt),
         reinterpret_cast<decltype(Turning::turn)>(base + TurnAt),
     };
     const auto call_instead = [base](u64 from, const u8* to) {

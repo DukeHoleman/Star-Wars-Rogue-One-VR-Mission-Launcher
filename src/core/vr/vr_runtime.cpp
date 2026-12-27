@@ -841,6 +841,7 @@ void Runtime::ShowFlat() {
         return;
     }
     config.flat = true;
+    DesktopSim01::sticks_look = true;
     config.flat_wide = view.wide;
     config.fov_from_headset = false;
     config.fov = {view.TanHorizontal(), view.TanHorizontal(), view.TanVertical(),
