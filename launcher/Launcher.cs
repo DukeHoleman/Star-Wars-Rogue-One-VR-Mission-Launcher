@@ -200,14 +200,14 @@ namespace RogueOneVr
             Action row = delegate
             {
                 Control[] all = { version, check, project, thanks };
-                int[] wide = new int[all.Length];
+                int[] widths = new int[all.Length];
                 int left = again.Left, room = controls.Right - left;
-                for (int i = 0; i < all.Length; i++) room -= wide[i] = TextRenderer.MeasureText(all[i].Text, all[i].Font, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.SingleLine).Width + 3;
+                for (int i = 0; i < all.Length; i++) room -= widths[i] = TextRenderer.MeasureText(all[i].Text, all[i].Font, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.SingleLine).Width + 3;
                 for (int i = 0; i < all.Length; i++)
                 {
                     all[i].Left = left;
-                    all[i].Width = wide[i];
-                    left += wide[i] + Math.Max(4, room / (all.Length - 1));
+                    all[i].Width = widths[i];
+                    left += widths[i] + Math.Max(4, room / (all.Length - 1));
                 }
             };
             check.TextChanged += delegate { row(); };
