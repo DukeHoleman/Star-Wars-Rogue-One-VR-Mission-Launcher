@@ -24,7 +24,13 @@ namespace RogueOneVr
     public static class Updater
     {
         public const string Project = "DukeHoleman/shadPS4-Rogue_One_VR_Mission";
-        public const string AssetName = "Rogue_One_VR_Launcher.zip";
+        /// <summary>"Star Wars Rogue One VR Mission Launcher.zip". GitHub puts a dot where a space is. The other is what it was called at first.</summary>
+        public static bool IsLauncher(string asset)
+        {
+            string n = Regex.Replace(asset ?? "", "[^A-Za-z0-9]", "").ToLowerInvariant();
+            return n == "starwarsrogueonevrmissionlauncherzip" || n == "rogueonevrlauncherzip";
+        }
+
         public const string ExeName = "Rogue One VR Launcher.exe";
 #if TEST
         public static string Api = Environment.GetEnvironmentVariable("TEST_API");
@@ -69,7 +75,7 @@ namespace RogueOneVr
             foreach (object o in (IEnumerable)j["assets"])
             {
                 Dictionary<string, object> a = (Dictionary<string, object>)o;
-                if (!string.Equals((string)a["name"], AssetName, StringComparison.OrdinalIgnoreCase)) continue;
+                if (!IsLauncher((string)a["name"])) continue;
                 found.Url = (string)a["browser_download_url"];
                 found.Size = Convert.ToInt64(a["size"]);
                 object digest;
