@@ -614,9 +614,13 @@ constexpr std::array<u8, 12> PauseCode{0x4c, 0x89, 0xf6,       // mov rsi, r14  
 constexpr u64 PauseOf = 0x18a14e0;
 inline void(BATTLEFRONT_ABI* pause)(void* game, void* entity, u32 whether){};
 
+/// Whether one of the title's pause menus is there.
+inline std::atomic_bool paused{false};
+
 inline void BATTLEFRONT_ABI NotePause(void* game, void* entity, u32 whether) {
     pause(game, entity, whether);
     looked_at = nullptr;
+    paused = (whether & 0xff) != 0;
     DesktopSim01::pauseMenu((whether & 0xff) != 0);
     static std::atomic<u32> told{0};
     if (hooks.tell != nullptr && told.fetch_add(1) < 40) {
@@ -679,6 +683,132 @@ inline u32 NumberOf(const u8* data) {
     return number & NumberBits;
 }
 
+// The targeting computer of the cockpit comes up when its button is looked at and pressed. All that
+// this does is to turn a BoolEntity of the button over (PF_ToggleCockpitButton): the title does the
+// rest, with the sound and the light. So a key does the same. There are many of these buttons.
+// Which one it is can be told by the bus an entity is on, or one above it: that has the data of the
+// place where the button is put in, which is one in the X-wing that flies and one in the hangar's.
+constexpr u32 ButtonLooks = 1747786509; // its LookingAtEntity, which asks in every frame
+constexpr u32 ButtonState = 66020935;   // the BoolEntity
+constexpr std::array<u32, 2> TargetingButton{1762941160, 1752468701};
+constexpr u32 TurnOver = 0xc0e8c897;   // "Toggle"
+constexpr u64 SwitchMadeAt = 0xb21a40; // BoolEntity::init(this, info)
+constexpr std::array<u8, 9> SwitchMadeCode{
+    0x55, 0x48, 0x89, 0xe5, 0x41,
+    0x57, 0x41, 0x56, 0x53}; // push rbp; mov rbp, rsp; push r15, r14, rbx
+
+class Targeting {
+public:
+    /// A BoolEntity is there.
+    static void BATTLEFRONT_ABI Made(const u8* entity) {
+        const u8* const data = At(entity, 0x28);
+        if (data == nullptr || NumberOf(data) != (ButtonState & NumberBits)) {
+            return;
+        }
+        const u8* const bus = At(entity, 0x20);
+        if (!IsTargeting(bus)) {
+            return;
+        }
+        {
+            std::scoped_lock lock{mutex};
+            switches[next++ % switches.size()] = {bus, entity};
+        }
+        if (hooks.tell != nullptr) {
+            hooks.tell("The button of the targeting computer", reinterpret_cast<u64>(entity));
+        }
+    }
+
+    /// One of the buttons asks whether it is looked at. It is there as long as it does, and so is
+    /// what is on the same bus.
+    static void Look(const u8* looking) {
+        auto& key = Input::FlightStick::targeting_key;
+        if (!key.Waits() || paused) {
+            return;
+        }
+        const u8* const bus = At(looking, 0x20);
+        if (!IsTargeting(bus)) {
+            return;
+        }
+        const u8* state = nullptr;
+        {
+            std::scoped_lock lock{mutex};
+            // The newest first: an old one's place may have been taken.
+            for (size_t i = 0; i < switches.size() && state == nullptr; ++i) {
+                const auto& one = switches[(next + switches.size() - 1 - i) % switches.size()];
+                if (one.bus == bus) {
+                    state = one.entity;
+                }
+            }
+        }
+        if (state == nullptr || !key.Take()) {
+            return;
+        }
+        const u8* const data = At(state, 0x28);
+        if (At(state, 0x20) != bus || data == nullptr ||
+            NumberOf(data) != (ButtonState & NumberBits)) {
+            return;
+        }
+        alignas(16) std::array<u8, 0x40> event{};
+        std::memcpy(event.data() + 8, &TurnOver, sizeof(TurnOver));
+        turn(state, event.data());
+        if (hooks.tell != nullptr) {
+            hooks.tell("The targeting computer, by its key", reinterpret_cast<u64>(state));
+        }
+    }
+
+    /// "room" is the same as for Install. Together with WatchOptions.
+    static bool Watch(u8* base, u8* room) {
+        if (std::memcmp(base + SwitchMadeAt, SwitchMadeCode.data(), SwitchMadeCode.size()) != 0) {
+            return false;
+        }
+        turn = reinterpret_cast<decltype(turn)>(base + 0xb21b20); // BoolEntity::event
+        Writer code{room + 0x380};
+        code.Bytes(0x57, 0x56, 0x48, 0x83, 0xec, 0x08); // push rdi, rsi; sub rsp, 8
+        code.Bytes(0x48, 0xb8);                         // mov rax, Made
+        code.Address(reinterpret_cast<u64>(&Made));
+        code.Bytes(0xff, 0xd0);                         // call rax
+        code.Bytes(0x48, 0x83, 0xc4, 0x08, 0x5e, 0x5f); // add rsp, 8; pop rsi, rdi
+        code.Copy(base + SwitchMadeAt, SwitchMadeCode.size());
+        code.Jump(base + SwitchMadeAt + SwitchMadeCode.size());
+        Writer jump{base + SwitchMadeAt};
+        jump.Jump(room + 0x380);
+        std::memset(jump.at, 0x90, SwitchMadeCode.size() - 5);
+        return true;
+    }
+
+private:
+    struct Switch {
+        const u8* bus;
+        const u8* entity;
+    };
+
+    static const u8* At(const u8* from, size_t offset) {
+        const u8* value;
+        std::memcpy(&value, from + offset, sizeof(value));
+        return value;
+    }
+
+    static bool IsTargeting(const u8* bus) {
+        for (int up = 0; bus != nullptr && up < 4; ++up, bus = At(bus, 0x8)) {
+            const u8* const data = At(bus, 0x38);
+            if (data == nullptr) {
+                continue;
+            }
+            const u32 number = NumberOf(data);
+            if (std::ranges::any_of(TargetingButton,
+                                    [&](u32 one) { return number == (one & NumberBits); })) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static inline std::mutex mutex;
+    static inline std::array<Switch, 4> switches{};
+    static inline size_t next{};
+    static inline void(BATTLEFRONT_ABI* turn)(const u8* entity, const u8* event){};
+};
+
 constexpr u64 LookAt = 0x1a88f07; // in LookingAtEntity::update, once it knows both places
 constexpr std::array<u8, 10> LookCode{0xc4, 0xc1, 0x78, 0x28, 0x84,
                                       0x24, 0x80, 0x00, 0x00, 0x00}; // vmovaps xmm0, [r12+80]
@@ -690,6 +820,10 @@ inline void BATTLEFRONT_ABI NoteLook(const u8* entity) {
         return;
     }
     const u32 number = NumberOf(data);
+    if (number == (ButtonLooks & NumberBits)) {
+        Targeting::Look(entity);
+        return;
+    }
     const auto found = std::ranges::find_if(Options, [number](const OptionData& option) {
         return number == (option.looks[0] & NumberBits) || number == (option.looks[1] & NumberBits);
     });
@@ -715,7 +849,13 @@ inline void BATTLEFRONT_ABI NoteLook(const u8* entity) {
         std::remainder(std::atan2(-x, -z) - std::atan2(back[0], back[2]), 6.2831853f);
     const float up = std::atan2(y, level) - std::atan2(-back[1], looks_level);
     const auto which = static_cast<size_t>(found - Options.begin());
-    if (DesktopSim01::optionAt(which, left, up, found->within) && hooks.tell != nullptr) {
+    std::array<std::array<float, 4>, 2> axes; // right and up
+    std::memcpy(axes.data(), entity + 0xd0, sizeof(axes));
+    const auto along = [&](const auto& axis) { return x * axis[0] + y * axis[1] + z * axis[2]; };
+    if (DesktopSim01::optionAt(which, left, up, found->within,
+                               {along(axes[0]), along(axes[1]), -along(back)},
+                               std::hypot(level, y)) &&
+        hooks.tell != nullptr) {
         static std::atomic<u32> told{0};
         if (told.fetch_add(1) < 60) {
             char text[120];

@@ -10,6 +10,7 @@
 //   left_y=Z+                 (a controller's stick is at its greatest to the right and down)
 //   gamepad_no_dead_zone=1   for whoever plays with a gamepad, also without a flight stick
 //   pad_left_x=RX+           the game's stick from the gamepad's: LX LY RX RY, + or - as below
+//   pad_target=up            and for the targeting computer. The flight stick's is up
 //   pad_level=r3             the gamepad's button for AutoLevel. The flight stick's is r3
 //   roll=1                   Battlefront's X-wing rolls with the left stick sideways, for both
 //   keyboard=1, mouse_speed=100, mouse_reverse=0   see keyboard_mouse.h
@@ -24,6 +25,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <istream>
 #include <mutex>
@@ -138,6 +140,39 @@ constexpr float GamepadDeadZone = 0.02f;
 constexpr int AxisCount = 6;
 constexpr int NotHeld = -1;
 
+/// The cockpit's targeting computer goes up or down, see BattlefrontFlight::Targeting.
+class TargetingKey {
+public:
+    void Press() {
+        pressed = Now();
+    }
+    /// A press is forgotten soon where there is no such thing.
+    bool Waits() const {
+        const s64 at = pressed;
+        return at != 0 && Now() - at < 300'000'000;
+    }
+    /// Not faster than the title's own button
+    bool Take() {
+        if (!Waits() || pressed.exchange(0) == 0 || Now() - taken < 250'000'000) {
+            return false;
+        }
+        taken = Now();
+        return true;
+    }
+
+private:
+    static s64 Now() {
+        return std::chrono::duration_cast<std::chrono::nanoseconds>(
+                   std::chrono::steady_clock::now().time_since_epoch())
+            .count();
+    }
+    std::atomic<s64> pressed{0};
+    std::atomic<s64> taken{0};
+};
+inline TargetingKey targeting_key;
+/// The gamepad's button for it, as SDL counts them: D-pad up. 255: none
+inline std::atomic<u8> gamepad_targeting{11};
+
 /// What the stick says, from any system.
 struct Reading {
     std::array<float, AxisCount> axes{}; // -1 to 1
@@ -174,6 +209,7 @@ struct Settings {
     bool gamepad_no_dead_zone{};
     bool roll{};
     u8 gamepad_level{8};
+    u8 gamepad_targeting{11};
     /// For each of the gamepad's stick axes the one that the title gets, see GamepadAxis.
     std::array<u8, 4> gamepad_axes{0, 1, 2, 3};
     bool direct_throttle{};
@@ -274,7 +310,11 @@ inline Settings ParseSettings(std::istream& in) {
         } else if (key == "device" && value.size() == 9 && value[4] == ':') {
             settings.vendor = hex(value.substr(0, 4));
             settings.product = hex(value.substr(5));
-        } else if (key == "pad_level") {
+        } else if (key == "pad_level" || key == "pad_target") {
+            const bool level = key == "pad_level";
+            if (!level && value == "none") {
+                settings.gamepad_targeting = 255;
+            }
             // As SDL counts a gamepad's buttons
             constexpr std::array<std::pair<std::string_view, u8>, 7> buttons{{{"square", 2},
                                                                               {"l3", 7},
@@ -285,7 +325,7 @@ inline Settings ParseSettings(std::istream& in) {
                                                                               {"right", 14}}};
             for (const auto& [name, number] : buttons) {
                 if (name == value) {
-                    settings.gamepad_level = number;
+                    (level ? settings.gamepad_level : settings.gamepad_targeting) = number;
                 }
             }
         } else if (key.starts_with("pad_") && value.size() == 3) {

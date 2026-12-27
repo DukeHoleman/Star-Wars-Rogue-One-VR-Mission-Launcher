@@ -21,7 +21,46 @@ layout (push_constant) uniform settings {
     vec4 inset_map;  // inset uv = uv * xy + zw; x 0: no middle picture
     vec4 inset_oval; // centre xy, inner half sizes zw, in uv
     vec4 inset_ring; // x: (outer / inner radius) squared
+    vec4 reticle_place; // centre xy and size zw of a unit, in uv; z 0: none
+    vec4 reticle_sizes; // how much of the hollow and the full circle, size of the latter and its frame
+    vec4 reticle_looks; // turn of the frame, black to gold, how much of the arrow, and where to
 } pp;
+
+// See reticle.h. Lengths are in units, and y points down.
+vec3 over(vec3 below, vec3 above, float alpha, float outside, float pixel) {
+    return mix(below, above, alpha * clamp(0.5 - outside / pixel, 0.0, 1.0));
+}
+vec3 reticle(vec3 rgb, vec2 p, float pixel) {
+    float r = length(p);
+    if (r > 26.0) return rgb;
+    float hollow = pp.reticle_sizes.x, full = pp.reticle_sizes.y;
+    if (hollow > 0.0) {
+        rgb = over(rgb, vec3(1.0), hollow * 0.8, r - 4.2, pixel);
+        rgb = over(rgb, vec3(0.094), hollow, abs(r - 4.3) - 0.85, pixel);
+    }
+    if (full > 0.0) {
+        float circle = pp.reticle_sizes.z, frame = pp.reticle_sizes.w;
+        for (int i = 0; i < 12; ++i) {
+            rgb = over(rgb, vec3(0.078, 0.063, 0.047), full * 0.14,
+                       r - (4.0 + 0.55 * float(i)) * frame, pixel);
+        }
+        vec3 gold = vec3(1.0, 0.796, 0.204) * pp.reticle_looks.y;
+        // Three arcs of 100 degrees, the first of them at the top
+        const float third = 2.0943951;
+        float from = mod((r > 0.0 ? atan(p.y, p.x) : 0.0) - pp.reticle_looks.x + 0.5 * third * 1.5, third);
+        float past = (min(from, third - from) - 0.8726646) * r;
+        rgb = over(rgb, gold, full, max(abs(r - 7.05 * frame) - 0.875 * frame, past), pixel);
+        rgb = over(rgb, gold, full, r - 5.0 * circle, pixel);
+    }
+    if (pp.reticle_looks.z > 0.0) {
+        float c = cos(pp.reticle_looks.w), s = sin(pp.reticle_looks.w);
+        vec2 q = vec2(c * p.x + s * p.y, abs(c * p.y - s * p.x));
+        float outside = max(dot(q - vec2(23.0, 0.0), vec2(0.4447, 0.8957)),
+                            dot(q - vec2(11.2, 0.0), vec2(-0.9872, -0.1596)));
+        rgb = over(rgb, vec3(1.0, 0.78, 0.184), pp.reticle_looks.z, outside, pixel);
+    }
+    return rgb;
+}
 
 const float cutoff = 0.0031308, a = 1.055, b = 0.055, d = 12.92;
 vec3 gamma(vec3 rgb) {
@@ -44,6 +83,7 @@ vec3 degamma(vec3 rgb) {
 
 void main() {
     vec2 sample_uv = uv;
+    float reticle_pixel = fwidth(uv.y);
     if (pp.stereo_mode == 1) sample_uv.x = mix(pp.u_min, pp.u_max, uv.x);
     if (pp.stereo_mode == 2 && (uv.x < pp.u_min || uv.x >= pp.u_max)) {
         color = vec4(0.0, 0.0, 0.0, 1.0);
@@ -68,6 +108,10 @@ void main() {
     } else {
         if (pp.srgb_input) color_linear.rgb = degamma(color_linear.rgb);
         color = vec4(gamma(color_linear.rgb), color_linear.a);
+    }
+    if (pp.reticle_place.z > 0.0 && !pp.hdr) {
+        color.rgb = reticle(color.rgb, (uv - pp.reticle_place.xy) / pp.reticle_place.zw,
+                            reticle_pixel / pp.reticle_place.w);
     }
     if (pp.linear_out && !pp.hdr) color.rgb = degamma(color.rgb);
 }

@@ -115,7 +115,7 @@ While you play in the headset, the monitor shows one ordinary 16:9 picture of wh
 
 Choose **DESKTOP** instead of **VR HEADSET** to play without a headset. The game then draws one ordinary 16:9 picture, without the round edges a headset has, and the list offers the usual sizes from 1280x720 to 3840x2160. The two largest are experimental. Tick **FULLSCREEN** to start without a window; F11 switches while you play.
 
-In the hangar you choose things by looking at them: turn your head with either stick or the mouse. R3, or F on the keyboard, faces the front again. Once you fly, the sticks only fly.
+In the hangar you choose things by looking at them: turn your head with either stick or the mouse. With a controller or a flight stick, left and right on the D-pad or the hat go from one to the next. R3, or F on the keyboard, faces the front again. Once you fly, the sticks only fly.
 
 How much you see is set by `fov` in `user\desktop.ini`, which is made the first time you play this way: 90 degrees from top to bottom, 40 to 100. In the same file, `head` is how much your head turns while you steer, in percent: 100 is the usual, 0 keeps it still, 200 is twice as much.
 
@@ -128,6 +128,7 @@ How much you see is set by `fov` in `user\desktop.ini`, which is made the first 
 | Hold OPTIONS, or press Home | Reset the view |
 | F9 / F10 | Zoom out / in (on the monitor) |
 | F8 | With a headset: one 16:9 picture on the monitor, or both eyes |
+| D-pad up, or R on the keyboard | The targeting computer in the cockpit, up or down. **CONTROLS** changes the button |
 
 **Gamepad:** press **CONTROLS** and choose **CONTROLLER** to say which stick does what, or to reverse one. **SAVE** keeps it as a profile. Two come with the launcher:
 

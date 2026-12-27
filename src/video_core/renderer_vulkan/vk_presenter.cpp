@@ -33,6 +33,7 @@
 #include "video_core/renderdoc.h"
 #include "video_core/renderer_vulkan/vk_platform.h"
 #include "video_core/renderer_vulkan/monitor_view.h"
+#include "video_core/renderer_vulkan/reticle.h"
 #include "video_core/renderer_vulkan/vk_presenter.h"
 #include "video_core/renderer_vulkan/vk_rasterizer.h"
 #include "video_core/texture_cache/image.h"
@@ -802,6 +803,47 @@ Frame* Presenter::PrepareFrame(const Libraries::VideoOut::BufferAttributeGroup& 
     return frame;
 }
 
+/// The reticle of the hangar for both eyes, straight ahead and as far away as what is looked at.
+static HostPasses::PostProcessingPass::Reticles HeadsetReticle(const Core::Vr::Fov& fov) {
+    static Reticle reticle;
+    static float distance = 2.0f;
+    static auto before = std::chrono::steady_clock::now();
+    const auto now = std::chrono::steady_clock::now();
+    const float dt = std::min(std::chrono::duration<float>(now - before).count(), 0.1f);
+    before = now;
+    const auto aim = DesktopSim01::hangarAim();
+    if (aim.beside) {
+        // As the title's: half a metre before it. From one to the next it takes a moment.
+        const float wanted = std::clamp(aim.distance - 0.5f, 0.7f, 20.0f);
+        distance += (wanted - distance) * (1.0f - std::exp(-dt / 0.08f));
+    }
+    const auto shape = reticle.Next(aim, dt);
+    HostPasses::PostProcessingPass::Reticles both{};
+    if (shape.hollow <= 0.0f && shape.full <= 0.0f && shape.arrow <= 0.0f) {
+        return both;
+    }
+    const float wide = fov.tan_out + fov.tan_in;
+    const float high = fov.tan_top + fov.tan_bottom;
+    // To the left eye it is a little to the right, and the other way around.
+    const float aside = Core::Vr::Runtime::Instance().GetConfig().ipd * 0.5f / distance;
+    for (u32 eye = 0; eye < 2; ++eye) {
+        const float across = eye == 0 ? fov.tan_out + aside : fov.tan_in - aside;
+        both[eye] = {across / wide,
+                     fov.tan_top / high,
+                     Reticle::Unit / wide,
+                     Reticle::Unit / high,
+                     shape.hollow,
+                     shape.full,
+                     shape.circle,
+                     shape.frame,
+                     shape.turned * 0.01745329f,
+                     shape.coloured,
+                     shape.arrow,
+                     shape.way};
+    }
+    return both;
+}
+
 HmdFrames Presenter::PrepareHmdFrame(std::span<const AmdGpu::Image, 2> eye_textures,
                                      const Core::Vr::Fov& fov,
                                      std::span<const Core::Vr::EyeUv, 2> eye_uv,
@@ -909,12 +951,17 @@ HmdFrames Presenter::PrepareHmdFrame(std::span<const AmdGpu::Image, 2> eye_textu
             static_cast<float>(frame->height), static_cast<float>(MonitorView::closer));
         place = {at.x, at.y, at.width, at.height, 0.0f, 1.0f};
     }
+    HostPasses::PostProcessingPass::Reticles reticles{};
+    if (!flat && packed_stereo_mode == 0 && (source == nullptr || !source->is_2d)) {
+        reticles = HeadsetReticle(fov);
+    }
     pp_pass.RenderEyes(cmdbuf, views, *frame, settings, packed_stereo_mode, inset,
-                       one_view || (!exported && flat), one_view ? &place : nullptr);
+                       one_view || (!exported && flat), one_view ? &place : nullptr, &reticles);
     if (exported) vr_exporter->Finalize(frame, cmdbuf);
     if (local) {
         settings.linear_out = 1;
-        hmd_pp_pass.RenderEyes(cmdbuf, views, *local, settings, packed_stereo_mode, inset);
+        hmd_pp_pass.RenderEyes(cmdbuf, views, *local, settings, packed_stereo_mode, inset, false,
+                               nullptr, &reticles);
     }
     for (Frame* target : {frame, local}) {
         if (!target) continue;
@@ -1016,85 +1063,22 @@ Frame* Presenter::PrepareBlankFrame(bool present_thread) {
 }
 
 /// The title's hangar has a reticle that trembles when the view moves (see DesktopSim01::hangarAim),
-/// its pause menu has none. This one is for both, in the middle of the picture. It goes by the title's own data for it (XP_VR/UI/InGame/Widgets/GazeReticule_Frontend): the same
-/// timelines, the same curves, the same angles.
+/// its pause menu has none. This one is for both, in the middle of the picture.
 class MenuReticle {
 public:
     void Draw(const ImVec2 from, const ImVec2 to, float dt) {
-        const auto aim = DesktopSim01::aimShown();
-        if (aim.beside) {
-            last = aim;
-        } else {
-            last.degrees = 180.0f;
-        }
-        if (aim.on != hovered) {
-            // "Hovering" went on or off: two timelines each, and the one that loops
-            hovered = aim.on;
-            since = 0.0f;
-        } else {
-            since += dt;
-        }
-        // Everything but the arrow, and the arrow, by how far away the thing is in degrees
-        const float seen =
-            last.wide ? Curve({{0.0f, 1.0f}, {25.0f, 1.0f}, {30.0f, 0.0f}}, last.degrees)
-                      : Curve({{0.0f, 1.0f}, {12.0f, 1.0f}, {15.0f, 0.0f}}, last.degrees);
-        const float arrow =
-            last.wide ? Curve({{6.0f, 0.0f}, {10.0f, 1.0f}, {25.0f, 1.0f}, {30.0f, 0.0f}},
-                              last.degrees)
-                      : Curve({{3.0f, 0.0f}, {5.0f, 1.0f}, {12.0f, 1.0f}, {15.0f, 0.0f}},
-                              last.degrees);
-
+        const auto shape = reticle.Next(DesktopSim01::aimShown(), dt);
         middle = {(from.x + to.x) * 0.5f, (from.y + to.y) * 0.5f};
         unit = (to.y - from.y) / 1440.0f;
         list = ImGui::GetWindowDrawList();
-        if (hovered) {
-            // The full circle, its frame and the shadow grow in a quarter of a second. The hollow
-            // circle goes a moment later.
-            const float grown = std::min(since / 0.25f, 1.0f);
-            const float coloured = Curve({{0.0f, 0.0f}, {0.05f, 1.0f}}, since);
-            Hollow(seen * Curve({{0.1f, 1.0f}, {0.12f, 0.0f}}, since));
-            // For as long as it is hovered, three seconds over and over: once around, and a beat
-            const float time = std::fmod(since, 3.0f);
-            const float turned = 359.0f * time / 3.0f;
-            const float beat =
-                Curve({{0.0f, 1.0f}, {0.15f, 2.0f}, {0.35f, 0.75f}, {0.7f, 1.0f}}, time);
-            Full(seen, grown, grown * beat, turned, coloured);
-        } else {
-            // They shrink in a tenth of a second, and the hollow circle is back.
-            const float left = was_full ? 1.0f - std::min(since / 0.1f, 1.0f) : 0.0f;
-            if (left > 0.0f) {
-                Full(seen, left, left, 0.0f, 1.0f);
-            } else {
-                was_full = false;
-            }
-            const float back = Curve({{0.0f, 0.0f}, {0.078f, 1.0f}}, since);
-            Hollow(seen * back);
-            Arrow(arrow * back);
+        Hollow(shape.hollow);
+        if (shape.full > 0.0f) {
+            Full(shape.full, shape.circle, shape.frame, shape.turned, shape.coloured);
         }
-        was_full = was_full || hovered;
+        Arrow(shape.arrow, shape.way);
     }
 
 private:
-    struct Key {
-        float at;
-        float value;
-    };
-
-    /// As the title has them: level at each key
-    static float Curve(std::initializer_list<Key> keys, float at) {
-        const Key* before = keys.begin();
-        if (at <= before->at) {
-            return before->value;
-        }
-        for (const Key* key = before + 1; key != keys.end(); before = key++) {
-            if (at < key->at) {
-                const float t = (at - before->at) / (key->at - before->at);
-                return before->value + (key->value - before->value) * t * t * (3.0f - 2.0f * t);
-            }
-        }
-        return before->value;
-    }
-
     static ImU32 Colour(int red, int green, int blue, float alpha) {
         return IM_COL32(red, green, blue,
                         static_cast<int>(std::clamp(alpha, 0.0f, 1.0f) * 255.0f));
@@ -1107,11 +1091,10 @@ private:
         }
     }
 
-    void Arrow(float alpha) const {
-        if (alpha <= 0.0f || (last.x == 0.0f && last.y == 0.0f)) {
+    void Arrow(float alpha, float way) const {
+        if (alpha <= 0.0f) {
             return;
         }
-        const float way = std::atan2(-last.y, last.x);
         const auto at = [&](float angle, float radius) {
             return ImVec2{middle.x + std::cos(way + angle) * radius * unit,
                           middle.y + std::sin(way + angle) * radius * unit};
@@ -1141,10 +1124,7 @@ private:
         list->AddCircleFilled(middle, 5.0f * circle * unit, gold, 32);
     }
 
-    DesktopSim01::Aim last{.degrees = 180.0f};
-    bool hovered{};
-    bool was_full{};
-    float since{10.0f};
+    Reticle reticle;
     ImVec2 middle{};
     float unit{};
     ImDrawList* list{};

@@ -201,21 +201,32 @@ inline void returnToFront(float wait, float takes = .65f) {
 // What there is to choose in the hangar: at each of its places two or three things, which are looked
 // at. The title says which of them count (option) and how far to the side of what the player looks at
 // they are (optionAt).
-struct Option { bool on{}, known{}; float yaw{}, pitch{}, within{5.f}; };
+struct Option {
+    bool on{}, known{};
+    float yaw{}, pitch{}, within{5.f};
+    float right{}, up{}, front{1.f}, distance{2.f}; // from the head that the title knows
+    std::atomic<Clock04::rep> seen{0};
+};
 inline std::array<Option, 8> options{};
 inline void option(size_t which, bool on) {
     std::lock_guard lock(guard);
     options[which].on = on;
 }
 /// By radians to the left and up. True if it was not known where it is.
-inline bool optionAt(size_t which, float left, float up, float within_degrees) {
-    if (!sticks_look || flying || in_menu || turn_due || dark) return false;
+inline bool optionAt(size_t which, float left, float up, float within_degrees, const std::array<float, 3>& there,
+                     float distance) {
     std::lock_guard lock(guard);
     auto& o = options[which];
+    o.right = there[0];
+    o.up = there[1];
+    o.front = there[2];
+    o.distance = distance;
+    o.within = within_degrees;
+    o.seen = rightNow();
+    if (!sticks_look || flying || in_menu || turn_due || dark) return false;
     // What the title sees is a little behind: it counts once the head has been still for a moment.
     const bool still = Clock04::now() - view_moved > std::chrono::milliseconds(200);
     if (!o.on || (!still && (o.known || within(light_from, std::chrono::milliseconds(400))))) return false;
-    o.within = within_degrees;
     o.yaw = std::remainder(current.yaw + left, 6.283185307f);
     o.pitch = std::clamp(current.pitch + up, -1.48f, 1.48f);
     return !std::exchange(o.known, true);
@@ -337,17 +348,17 @@ inline void pauseMenu(bool there) {
 }
 /// The title begins to make the picture dark, or to show it again.
 inline void fade(bool out) {
-    if (!sticks_look) return;
     std::lock_guard lock(guard);
     if (dark.exchange(out) == out) return;
     if (out) {
         dark_from = rightNow();
         return;
     }
+    light_from = rightNow();
+    if (!sticks_look) return;
     // Darkest now
     faceFront();
     swipe = {};
-    light_from = rightNow();
     for (auto& o : options) o.known = false; // from another place, or another way in
 }
 /// Back in the menu, or in another one.
@@ -413,7 +424,7 @@ inline bool menuPoint(bool plates, float& x, float& y) {
 /// What the player looks at in the menu, or what is closest to that: whether he looks right at it,
 /// where its middle is from there (in units, to the right and up) and how many degrees that is.
 /// `wide`: the one thing in the hangar that is seen from further away.
-struct Aim { bool beside{}, on{}; float x{}, y{}, degrees{}; bool wide{}; };
+struct Aim { bool beside{}, on{}; float x{}, y{}, degrees{}; bool wide{}; float distance{2.f}, alpha{1.f}; };
 inline Aim aim_shown, aim_found;
 inline float aim_away{};
 inline Clock04::time_point aim_from{}, aim_seen{};
@@ -440,21 +451,30 @@ inline void buttonAt(float x, float y, float away) {
 // trembles in the middle of one that moves. So it is hidden and shown here, where nothing moves it.
 inline std::atomic_bool title_aims{false}; // it would show its own now
 inline Aim hangarAim() {
-    if (!sticks_look || !title_aims || flying || turn_due || (dark && within(dark_from, DarkAtMost)) ||
+    if (!title_aims || flying || turn_due || (dark && within(dark_from, DarkAtMost)) ||
         within(light_from, LightAgain)) return {};
     std::lock_guard lock(guard);
     Aim aim{};
-    for (size_t i = 0; i < options.size(); ++i) {
-        const auto& o = options[i];
-        if (!o.on || !o.known) continue;
-        // Its direction as the player sees it
-        const float side = current.yaw - o.yaw, level = std::cos(o.pitch), high = std::sin(o.pitch);
-        const float right = std::sin(side) * level, ahead = std::cos(side) * level;
-        const float up = high * std::cos(current.pitch) - ahead * std::sin(current.pitch);
-        const float front = ahead * std::cos(current.pitch) + high * std::sin(current.pitch);
+    for (const auto& o : options) {
+        if (!o.on || !within(o.seen, std::chrono::milliseconds(300)) || (sticks_look && !o.known)) continue;
+        float right = o.right, up = o.up, front = o.front; // in a headset, as the title has it
+        if (sticks_look) {
+            // Its direction as the player sees it now
+            const float side = current.yaw - o.yaw, level = std::cos(o.pitch), high = std::sin(o.pitch);
+            const float ahead = std::cos(side) * level;
+            right = std::sin(side) * level;
+            up = high * std::cos(current.pitch) - ahead * std::sin(current.pitch);
+            front = ahead * std::cos(current.pitch) + high * std::sin(current.pitch);
+        }
         const float degrees = std::atan2(std::hypot(right, up), front) * 57.29578f;
         if (aim.beside && degrees >= aim.degrees) continue;
-        aim = {true, degrees <= o.within, right, up, degrees, o.within > 15.f};
+        aim = {true, degrees <= o.within, right, up, degrees, o.within > 15.f, o.distance};
+    }
+    // It comes with the light.
+    const auto light = Clock04::duration(light_from.load());
+    if (light.count() != 0) {
+        const float since = std::chrono::duration<float>(Clock04::now().time_since_epoch() - light - LightAgain).count();
+        aim.alpha = std::clamp(since / 1.2f, 0.f, 1.f);
     }
     return aim;
 }

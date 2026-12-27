@@ -376,6 +376,8 @@ namespace RogueOneVr
         public string Profile = Default;
         /// <summary>The button that turns auto level on and off.</summary>
         public string Level = "r3";
+        /// <summary>And the one for the targeting computer in the cockpit.</summary>
+        public string Target = "up";
         static readonly string[] Buttons = { "r3", "l3", "square", "up", "down", "left", "right" };
         /// <summary>For each stick of the game the gamepad's, + the same way or - the other way.</summary>
         public readonly Dictionary<string, string> Map = new Dictionary<string, string>();
@@ -390,6 +392,7 @@ namespace RogueOneVr
         {
             bool other = name == Alternate;
             Level = "r3";
+            Target = "up";
             Map["pad_left_x"] = other ? "RX+" : "LX+";    // roll
             Map["pad_left_y"] = "LY+";                    // energy
             Map["pad_right_x"] = other ? "LX+" : "RX+";   // left and right
@@ -400,6 +403,7 @@ namespace RogueOneVr
         {
             if (key == "pad_profile") Profile = value;
             else if (key == "pad_level") { if (Array.IndexOf(Buttons, value) >= 0) Level = value; }
+            else if (key == "pad_target") { if (value == "none" || Array.IndexOf(Buttons, value) >= 0) Target = value; }
             else if (Map.ContainsKey(key) && value.Length == 3 && Array.IndexOf(Axes, value.Substring(0, 2)) >= 0) Map[key] = value;
         }
 
@@ -417,7 +421,7 @@ namespace RogueOneVr
         {
             StringBuilder b = new StringBuilder();
             foreach (string k in Keys) b.Append(k).Append('=').Append(Map[k]).Append("\r\n");
-            return b.Append("pad_level=").Append(Level).Append("\r\n").ToString();
+            return b.Append("pad_level=").Append(Level).Append("\r\npad_target=").Append(Target).Append("\r\n").ToString();
         }
 
         public static List<string> Profiles()
@@ -520,7 +524,7 @@ namespace RogueOneVr
             new[] { "missile", "Missile", "12" }, new[] { "boost", "Boost", "39" }, new[] { "level", "Auto Level (hold)", "21" }, new[] { "faster", "Energy: faster", "11" },
             new[] { "slower", "Energy: slower", "1f" }, new[] { "roll_left", "Roll left", "1e" }, new[] { "roll_right", "Roll right", "20" }, new[] { "select", "Select", "1c" },
             new[] { "back", "Back", "e" }, new[] { "options", "Options Menu", "1" }, new[] { "up", "D-Pad up", "e048" }, new[] { "down", "D-Pad down", "e050" },
-            new[] { "left", "D-Pad left", "e04b" }, new[] { "right", "D-Pad right", "e04d" }
+            new[] { "left", "D-Pad left", "e04b" }, new[] { "right", "D-Pad right", "e04d" }, new[] { "target", "Targeting", "13" }
         };
         public readonly Dictionary<string, int> Map = new Dictionary<string, int>();
 
@@ -605,7 +609,7 @@ namespace RogueOneVr
         readonly Dictionary<string, Choice> padAxis = new Dictionary<string, Choice>();
         readonly Dictionary<string, Push> padTurn = new Dictionary<string, Push>();
         Label padRoll;
-        Choice level;
+        Choice level, target;
         bool opening;
         readonly Timer clock = new Timer();
         StickSettings set = StickSettings.Load();
@@ -662,7 +666,7 @@ namespace RogueOneVr
             {
                 // As the game's own picture of the gamepad has them. What it leaves out has the button's name.
                 "r2=Fire", "l2=Soft Lock (Hold)", "l1=Shield", "r1=Missile", "triangle=Boost", "cross=Select", "circle=Back", "options=Options Menu",
-                "touchpad=Touchpad", "square=\u25A1  Square", "up=D-Pad  \u2191", "down=D-Pad  \u2193", "left=D-Pad  \u2190", "right=D-Pad  \u2192", "l3=L3", "r3=Auto Level (Hold)"
+                "touchpad=Touchpad", "square=\u25A1  Square", "up=Targeting / \u2191", "down=D-Pad  \u2193", "left=D-Pad  \u2190", "right=D-Pad  \u2192", "l3=L3", "r3=Auto Level (Hold)"
             };
             for (int i = 0; i < names.Length; i++)
             {
@@ -780,7 +784,7 @@ namespace RogueOneVr
             int y = PadRow(13, "pad_right_x", "Aim left and right");
             y = PadRow(y, "pad_right_y", "Aim up and down");
             Label hint = Look.Label("Leave this as default (not reversed) and reverse the stick in the game,\nfor proper control and animation.", 8f, FontStyle.Regular, Look.Gold);
-            hint.SetBounds(14, y - 34, 412, 30);
+            hint.SetBounds(14, y - 26, 412, 30);
             sticks.Controls.Add(hint);
             y = PadRow(y + 10, "pad_left_y", "Energy Distribution");
             y = PadRow(y, "pad_left_x", "Roll");
@@ -789,10 +793,18 @@ namespace RogueOneVr
             level = new Choice("Auto Level", new[] { new Item("r3", "R3", ""), new Item("l3", "L3", ""), new Item("square", "SQUARE", ""), new Item("up", "D-PAD UP", ""), new Item("down", "D-PAD DOWN", ""), new Item("left", "D-PAD LEFT", ""), new Item("right", "D-PAD RIGHT", "") });
             level.Font = Look.Make(8.5f, FontStyle.Bold);
             level.SetBounds(168, y, 152, 34);
-            level.Chosen2 = delegate { set.Pad.Level = level.Value; Save(); };
+            level.Chosen2 = delegate { if (set.Pad.Target == level.Value) set.Pad.Target = set.Pad.Level; set.Pad.Level = level.Value; Save(); };
+            Label name2 = Look.Label("Targeting", 10.5f, FontStyle.Bold, Look.Text);
+            name2.SetBounds(13, y + 43, 154, 24);
+            target = new Choice("Targeting", new[] { new Item("up", "D-PAD UP", ""), new Item("down", "D-PAD DOWN", ""), new Item("left", "D-PAD LEFT", ""), new Item("right", "D-PAD RIGHT", ""), new Item("l3", "L3", ""), new Item("r3", "R3", ""), new Item("square", "SQUARE", ""), new Item("none", "NONE", "") });
+            target.Font = level.Font;
+            target.SetBounds(168, y + 38, 152, 34);
+            target.Chosen2 = delegate { if (set.Pad.Level == target.Value) set.Pad.Level = set.Pad.Target == "none" ? "r3" : set.Pad.Target; if (set.Pad.Level == target.Value) set.Pad.Level = "l3"; set.Pad.Target = target.Value; Save(); };
+            Label how2 = Look.Label("The computer\nin the cockpit", 8f, FontStyle.Regular, Look.Dim);
+            how2.SetBounds(330, y + 40, 104, 32);
             Label how = Look.Label("Hold 1 s: on\nPress: off", 8f, FontStyle.Regular, Look.Dim);
             how.SetBounds(330, y + 2, 104, 32);
-            sticks.Controls.AddRange(new Control[] { name, level, how });
+            sticks.Controls.AddRange(new Control[] { name, level, how, name2, target, how2 });
             pad.SetBounds(492, 92, 468, 372);
             string[] lines =
             {
@@ -854,18 +866,18 @@ namespace RogueOneVr
                 card.Controls.Add(p);
             }
             Label fast = Look.Label("Mouse speed", 10.5f, FontStyle.Bold, Look.Text);
-            fast.SetBounds(18, 286, 160, 24);
+            fast.SetBounds(18, 308, 160, 24);
             List<Item> all = new List<Item>();
             foreach (int n in new[] { 25, 50, 75, 100, 125, 150, 200, 300 }) all.Add(new Item(n.ToString(), n + "%", n == 100 ? "Usual" : ""));
             speed = new Choice("Mouse speed", all.ToArray());
             speed.Font = Look.Make(9f, FontStyle.Bold);
-            speed.SetBounds(190, 283, 170, 32);
+            speed.SetBounds(190, 306, 170, 28);
             speed.Chosen2 = delegate { set.MouseSpeed = int.Parse(speed.Value); Save(); };
             Label way = Look.Label("Up and down", 10.5f, FontStyle.Bold, Look.Text);
-            way.SetBounds(18, 326, 160, 24);
+            way.SetBounds(18, 340, 160, 24);
             turned = new Push("", Kind.Normal);
             turned.Font = Look.Make(8.5f, FontStyle.Bold);
-            turned.SetBounds(190, 323, 170, 32);
+            turned.SetBounds(190, 338, 170, 28);
             turned.Click += delegate { set.MouseReversed = !set.MouseReversed; Save(); };
             Explain(turned, "For steering. As it is, the mouse works like a stick: pull it toward you for what pulling the stick back does.");
             mouse.Controls.AddRange(new Control[] { fast, speed, way, turned });
@@ -913,7 +925,7 @@ namespace RogueOneVr
             padAxis[key] = c;
             padTurn[key] = turn;
             sticks.Controls.AddRange(new Control[] { l, c, turn });
-            return y + 71;
+            return y + 62;
         }
 
         Push Chooser(StickRow r, float size)
@@ -1028,6 +1040,7 @@ namespace RogueOneVr
             }
             padRoll.Text = set.Roll ? "Roll" : "Roll (off)";
             level.Value = set.Pad.Level;
+            target.Value = set.Pad.Target;
             roll.Text = set.Roll ? "ROLL: ON" : "ROLL: OFF";
             roll.Left = set.On || set.Keyboard ? middle.Left : middle.Right + (middle.Left - done.Right);
             other.Visible = set.On && devices.Count > 1;

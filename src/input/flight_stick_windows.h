@@ -179,6 +179,10 @@ inline void Run(Settings settings) {
                 all = true;
             }
             if (turn.StickPlays()) {
+                constexpr auto up = static_cast<size_t>(Pad::Up);
+                if (state[up] != 0 && sent[up] == 0) {
+                    targeting_key.Press();
+                }
                 Send(*controller, state, sent, all);
                 sent = state;
                 auto_level.Button(AutoLevel::Source::FlightStick,
@@ -207,6 +211,7 @@ inline void Start(std::string_view title) {
         gamepad_axes[i] = settings.gamepad_axes[i];
     }
     gamepad_level = settings.gamepad_level;
+    gamepad_targeting = settings.gamepad_targeting;
     KeyboardMouse::player.Choose({settings.mouse_speed, settings.mouse_reversed});
     if (file.is_open()) {
         file.clear(); // it was read to its end

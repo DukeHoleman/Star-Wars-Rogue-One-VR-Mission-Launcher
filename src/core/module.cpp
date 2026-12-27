@@ -384,16 +384,20 @@ void Module::LoadModuleToMemory(u32& max_tls_index) {
             BattlefrontFlight::hooks.watch = flat;
             u8* const base = reinterpret_cast<u8*>(base_virtual_addr);
             u8* const room = reinterpret_cast<u8*>(trampoline_vaddr + TrampolineSize - DetourSize);
+            LOG_INFO(Core,
+                     "Battlefront's dark {}, the hangar {}, its reticle {}, the targeting "
+                     "computer {}, the pause menu {}",
+                     BattlefrontFlight::WatchDark(base, room) ? "is watched" : "was not found",
+                     BattlefrontFlight::WatchOptions(base, room) ? "too" : "was not found",
+                     BattlefrontFlight::WatchReticle(base, room) ? "too" : "was not found",
+                     BattlefrontFlight::Targeting::Watch(base, room) ? "too" : "was not found",
+                     BattlefrontFlight::WatchPause(base, room) ? "too" : "was not found");
             if (flat) {
-                LOG_INFO(Core, "Battlefront's lens mask {}, its camera {}, its buttons {}, its "
-                         "pause menu {}, the dark {}, the hangar {}, its reticle {}",
+                LOG_INFO(Core,
+                         "Battlefront's lens mask {}, its camera {}, its buttons {}",
                          BattlefrontFlight::RemoveLensMask(base) ? "is off" : "was not found",
                          BattlefrontFlight::WatchView(base, room) ? "is watched" : "was not found",
-                         BattlefrontFlight::WatchButtons(base, room) ? "too" : "were not found",
-                         BattlefrontFlight::WatchPause(base, room) ? "too" : "was not found",
-                         BattlefrontFlight::WatchDark(base, room) ? "too" : "was not found",
-                         BattlefrontFlight::WatchOptions(base, room) ? "too" : "was not found",
-                         BattlefrontFlight::WatchReticle(base, room) ? "too" : "was not found");
+                         BattlefrontFlight::WatchButtons(base, room) ? "too" : "were not found");
             }
             if (BattlefrontFlight::hooks.copy != nullptr) {
                 if (BattlefrontFlight::hooks.flight || flat) {

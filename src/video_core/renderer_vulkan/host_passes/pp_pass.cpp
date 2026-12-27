@@ -299,7 +299,7 @@ void PostProcessingPass::RenderEyes(vk::CommandBuffer cmdbuf,
                                      const std::array<vk::ImageView, 2>& inputs, Frame& frame,
                                      Settings settings, u32 packed_stereo_mode,
                                      const Inset* inset, bool one_eye,
-                                     const vk::Viewport* place) {
+                                     const vk::Viewport* place, const Reticles* reticles) {
     const vk::RenderingAttachmentInfo attachment{
         .imageView = frame.image_view,
         .imageLayout = vk::ImageLayout::eColorAttachmentOptimal,
@@ -339,6 +339,7 @@ void PostProcessingPass::RenderEyes(vk::CommandBuffer cmdbuf,
         settings.stereo_mode = packed_stereo_mode;
         settings.inset_map = inset ? inset->map[eye] : std::array<float, 4>{};
         settings.inset_oval = inset ? inset->oval[eye] : std::array<float, 4>{};
+        settings.reticle = reticles ? (*reticles)[eye] : std::array<float, 12>{};
         settings.inset_ring = {inset ? inset->ring : 0.0f, 0.0f, 0.0f, 0.0f};
         cmdbuf.setViewport(0, one_eye && place != nullptr ? *place : whole);
         cmdbuf.setScissor(0, scissor);

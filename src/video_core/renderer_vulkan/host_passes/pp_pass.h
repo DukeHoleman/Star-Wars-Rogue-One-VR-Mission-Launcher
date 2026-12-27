@@ -27,8 +27,12 @@ public:
         std::array<float, 4> inset_map{};
         std::array<float, 4> inset_oval{};
         std::array<float, 4> inset_ring{};
+        std::array<float, 12> reticle{};
     };
-    static_assert(sizeof(Settings) == 80);
+    static_assert(sizeof(Settings) == 128); // more is not to be had everywhere
+
+    /// For each eye, see post_process.frag. All 0: none.
+    using Reticles = std::array<std::array<float, 12>, 2>;
 
     /// Sharper pictures of the middle of each eye's view (multi-resolution frames).
     struct Inset {
@@ -46,7 +50,8 @@ public:
     void RenderEyes(vk::CommandBuffer cmdbuf, const std::array<vk::ImageView, 2>& inputs,
                     Frame& output, Settings settings, u32 packed_stereo_mode,
                     const Inset* inset = nullptr, bool one_eye = false,
-                    const vk::Viewport* place = nullptr); ///< of the one eye, if not all of it
+                    const vk::Viewport* place = nullptr, ///< of the one eye, if not all of it
+                    const Reticles* reticles = nullptr);
 
 private:
     vk::UniquePipeline pipeline{};

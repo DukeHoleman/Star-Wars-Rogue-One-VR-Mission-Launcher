@@ -211,6 +211,9 @@ void PlayerDoes(std::optional<Km::Do> what, Km::Key key, bool down) {
         return one.first == key;
     });
     if (down && what) {
+        if (*what == Km::Do::Targeting) {
+            Input::FlightStick::targeting_key.Press();
+        }
         held.emplace_back(key, *what);
         Km::player.Press(*what, true);
     }
@@ -702,6 +705,10 @@ void WindowSDL::OnGamepadEvent(const SDL_Event* event) {
             event->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN,
             std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch())
                 .count());
+    }
+    if (event->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN &&
+        event->gbutton.button == Input::FlightStick::gamepad_targeting.load()) {
+        Input::FlightStick::targeting_key.Press();
     }
     bool input_down = event->type == SDL_EVENT_GAMEPAD_AXIS_MOTION ||
                       event->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN;

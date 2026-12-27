@@ -56,6 +56,7 @@ enum class Do : u8 {
     Fire,
     Lock,
     Look, // as long as it is held the mouse turns the head, also in flight
+    Targeting,
     Count
 };
 constexpr size_t DoCount = static_cast<size_t>(Do::Count);
@@ -94,6 +95,7 @@ constexpr std::array<std::pair<std::string_view, Key>, DoCount> Keys{{
     {"right", 0xe04d},      {"touchpad", 0x14},                     // T
     {"square", 0x2d},                                               // X
     {"fire", MouseKey | 1}, {"lock", MouseKey | 2}, {"look", 0x2e}, // C
+    {"target", 0x13},                                               // R
 }};
 
 using Bindings = std::array<Key, DoCount>;
