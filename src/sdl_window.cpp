@@ -245,6 +245,7 @@ Uint32 SDLCALL PlayKeyboardMouse(void* userdata, SDL_TimerID, Uint32 interval) {
     }
     const bool flat = ShownFlat();
     DesktopSim01::by_mouse = flat && Km::plays;
+    DesktopSim01::headset_mouse = !flat && Km::plays;
     if (!Km::plays) {
         if (sent != AtRest()) {
             Km::player.LetGo();
@@ -260,7 +261,10 @@ Uint32 SDLCALL PlayKeyboardMouse(void* userdata, SDL_TimerID, Uint32 interval) {
     }
     const float ignored =
         std::min(static_cast<float>(dead_zone[0]), static_cast<float>(dead_zone[2]));
-    Km::Played played = Km::player.Play(dt, Steering(), ignored, flat);
+    const auto wheel = !Core::BattlefrontFlight::paused        ? Km::Wheeled::Nowhere
+                       : Core::BattlefrontFlight::SideBySide() ? Km::Wheeled::Across
+                                                               : Km::Wheeled::Down;
+    Km::Played played = Km::player.Play(dt, Steering(), ignored, flat, wheel);
     if (DesktopSim01::locked() && !DesktopSim01::steering()) {
         played = {}; // the title goes from one place to another: nothing to choose
     }
@@ -595,6 +599,13 @@ bool WindowSDL::OnKeyboardMousePlay(const SDL_Event& event) {
         return false;
     case SDL_EVENT_MOUSE_MOTION:
         Km::player.Move(event.motion.xrel, event.motion.yrel);
+        return true;
+    case SDL_EVENT_MOUSE_WHEEL:
+        if (Core::BattlefrontFlight::paused && event.wheel.y != 0.0f) {
+            DesktopSim01::wheelTurns(true);
+            Km::player.Wheel(event.wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -event.wheel.y
+                                                                             : event.wheel.y);
+        }
         return true;
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
     case SDL_EVENT_MOUSE_BUTTON_UP:

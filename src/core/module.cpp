@@ -400,6 +400,11 @@ void Module::LoadModuleToMemory(u32& max_tls_index) {
                          BattlefrontFlight::RemoveLensMask(base) ? "is off" : "was not found",
                          BattlefrontFlight::WatchView(base, room) ? "is watched" : "was not found",
                          BattlefrontFlight::WatchButtons(base, room) ? "too" : "were not found");
+            } else if (keyboard) {
+                // In a headset the pause menu is used by looking at it as well.
+                LOG_INFO(Core, "Battlefront's camera {}, its buttons {}",
+                         BattlefrontFlight::WatchView(base, room) ? "is watched" : "was not found",
+                         BattlefrontFlight::WatchButtons(base, room) ? "too" : "were not found");
             }
             if (BattlefrontFlight::hooks.copy != nullptr) {
                 if (BattlefrontFlight::hooks.flight || flat || keyboard) {

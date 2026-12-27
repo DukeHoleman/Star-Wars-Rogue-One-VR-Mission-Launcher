@@ -455,6 +455,27 @@ inline void BATTLEFRONT_ABI NoteView(const u8* view) {
     }
     std::array<float, 3> camera;
     std::memcpy(camera.data(), view + 0xdf0, sizeof(camera));
+    if (!DesktopSim01::sticks_look) {
+        // In a headset the player looks around himself. To his right, and up; back is what is left.
+        std::array<float, 3> right;
+        std::array<float, 3> up;
+        std::memcpy(right.data(), view + 0xdc0, sizeof(right));
+        std::memcpy(up.data(), view + 0xdd0, sizeof(up));
+        const auto dot = [](const auto& a, const auto& b) {
+            return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        };
+        if (std::abs(dot(right, right) - 1.0f) < 0.02f && std::abs(dot(up, up) - 1.0f) < 0.02f &&
+            std::abs(dot(right, up)) < 0.02f) {
+            // (This is the left eye's place. The head is half of the way to the other.)
+            constexpr float Aside = 0.0315f;
+            DesktopSim01::gaze({camera[0] + right[0] * Aside, camera[1] + right[1] * Aside,
+                                camera[2] + right[2] * Aside},
+                               {right[2] * up[1] - right[1] * up[2],
+                                right[0] * up[2] - right[2] * up[0],
+                                right[1] * up[0] - right[0] * up[1]});
+        }
+        return;
+    }
     static std::atomic<u32> told{0};
     if (DesktopSim01::camera(camera[0], camera[1], camera[2]) && hooks.tell != nullptr &&
         told.fetch_add(1) < 20) {
@@ -479,8 +500,22 @@ struct Menus {
 };
 inline Menus menus;
 
+/// Whether one of the title's pause menus is there.
+inline std::atomic_bool paused{false};
+
 /// The button that the player looks at
 inline std::atomic<const u8*> looked_at{nullptr};
+
+inline double Now() {
+    return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch())
+        .count();
+}
+/// When the four plates that lead to the settings were last in front. They are side by side, where
+/// everything else is one below the other.
+inline std::atomic<double> plates_seen{-1.0e9};
+inline bool SideBySide() {
+    return paused && Now() - plates_seen < 0.1;
+}
 
 /// Which of the title's screens the player has in front of him. When one opens another, the first
 /// is still there for a while, with its buttons at the same places. To give one of those the focus
@@ -550,7 +585,7 @@ inline bool FirstSeen(const u8* button) {
 /// for the four plates that lead to the settings.
 inline void BATTLEFRONT_ABI NoteButton(void* all, u8* button, const float* where) {
     menus.place(all, button, where);
-    if (!DesktopSim01::in_menu || !DesktopSim01::by_mouse) {
+    if (DesktopSim01::headset_mouse ? !paused : !DesktopSim01::in_menu || !DesktopSim01::by_mouse) {
         looked_at = nullptr;
         return;
     }
@@ -566,12 +601,14 @@ inline void BATTLEFRONT_ABI NoteButton(void* all, u8* button, const float* where
     }
     const void* screen;
     std::memcpy(&screen, button + 0xc8, sizeof(screen));
-    const double now =
-        std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    const double now = Now();
     const Screens::Is is = screens.See(screen, now);
 
     // (The plates are made 550 by 340 and shown somewhat smaller.)
     const bool plate = height > 250.0f && std::abs(width / height - 550.0f / 340.0f) < 0.02f;
+    if (plate && is == Screens::Is::Front) {
+        plates_seen = now;
+    }
     float x;
     float y;
     const bool looks = DesktopSim01::menuPoint(plate, x, y);
@@ -583,8 +620,21 @@ inline void BATTLEFRONT_ABI NoteButton(void* all, u8* button, const float* where
                       where[0], where[1], where[2], where[3], x, y,
                       static_cast<unsigned long long>(reinterpret_cast<u64>(screen)));
         hooks.tell(text, reinterpret_cast<u64>(button));
+        static std::atomic<u32> told{0};
+        if (DesktopSim01::headset_mouse && told.fetch_add(1) < 12) {
+            const auto [from, way] = DesktopSim01::gazeNow();
+            std::snprintf(text, sizeof(text),
+                          "The head in the pause menu: at %.3f %.3f %.3f, looks %.3f %.3f %.3f",
+                          from.x, from.y, from.z, way.x, way.y, way.z);
+            hooks.tell(text, reinterpret_cast<u64>(button));
+        }
     }
     if (!looks || is != Screens::Is::Front) {
+        return;
+    }
+    if (DesktopSim01::wheelHolds()) {
+        DesktopSim01::buttonAt(0.0f, 0.0f, 1.0f); // it is there, and on nothing
+        looked_at = nullptr;
         return;
     }
 
@@ -614,13 +664,11 @@ constexpr std::array<u8, 12> PauseCode{0x4c, 0x89, 0xf6,       // mov rsi, r14  
 constexpr u64 PauseOf = 0x18a14e0;
 inline void(BATTLEFRONT_ABI* pause)(void* game, void* entity, u32 whether){};
 
-/// Whether one of the title's pause menus is there.
-inline std::atomic_bool paused{false};
-
 inline void BATTLEFRONT_ABI NotePause(void* game, void* entity, u32 whether) {
     pause(game, entity, whether);
     looked_at = nullptr;
     paused = (whether & 0xff) != 0;
+    DesktopSim01::wheelTurns(false);
     DesktopSim01::pauseMenu((whether & 0xff) != 0);
     static std::atomic<u32> told{0};
     if (hooks.tell != nullptr && told.fetch_add(1) < 40) {

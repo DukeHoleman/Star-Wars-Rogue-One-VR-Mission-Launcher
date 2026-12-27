@@ -14,9 +14,9 @@
 ### New: keyboard and mouse
 
 - Aim with the mouse, and change every key under **CONTROLS**. Hold C to look around freely while you fly.
-- In the hangar and in both pause menus you point at things by looking: the left mouse button selects, the right one goes back.
+- In the hangar and in both pause menus you point at things by looking: the left mouse button selects, the right one goes back. In the pause menus the mouse wheel goes from one option to the next as well.
 - Whichever you used last plays: keyboard and mouse, gamepad or flight stick.
-- They work in a headset too, once you choose them under **CONTROLS**. You look with your own head, and the mouse steers.
+- They work in a headset too, once you choose them under **CONTROLS**. You look with your own head, in the pause menu too, and the mouse steers.
 
 ### New: a button for the targeting computer
 

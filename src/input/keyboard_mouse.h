@@ -73,6 +73,11 @@ constexpr float Rest = 0.32f;
 constexpr float Reach = 2.6f;
 /// Seconds until a key has pushed its stick all the way over
 constexpr float Push = 0.12f;
+/// A notch of the wheel presses the D-pad for so many seconds, and lets go of it for as long
+constexpr float WheelPress = 0.06f;
+constexpr float WheelRest = 0.05f;
+/// Where the wheel goes: nowhere, or from one thing of a menu to the next
+enum class Wheeled : u8 { Nowhere, Down, Across };
 /// How much a count turns the head, in radians
 constexpr float LookTurn = 0.0016f;
 
@@ -181,16 +186,30 @@ public:
         moved_y += y;
     }
 
+    /// The wheel, in notches away from the player. In a menu each is a press of the D-pad.
+    void Wheel(float notches) {
+        if (!std::isfinite(notches)) {
+            return;
+        }
+        std::scoped_lock lock{mutex};
+        if (notches * wheel < 0.0f) {
+            wheel = 0.0f; // the other way: at once
+        }
+        wheel = std::clamp(wheel + notches, -6.0f, 6.0f);
+    }
+
     /// Everything is let go of.
     void LetGo() {
         std::scoped_lock lock{mutex};
         held = {};
+        wheel = pulse = 0.0f;
         moved_x = moved_y = aim_x = aim_y = roll = energy = 0.0f;
     }
 
     /// Every few milliseconds. `dead_zone`: how much of the middle the title ignores. `looks`: the
-    /// mouse turns the head.
-    Played Play(float dt, bool steering, float dead_zone, bool looks = true) {
+    /// mouse turns the head. `menu`: how its things are ordered, for the wheel.
+    Played Play(float dt, bool steering, float dead_zone, bool looks = true,
+                Wheeled menu = Wheeled::Nowhere) {
         std::scoped_lock lock{mutex};
         dt = std::clamp(dt, 0.0f, 0.05f);
         const float x = std::exchange(moved_x, 0.0f) * settings.speed;
@@ -247,10 +266,20 @@ public:
         button(Pad::R3, Held(Do::Level));
         button(Pad::Options, Held(Do::Options));
         button(Pad::TouchPad, Held(Do::Touchpad));
-        button(Pad::Up, Held(Do::Up));
-        button(Pad::Down, Held(Do::Down));
-        button(Pad::Left, Held(Do::Left));
-        button(Pad::Right, Held(Do::Right));
+        pulse = std::max(pulse - dt, 0.0f);
+        if (menu == Wheeled::Nowhere) {
+            wheel = pulse = 0.0f;
+        } else if (pulse == 0.0f && std::abs(wheel) >= 1.0f) {
+            wheel_up = wheel > 0.0f;
+            wheel += wheel_up ? -1.0f : 1.0f;
+            pulse = WheelPress + WheelRest;
+        }
+        const bool down = pulse > WheelRest && menu == Wheeled::Down;
+        const bool across = pulse > WheelRest && menu == Wheeled::Across;
+        button(Pad::Up, Held(Do::Up) || (down && wheel_up));
+        button(Pad::Down, Held(Do::Down) || (down && !wheel_up));
+        button(Pad::Left, Held(Do::Left) || (across && wheel_up));
+        button(Pad::Right, Held(Do::Right) || (across && !wheel_up));
         played.level = Held(Do::Level);
         return played;
     }
@@ -276,6 +305,8 @@ private:
     float moved_x{}, moved_y{};
     float aim_x{}, aim_y{};
     float roll{}, energy{};
+    float wheel{}, pulse{};
+    bool wheel_up{};
 };
 inline Player player;
 

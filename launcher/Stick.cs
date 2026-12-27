@@ -690,7 +690,7 @@ namespace RogueOneVr
 
         const string Own = "Choose which stick does what. Choosing one that is in use swaps the two.";
 
-        const string Fixed2 = "Click a white box to change it. In menus, the left mouse button always selects and the right one goes back. TAB frees the mouse.";
+        const string Fixed2 = "Click a white box to change it. In menus: left mouse button selects, right goes back, wheel up and down. TAB frees the mouse.";
 
         string Usual { get { return set.On ? Free : set.Keyboard ? Fixed2 : Own; } }
 

@@ -803,7 +803,7 @@ Frame* Presenter::PrepareFrame(const Libraries::VideoOut::BufferAttributeGroup& 
     return frame;
 }
 
-/// The reticle of the hangar for both eyes, straight ahead and as far away as what is looked at.
+/// The reticle of the hangar and the pause menu for both eyes, straight ahead and as far away as what is looked at.
 static HostPasses::PostProcessingPass::Reticles HeadsetReticle(const Core::Vr::Fov& fov) {
     static Reticle reticle;
     static float distance = 2.0f;
@@ -811,7 +811,7 @@ static HostPasses::PostProcessingPass::Reticles HeadsetReticle(const Core::Vr::F
     const auto now = std::chrono::steady_clock::now();
     const float dt = std::min(std::chrono::duration<float>(now - before).count(), 0.1f);
     before = now;
-    const auto aim = DesktopSim01::hangarAim();
+    const auto aim = DesktopSim01::headsetAim();
     if (aim.beside) {
         // As the title's: half a metre before it. From one to the next it takes a moment.
         const float wanted = std::clamp(aim.distance - 0.5f, 0.7f, 20.0f);

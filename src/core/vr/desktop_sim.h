@@ -24,6 +24,8 @@ inline std::atomic_bool in_menu{false};
 // Whether keyboard and mouse were used last. Only then is something chosen by looking at it, and is
 // the view held between two places; with a controller or a flight stick the menus are the title's own.
 inline std::atomic_bool by_mouse{false};
+// The same in a headset. There the player's own head does it, in the pause menu as in the hangar.
+inline std::atomic_bool headset_mouse{false};
 inline bool looking() { return sticks_look && (!flying || in_menu); }
 inline bool steering() { return flying && !in_menu; }
 // Between two places the title lets the picture go dark. In the middle of that the player is turned
@@ -398,24 +400,63 @@ inline void look(float x, float y, bool front, float dt) {
     current.yaw = std::remainder(current.yaw - x * 2.f * dt, 6.283185307f);
     current.pitch = std::clamp(current.pitch - y * 1.4f * dt, -1.48f, 1.48f);
 }
+/// In a headset, where the title's camera is and which way it looks, once for each frame.
+inline Place gaze_from{}, gaze_way{0.f, 0.f, -1.f};
+inline Clock04::time_point gaze_seen{};
+inline void gaze(const Place& from, const Place& way) {
+    std::lock_guard lock(guard);
+    gaze_from = from;
+    gaze_way = way;
+    gaze_seen = Clock04::now();
+}
+inline std::pair<Place, Place> gazeNow() {
+    std::lock_guard lock(guard);
+    return {gaze_from, gaze_way};
+}
+inline Place lookWay() { // (held by who calls it)
+    if (!sticks_look) return gaze_way;
+    const float level = std::cos(current.pitch);
+    return {-std::sin(current.yaw) * level, std::sin(current.pitch), -std::cos(current.yaw) * level};
+}
+// The wheel of the mouse goes from one button of the menu to the next. What the player looks at is
+// left alone then, until he looks somewhere else.
+inline Place wheel_way{};
+inline bool wheel_turned = false;
+inline void wheelTurns(bool turns) {
+    std::lock_guard lock(guard);
+    wheel_turned = turns;
+    if (turns) wheel_way = lookWay();
+}
+inline bool wheelHolds() {
+    // 2 degrees with the mouse, 3.5 with a head, which is never quite still
+    const float elsewhere = sticks_look ? .99939f : .99813f;
+    std::lock_guard lock(guard);
+    if (!wheel_turned) return false;
+    const Place now = lookWay();
+    if (now.x*wheel_way.x + now.y*wheel_way.y + now.z*wheel_way.z < elsewhere) wheel_turned = false;
+    return wheel_turned;
+}
 /// Where on the pause menu's screen the player looks, in units from its left and top. False if there
 /// is no menu, or it is not in front of him.
 inline bool menuPoint(bool plates, float& x, float& y) {
     x = y = 0.f;
-    if (!in_menu || !sticks_look || locked()) return false;
+    const bool headset = headset_mouse;
+    if (headset ? sticks_look || (dark && within(dark_from, DarkAtMost))
+                : !in_menu || !sticks_look || locked()) return false;
     std::lock_guard lock(guard);
+    if (headset && Clock04::now() - gaze_seen > std::chrono::milliseconds(200)) return false;
+    const Place eye = headset ? gaze_from : MenuEye;
+    const Place way = lookWay();
     const float wide = plates ? PlatesWide : 1.f;
     const float panel_z = plates ? PlatesZ : MenuPanel.z;
-    const float level = std::cos(current.pitch);
     // (The wider one is round as well once it is squeezed.)
-    const float dx = -std::sin(current.yaw) * level / wide, dy = std::sin(current.pitch);
-    const float dz = -std::cos(current.yaw) * level;
-    const float ex = (MenuEye.x - MenuPanel.x) / wide, ez = MenuEye.z - (panel_z + PanelRound);
+    const float dx = way.x / wide, dy = way.y, dz = way.z;
+    const float ex = (eye.x - MenuPanel.x) / wide, ez = eye.z - (panel_z + PanelRound);
     const float a = dx*dx + dz*dz, b = ex*dx + ez*dz, c = ex*ex + ez*ez - PanelRound*PanelRound;
     if (a < 1e-4f || c >= 0.f) return false;
     const float t = (-b + std::sqrt(b*b - a*c)) / a;
     const float right = std::atan2(ex + dx*t, -(ez + dz*t)) / PanelAngle;
-    const float up = (MenuEye.y + dy*t - MenuPanel.y) / PanelHigh;
+    const float up = (eye.y + dy*t - MenuPanel.y) / PanelHigh;
     if (!(std::abs(right) < 1.3f && std::abs(up) < 1.5f)) return false;
     x = (right + 1.f) * 960.f * wide;
     y = (1.f - up) * PanelUnits * .5f;
@@ -432,8 +473,8 @@ inline Clock04::time_point aim_from{}, aim_seen{};
 inline void buttonAt(float x, float y, float away) {
     std::lock_guard lock(guard);
     const auto now = Clock04::now();
-    // (They come one after the other, all of them within a frame.)
-    if (now - aim_from > std::chrono::milliseconds(12)) {
+    // (They come one after the other, all of them within a frame, of which there may be 144.)
+    if (now - aim_from > std::chrono::milliseconds(4)) {
         const bool just_now = now - aim_seen < std::chrono::milliseconds(50);
         aim_shown = just_now ? aim_found : Aim{};
         aim_found = {};
@@ -444,7 +485,8 @@ inline void buttonAt(float x, float y, float away) {
     aim_away = away;
     const float metres = std::hypot(x, y) * (PanelHigh * 2.f / PanelUnits);
     aim_found = {true, away <= 0.f, x, y,
-                 std::atan2(metres, MenuEye.z - MenuPanel.z) * 57.29578f};
+                 std::atan2(metres, MenuEye.z - MenuPanel.z) * 57.29578f, false,
+                 MenuEye.z - MenuPanel.z};
     if (away <= 0.f || !aim_shown.beside) aim_shown = aim_found;
 }
 // The title's own reticle in the hangar is put where the player looked one or two pictures ago, and
@@ -482,5 +524,13 @@ inline Aim aimShown() {
     if (!in_menu) return hangarAim();
     std::lock_guard lock(guard);
     return in_menu && by_mouse && Clock04::now() - aim_seen < std::chrono::milliseconds(120) ? aim_shown : Aim{};
+}
+/// The same in a headset
+inline Aim headsetAim() {
+    if (headset_mouse) {
+        std::lock_guard lock(guard);
+        if (Clock04::now() - aim_seen < std::chrono::milliseconds(120)) return aim_shown;
+    }
+    return hangarAim();
 }
 }
