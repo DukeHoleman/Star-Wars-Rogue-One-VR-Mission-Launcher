@@ -261,10 +261,10 @@ namespace RogueOneVr
             flight.SetBounds(0, 0, 1000, 600);
             flight.Done = delegate { LeaveFlight(); };
             options.SetBounds(0, 0, 1000, 600);
-            options.Row(3, "Launcher window", "How large this window is. The launcher starts again to change it.\nThe game itself is not affected.", window, 220);
+            options.Row(4, "Launcher window", "How large this window is. The launcher starts again to change it.\nThe game itself is not affected.", window, 220);
             Push again = new Push("SET UP", Kind.Normal);
             again.Click += delegate { ShowPage(true); setupFromOptions = true; };
-            options.Row(4, "Set up", "The folders of your game, and BUILD. You have done this already: it is only\nneeded again if a new version of the launcher asks for it.", again, 150);
+            options.Row(5, "Set up", "The folders of your game, and BUILD. You have done this already: it is only\nneeded again if a new version of the launcher asks for it.", again, 150);
             options.Done = delegate { ShowPage(false); };
             options.Credits = delegate { ShowCredits(); };
             options.Controls2 = delegate { fromOptions = true; ShowFlight(false); };

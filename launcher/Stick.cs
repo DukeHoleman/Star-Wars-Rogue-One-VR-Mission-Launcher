@@ -176,7 +176,7 @@ namespace RogueOneVr
     class StickSettings
     {
         public const string Hotas = "Default (T.Flight Hotas 4)", Standard = "Standard";
-        public bool On, Keyboard, GamepadNoDeadZone, Roll, MouseReversed;
+        public bool On, Keyboard, GamepadNoDeadZone, Roll, MouseReversed, HeadTilt = true;
         public int MouseSpeed = 100;   // percent
         public string Device = "", Profile = Standard;
         public readonly PadSettings Pad = new PadSettings();
@@ -233,6 +233,7 @@ namespace RogueOneVr
                 else if (k == "mouse_speed") { int n; if (int.TryParse(v, out n) && n >= 10 && n <= 500) MouseSpeed = n; }
                 else if (k == "mouse_reverse") MouseReversed = v == "1";
                 else if (k == "roll") Roll = v == "1";
+                else if (k == "head_tilt") HeadTilt = v != "0";
                 else if (k == "gamepad_no_dead_zone") GamepadNoDeadZone = v == "1";
                 else if (Map.ContainsKey(k)) Map[k] = v;
             }
@@ -258,7 +259,7 @@ namespace RogueOneVr
         public void Save()
         {
             Directory.CreateDirectory(Places.User);
-            File.WriteAllText(PathOf, "on=" + (On ? "1" : "0") + "\r\nkeyboard=" + (Keyboard && !On ? "1" : "0") + "\r\nmouse_speed=" + MouseSpeed + "\r\nmouse_reverse=" + (MouseReversed ? "1" : "0") + "\r\n" + Keys.Controls() + "device=" + Device + "\r\nprofile=" + Profile + "\r\ngamepad_no_dead_zone=" + (GamepadNoDeadZone ? "1" : "0") + "\r\nroll=" + (Roll ? "1" : "0") + "\r\npad_profile=" + Pad.Profile + "\r\n" + Pad.Controls() + Controls(), new UTF8Encoding(false));
+            File.WriteAllText(PathOf, "on=" + (On ? "1" : "0") + "\r\nkeyboard=" + (Keyboard && !On ? "1" : "0") + "\r\nmouse_speed=" + MouseSpeed + "\r\nmouse_reverse=" + (MouseReversed ? "1" : "0") + "\r\n" + Keys.Controls() + "device=" + Device + "\r\nprofile=" + Profile + "\r\ngamepad_no_dead_zone=" + (GamepadNoDeadZone ? "1" : "0") + "\r\nroll=" + (Roll ? "1" : "0") + "\r\nhead_tilt=" + (HeadTilt ? "1" : "0") + "\r\npad_profile=" + Pad.Profile + "\r\n" + Pad.Controls() + Controls(), new UTF8Encoding(false));
         }
 
         /// <summary>Another device than before: its own profile, unless the player chose one he made.</summary>
@@ -597,8 +598,8 @@ namespace RogueOneVr
     class OptionsPage : Page
     {
         readonly Card card = new Card();
-        readonly Either roll = new Either("Roll", "OFF", "ON"), middle = new Either("No dead zone", "OFF", "ON");
-        readonly Label wrong;
+        readonly Either roll = new Either("Roll", "OFF", "ON"), middle = new Either("No dead zone", "OFF", "ON"), tilt = new Either("Head tilt", "OFF", "ON");
+        readonly Label tell;
         bool opening;
         public Action Done = delegate { }, Controls2 = delegate { }, Credits = delegate { };
 
@@ -614,25 +615,36 @@ namespace RogueOneVr
             Row(0, "Controls", "Choose what you play with: controller, flight stick, or keyboard and mouse.\nChange which button does what, reverse a stick, and save your own profiles.", controls, 150);
             Row(1, "Roll", "Roll the X-wing with the left stick, by twisting a flight stick, or with A and D.\nHold Auto Level to level it again. Rolling in VR can make you feel sick.", roll, 150);
             Row(2, "No dead zone", "On, a gamepad's sticks work from the middle. Off, the game ignores the first 22%.\nA flight stick never has a dead zone. Switch this off if the ship turns by itself.", middle, 150);
-            roll.Changed = middle.Changed = Keep;
-            wrong = Look.Label("", 10f, FontStyle.Bold, Look.Gold);
-            wrong.SetBounds(290, 540, 670, 24);
+            Row(3, "Head tilt", "On the desktop, your head turns and tips a little to where you steer. Off, it stays still.\nIn a headset it is always your own head.", tilt, 150);
+            roll.Changed = middle.Changed = tilt.Changed = Keep;
+            Push original = new Push("ORIGINAL", Kind.Normal);
+            original.SetBounds(180, 530, 128, 44);
+            original.Click += delegate
+            {
+                opening = true;
+                roll.Index = middle.Index = tilt.Index = 0;
+                opening = false;
+                Keep();
+                if (tell.Text == Usual) Tell("Roll, No dead zone and Head tilt are off now, as in the\noriginal. The ship comes back to level by itself.", true);
+            };
+            tell = Look.Label(Usual, 9.5f, FontStyle.Regular, Look.Dim);
+            tell.SetBounds(322, 533, 360, 40);
             Push back = new Push("BACK", Kind.Normal);
             back.SetBounds(40, 530, 128, 44);
             back.Click += delegate { Done(); };
             Link thanks = new Link("Credits", 9f, FontStyle.Regular);
-            thanks.SetBounds(188, 543, 80, 20);
+            thanks.SetBounds(690, 543, 60, 20);
             thanks.Click += delegate { Credits(); };
-            Controls.AddRange(new Control[] { big, under, card, wrong, back, thanks });
+            Controls.AddRange(new Control[] { big, under, card, back, original, tell, thanks });
             Visible = false;
         }
 
         public void Row(int i, string title, string words, Control what, int wide)
         {
-            int y = 12 + i * 82;
+            int y = 9 + i * 69;
             Label name = Look.Label(title, 12f, FontStyle.Bold, Look.Text), about = Look.Label(words, 9.5f, FontStyle.Regular, Look.Dim);
             name.SetBounds(18, y, 400, 26);
-            about.SetBounds(18, y + 24, 650 - wide, 56);
+            about.SetBounds(18, y + 24, 650 - wide, 42);
             what.Font = Look.Make(9.5f, FontStyle.Bold);
             what.SetBounds(682 - wide, y + 13, wide, 38);
             card.Controls.AddRange(new Control[] { name, about, what });
@@ -644,8 +656,9 @@ namespace RogueOneVr
             opening = true;
             roll.Index = set.Roll ? 1 : 0;
             middle.Index = set.GamepadNoDeadZone ? 1 : 0;
+            tilt.Index = set.HeadTilt ? 1 : 0;
             opening = false;
-            wrong.Text = "";
+            Tell(Usual, false);
         }
 
         void Keep()
@@ -654,9 +667,15 @@ namespace RogueOneVr
             StickSettings set = StickSettings.Load();
             set.Roll = roll.Index == 1;
             set.GamepadNoDeadZone = middle.Index == 1;
-            try { set.Save(); wrong.Text = ""; }
-            catch (Exception e) { wrong.Text = "This could not be saved: " + e.Message; }
+            set.HeadTilt = tilt.Index == 1;
+            try { set.Save(); Tell(Usual, false); }
+            catch (Exception e) { Tell("This could not be saved: " + e.Message, true); }
         }
+
+        /// <summary>Beside the button, what it does.</summary>
+        const string Usual = "Plays like the original on the PS4: Roll, No dead zone\nand Head tilt off. The ship levels itself again.";
+
+        void Tell(string words, bool news) { tell.Text = words; tell.ForeColor = news ? Look.Gold : Look.Dim; }
     }
 
     class StickPage : Page, IMessageFilter

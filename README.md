@@ -118,7 +118,7 @@ Choose **DESKTOP** instead of **VR HEADSET** to play without a headset. The game
 
 In the hangar you choose things by looking at them: turn your head with either stick or the mouse. With a controller or a flight stick, left and right on the D-pad or the hat go from one to the next. R3, or F on the keyboard, faces the front again. Once you fly, the sticks only fly.
 
-How much you see is set by `fov` in `user\desktop.ini`, which is made the first time you play this way: 90 degrees from top to bottom, 40 to 100. In the same file, `head` is how much your head turns while you steer, in percent: 100 is the usual, 0 keeps it still, 200 is twice as much.
+How much you see is set by `fov` in `user\desktop.ini`, which is made the first time you play this way: 90 degrees from top to bottom, 40 to 100. To keep your head still while you steer, switch **HEAD TILT** off under **OPTIONS**. In the same file, `head` is how much your head turns while you steer, in percent: 100 is the usual, 200 is twice as much.
 
 **Updates:** the launcher looks for a new version here when it starts, or when you press **Check for updates**. If there is one, press **UPDATE TO** to install it. Your built game, settings and saves stay.
 
@@ -145,6 +145,8 @@ Rolling only works with **ROLL** switched on, see below. The sticks change place
 **ROLL** (also under **OPTIONS**) lets you roll the X-wing with the left stick sideways, or by twisting a flight stick. The original mission has the input for it but never uses it. The further you go, the faster it rolls, and when you let go it stays as it is. The original always pulls the ship back to level: switched off, it does so again. It is off at first: rolling in VR can make you feel sick.
 
 **Auto Level** works while **ROLL** is on. Hold its button for one second and the X-wing comes back to level and stays there. Press it once, or roll further than 45 degrees, and it is off again. The button is R3, or button 10 on the T.Flight Hotas 4, and can be changed under **OPTIONS**, **CONTROLS**.
+
+**ORIGINAL** (at the bottom of **OPTIONS**) sets the controls back to how the mission plays on the PS4, in one press: **ROLL**, **NO DEAD ZONE** and **HEAD TILT** are switched off, and the ship comes back to level by itself. Your buttons, frame rate and picture size stay as you chose them.
 
 ### Keyboard and mouse
 

@@ -223,6 +223,7 @@ inline void Start(std::string_view title) {
     if (stick) {
         device_id = static_cast<u32>(settings.vendor) << 16 | settings.product;
     }
+    DesktopSim01::lean_wanted = settings.head_tilt;
     if (title == "CUSA00640") {
         Core::BattlefrontFlight::hooks = {
             [](u64 from, void* to, u64 size) {

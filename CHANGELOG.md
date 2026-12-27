@@ -9,7 +9,7 @@
 - One full 16:9 picture, without the round edges a headset has. Sizes from 1280x720 to 3840x2160; the two largest are experimental. **FULLSCREEN** starts it without a window, and F11 switches while you play.
 - In the hangar you look around with the sticks or the mouse. After each choice, and after the pause menu, you face the front again.
 - With a gamepad or a flight stick, left and right on the D-pad or the hat turn you to the next thing you can choose.
-- In flight your head turns and tips a little with the stick, so you see where you are going. `user\desktop.ini` sets how much, and how wide you see.
+- In flight your head turns and tips a little with the stick, so you see where you are going. **HEAD TILT**, under **OPTIONS**, switches that off. `user\desktop.ini` sets how much, and how wide you see.
 
 ### New: keyboard and mouse
 
@@ -39,6 +39,7 @@
 ### Better in the launcher
 
 - A new **OPTIONS** page, which says what each thing on it does. **CONTROLS**, **ROLL**, **NO DEAD ZONE** and **SET UP** are there now, and so are the credits.
+- **ORIGINAL**, on the same page, makes the mission play as on the PS4 in one press: no rolling, the gamepad's dead zone, no head tilt, and the ship comes back to level by itself.
 - Choose the size of the launcher's window under **OPTIONS**.
 - A box to switch the music on and off.
 - The sounds of its buttons are much quieter.

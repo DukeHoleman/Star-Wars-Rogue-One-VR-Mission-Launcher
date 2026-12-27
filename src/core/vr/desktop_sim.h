@@ -75,6 +75,7 @@ constexpr float LeanFastest = .66f;                     // 38 degrees a second, 
 // needed to look up as far when it goes down, or the cockpit is out of sight.
 constexpr float LeanNoseDown = .368f;
 inline std::atomic<float> lean_share{0.f};              // 1: as above, 0: not at all
+inline std::atomic_bool lean_wanted{true};              // the player can switch it off
 struct Lean { float yaw{}, pitch{}; };
 struct Stick { float x{}, y{}; };
 inline Stick stick_now, stick_steady;
@@ -113,7 +114,7 @@ inline void leanOn(Clock04::time_point now) {
     stick_steady.x += (stick.x - stick_steady.x) * even;
     stick_steady.y += (stick.y - stick_steady.y) * even;
     const Lean wanted = leanFor(stick_steady);
-    const float share = flying ? lean_share.load() : 0.f;
+    const float share = flying && lean_wanted ? lean_share.load() : 0.f;
     const float part = -std::expm1(-dt / LeanTime);
     const float most = LeanFastest * std::max(share, 1.f) * dt;
     lean.yaw += std::clamp((wanted.yaw * share - lean.yaw) * part, -most, most);
