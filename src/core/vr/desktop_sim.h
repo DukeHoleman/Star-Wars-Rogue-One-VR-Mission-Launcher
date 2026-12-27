@@ -27,30 +27,47 @@ inline void ease04(Clock04::time_point now) {
     current.pitch = pitch04*weight;
     if(t>=1.f) returning04=false;
 }
-// In flight the head turns a little to where the ship is turning, and comes back by itself.
-constexpr float LeanYaw = .24f, LeanPitch = .16f; // 14 and 9 degrees, turning as fast as it can
-constexpr float LeanTime = .16f;                  // seconds, twice over: it starts and ends softly
-inline std::atomic<float> lean_share{0.f};        // 1: as above, 0: not at all
+// In flight the head turns a little to where the player steers, and comes back when he lets go.
+constexpr float LeanYaw = .26f, LeanPitch = .175f; // 15 and 10 degrees, the stick all the way over
+constexpr float LeanTime = .13f;                   // seconds, twice over: it starts and ends softly
+inline std::atomic<float> lean_share{0.f};         // 1: as above, 0: not at all
 struct Lean { float yaw{}, pitch{}; };
 inline Lean lean_wanted, lean_half, lean;
-inline Clock04::time_point lean_told{}, lean_moved{};
-/// How fast the ship turns to the left and up, -1 to 1.
+inline Clock04::time_point lean_moved{};
+inline Lean ship_turns;                // to the left and up, 1: as fast as it can
+inline float stick_y{};
+inline float back_is_up = 1.f;         // below 0: the player has turned up and down around
+/// The stick that steers, x to the right and y back, -1 to 1.
+inline void steer(float x, float y) {
+    const auto much = [](float v) {
+        constexpr float Middle = .06f;
+        const float size = std::min(std::abs(v), 1.f);
+        return size <= Middle ? 0.f : std::copysign((size - Middle) / (1.f - Middle), v);
+    };
+    std::lock_guard lock(guard);
+    stick_y = much(y);
+    lean_wanted = {-much(x) * LeanYaw, stick_y * LeanPitch * (back_is_up < 0.f ? -1.f : 1.f)};
+}
+/// What the ship makes of it, -1 to 1. Tells which way is up on the stick.
 inline void shipTurns(float left, float up) {
     if (!std::isfinite(left) || !std::isfinite(up)) return;
     std::lock_guard lock(guard);
-    lean_wanted = {std::clamp(left, -1.f, 1.f) * LeanYaw, std::clamp(up, -1.f, 1.f) * LeanPitch};
-    lean_told = Clock04::now();
+    ship_turns = {left, up};
+    if (std::abs(stick_y) > .4f && std::abs(up) > .03f)
+        back_is_up += ((stick_y * up > 0.f ? 1.f : -1.f) - back_is_up) * .04f;
+}
+struct Steering { float ship_left, ship_up, back_is_up, yaw, pitch; };
+inline Steering steering() {
+    std::lock_guard lock(guard);
+    return {ship_turns.yaw, ship_turns.pitch, back_is_up, lean.yaw, lean.pitch};
 }
 inline void leanOn(Clock04::time_point now) {
     const float dt = std::clamp(std::chrono::duration<float>(now - lean_moved).count(), 0.f, .1f);
     lean_moved = now;
-    const float share = lean_share;
-    // (Nothing is told while the title is paused.)
-    const bool on = flying && now - lean_told < std::chrono::milliseconds(250);
-    const Lean to = on ? Lean{lean_wanted.yaw * share, lean_wanted.pitch * share} : Lean{};
-    const float part = 1.f - std::exp(-dt / LeanTime);
-    lean_half.yaw += (to.yaw - lean_half.yaw) * part;
-    lean_half.pitch += (to.pitch - lean_half.pitch) * part;
+    const float share = flying ? lean_share.load() : 0.f;
+    const float part = -std::expm1(-dt / LeanTime);
+    lean_half.yaw += (lean_wanted.yaw * share - lean_half.yaw) * part;
+    lean_half.pitch += (lean_wanted.pitch * share - lean_half.pitch) * part;
     lean.yaw += (lean_half.yaw - lean.yaw) * part;
     lean.pitch += (lean_half.pitch - lean.pitch) * part;
 }
@@ -162,7 +179,7 @@ inline void stopFlying() {
     current = {};
     swipe = {};
     returning04 = false;
-    lean_half = lean = {};
+    lean_half = lean = lean_wanted = {};
     place_known = false;
 }
 /// How far a stick is over, -1 to 1, to what it does: nothing around the middle, slow beside it.

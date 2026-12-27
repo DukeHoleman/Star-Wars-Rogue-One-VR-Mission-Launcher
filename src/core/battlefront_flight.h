@@ -291,8 +291,8 @@ inline void NoteFlight(const u8* entity, const float* forward) {
     std::array<float, 4> speed;
     std::memcpy(speed.data(), &halves, sizeof(speed));
     if (DesktopSim01::flying) {
-        // Which way the nose is going, for the head to follow. That is known from the ship and not
-        // from the stick, as the player may have turned the controls around.
+        // Which way the nose is going: the player may have turned up and down around, and the head
+        // is to look where the ship goes.
         const float ahead = speed[0] * forward[0] + speed[1] * forward[1] + speed[2] * forward[2];
         const float* const up = forward - 4;
         const Halves turn_halves = turning.turning(body);

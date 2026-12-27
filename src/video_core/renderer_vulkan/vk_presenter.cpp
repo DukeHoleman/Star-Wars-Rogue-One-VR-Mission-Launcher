@@ -1155,7 +1155,7 @@ void Presenter::Present(Frame* frame, bool is_reusing_frame, bool is_game_frame)
                                          held(ImGuiKey_E) - held(ImGuiKey_Q),
                                          held(ImGuiKey_S) - held(ImGuiKey_W));
                 }
-                if (flat && DesktopSim01::looking()) {
+                if (flat) {
                     const auto pad =
                         (*Common::Singleton<Input::GameControllers>::Instance())[0]->ReadState();
                     const auto stick = [&](Input::Axis axis) {
@@ -1164,15 +1164,29 @@ void Presenter::Present(Frame* frame, bool is_reusing_frame, bool is_game_frame)
                     const auto either = [](float a, float b) {
                         return std::abs(a) > std::abs(b) ? a : b;
                     };
+                    const float right_x = stick(Input::Axis::RightX);
+                    const float right_y = stick(Input::Axis::RightY);
                     // (A flight stick may have its throttle on the left one.)
-                    const float left_y = Input::FlightStick::stick_plays
-                                             ? 0.0f
-                                             : stick(Input::Axis::LeftY);
+                    const float left_y =
+                        Input::FlightStick::stick_plays ? 0.0f : stick(Input::Axis::LeftY);
                     DesktopSim01::look(
-                        either(stick(Input::Axis::RightX), stick(Input::Axis::LeftX)),
-                        either(stick(Input::Axis::RightY), left_y),
+                        either(right_x, stick(Input::Axis::LeftX)), either(right_y, left_y),
                         True(pad.buttonsState & Libraries::Pad::OrbisPadButtonDataOffset::R3),
                         sim_io.DeltaTime);
+                    DesktopSim01::steer(right_x, right_y);
+                    static u32 told = 0;
+                    static double next = 0.0;
+                    if (DesktopSim01::flying && told < 12 && ImGui::GetTime() > next &&
+                        std::max(std::abs(right_x), std::abs(right_y)) > 0.7f) {
+                        ++told;
+                        next = ImGui::GetTime() + 3.0;
+                        const auto now = DesktopSim01::steering();
+                        LOG_INFO(Render_Vulkan,
+                                 "Steering {:.2f} {:.2f}: the ship turns {:.2f} left {:.2f} up, back "
+                                 "is up {:.2f}, the head {:.1f} left {:.1f} up",
+                                 right_x, right_y, now.ship_left, now.ship_up, now.back_is_up,
+                                 now.yaw * 57.29578f, now.pitch * 57.29578f);
+                    }
                 }
                 if (vr_sim && !flat && ImGui::IsKeyPressed(ImGuiKey_F8, false)) {
                     eye_mode = (eye_mode + 1) % 3;
