@@ -111,11 +111,11 @@ This is the size the game really draws, not a picture scaled up afterwards. If t
 
 ### On the monitor
 
-Choose **MONITOR** instead of **VR HEADSET** to play without a headset. The game then draws one ordinary 16:9 picture, without the round edges a headset has, and the list offers the usual sizes from 1280x720 to 3840x2160. The two largest are experimental.
+Choose **MONITOR** instead of **VR HEADSET** to play without a headset. The game then draws one ordinary 16:9 picture, without the round edges a headset has, and the list offers the usual sizes from 1280x720 to 3840x2160. The two largest are experimental. Tick **FULLSCREEN** to start without a window; F11 switches while you play.
 
 In the hangar you choose things by looking at them: turn your head with either stick. R3 faces the front again. Once you fly, the sticks only fly.
 
-How much you see is set by `fov` in `user\desktop.ini`, which is made the first time you play this way: 90 degrees from top to bottom, 40 to 100.
+How much you see is set by `fov` in `user\desktop.ini`, which is made the first time you play this way: 90 degrees from top to bottom, 40 to 100. In the same file, `head` is how much your head turns along with the X-wing, in percent: 100 is the usual, 0 keeps it still, 200 is twice as much.
 
 **Updates:** the launcher looks for a new version here when it starts, or when you press **Check for updates**. If there is one, press **UPDATE TO** to install it. Your built game, settings and saves stay.
 

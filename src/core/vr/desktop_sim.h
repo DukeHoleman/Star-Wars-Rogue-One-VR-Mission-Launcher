@@ -27,10 +27,42 @@ inline void ease04(Clock04::time_point now) {
     current.pitch = pitch04*weight;
     if(t>=1.f) returning04=false;
 }
+// In flight the head turns a little to where the ship is turning, and comes back by itself.
+constexpr float LeanYaw = .24f, LeanPitch = .16f; // 14 and 9 degrees, turning as fast as it can
+constexpr float LeanTime = .16f;                  // seconds, twice over: it starts and ends softly
+inline std::atomic<float> lean_share{0.f};        // 1: as above, 0: not at all
+struct Lean { float yaw{}, pitch{}; };
+inline Lean lean_wanted, lean_half, lean;
+inline Clock04::time_point lean_told{}, lean_moved{};
+/// How fast the ship turns to the left and up, -1 to 1.
+inline void shipTurns(float left, float up) {
+    if (!std::isfinite(left) || !std::isfinite(up)) return;
+    std::lock_guard lock(guard);
+    lean_wanted = {std::clamp(left, -1.f, 1.f) * LeanYaw, std::clamp(up, -1.f, 1.f) * LeanPitch};
+    lean_told = Clock04::now();
+}
+inline void leanOn(Clock04::time_point now) {
+    const float dt = std::clamp(std::chrono::duration<float>(now - lean_moved).count(), 0.f, .1f);
+    lean_moved = now;
+    const float share = lean_share;
+    // (Nothing is told while the title is paused.)
+    const bool on = flying && now - lean_told < std::chrono::milliseconds(250);
+    const Lean to = on ? Lean{lean_wanted.yaw * share, lean_wanted.pitch * share} : Lean{};
+    const float part = 1.f - std::exp(-dt / LeanTime);
+    lean_half.yaw += (to.yaw - lean_half.yaw) * part;
+    lean_half.pitch += (to.pitch - lean_half.pitch) * part;
+    lean.yaw += (lean_half.yaw - lean.yaw) * part;
+    lean.pitch += (lean_half.pitch - lean.pitch) * part;
+}
 inline Pose read() {
     std::lock_guard lock(guard);
-    ease04(Clock04::now());
-    return current;
+    const auto now = Clock04::now();
+    ease04(now);
+    leanOn(now);
+    Pose pose = current;
+    pose.yaw += lean.yaw;
+    pose.pitch = std::clamp(pose.pitch + lean.pitch, -1.48f, 1.48f);
+    return pose;
 }
 inline void update(bool reset, float dx, float dy, float dt, int turn, int tilt,
                    int side, int rise, int depth) {
@@ -130,6 +162,7 @@ inline void stopFlying() {
     current = {};
     swipe = {};
     returning04 = false;
+    lean_half = lean = {};
     place_known = false;
 }
 /// How far a stick is over, -1 to 1, to what it does: nothing around the middle, slow beside it.

@@ -844,6 +844,7 @@ void Runtime::ShowFlat() {
     }
     config.flat = true;
     DesktopSim01::sticks_look = true;
+    DesktopSim01::lean_share = view.head;
     ParseSize(std::getenv("SHADPS4_VR_FLAT_SIZE"), view.width, view.height);
     if (view.wide) {
         config.flat_width = view.width;

@@ -24,6 +24,8 @@ struct FlatView {
     /// The title is told of a wide display as well, so that its pictures have as many pixels to the
     /// side as they need. Else they are as they are for a headset, and get stretched.
     bool wide{true};
+    /// How much the head turns along with the ship, 1 for the usual, 0 for not at all
+    float head{1.0f};
     /// What it is to draw. The title's own scale is applied to it.
     unsigned width{1280};
     unsigned height{720};
@@ -45,7 +47,9 @@ inline constexpr const char* FlatViewText =
     "# fov: how much is seen from top to bottom, in degrees, 40 to 100\n"
     "fov=90\n"
     "# wide: 1 draws wide pictures. If the game does not start with it: 0\n"
-    "wide=1\n";
+    "wide=1\n"
+    "# head: how much the head turns along with the X-wing, in percent, 0 (not at all) to 200\n"
+    "head=100\n";
 
 /// "1920x1080"
 inline bool ParseSize(const char* text, unsigned& width, unsigned& height) {
@@ -76,6 +80,11 @@ inline FlatView ParseFlatView(std::istream& file) {
             view.on = value != "eyes";
         } else if (key == "wide") {
             view.wide = value != "0";
+        } else if (key == "head") {
+            const float percent = std::strtof(value.c_str(), nullptr);
+            if (std::isfinite(percent)) {
+                view.head = std::clamp(percent, 0.0f, 200.0f) / 100.0f;
+            }
         } else if (key == "fov") {
             const float degrees = std::strtof(value.c_str(), nullptr);
             if (std::isfinite(degrees) && degrees > 0.0f) {

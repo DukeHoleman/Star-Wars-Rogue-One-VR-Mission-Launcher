@@ -227,6 +227,36 @@ namespace RogueOneVr
         }
     }
 
+    /// <summary>A box to tick, with its words to the left of it, at the right end.</summary>
+    class Tick : Drawn
+    {
+        bool on;
+
+        public Tick(string text)
+        {
+            Text = AccessibleName = text;
+            AccessibleRole = AccessibleRole.CheckButton;
+            Font = Look.Make(9f, FontStyle.Bold);
+        }
+
+        public bool On { get { return on; } set { on = value; AccessibleDescription = on ? "On" : "Off"; Invalidate(); } }
+
+        protected override void OnClick(EventArgs e) { On = !on; base.OnClick(e); }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            int d = Height - 4;
+            Rectangle box = new Rectangle(Width - d - 1, 2, d, d);
+            Look.Words(g, Text, Font, new Rectangle(0, 0, box.X - Height / 3, Height), Chosen ? Look.Gold : Look.Text, TextFormatFlags.Right | TextFormatFlags.NoPadding);
+            Look.Box(g, box, on ? Look.White : Chosen ? Look.BoxOver : Look.Box1, Look.Gold, Math.Max(1.5f, Height / 14f));
+            if (!on) return;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (Pen p = new Pen(Look.Black, Math.Max(2f, d / 7f)))
+                g.DrawLines(p, new[] { new PointF(box.X + d * 0.24f, box.Y + d * 0.52f), new PointF(box.X + d * 0.43f, box.Y + d * 0.72f), new PointF(box.X + d * 0.77f, box.Y + d * 0.3f) });
+        }
+    }
+
     /// <summary>Words that open a page on the internet.</summary>
     class Link : Drawn
     {

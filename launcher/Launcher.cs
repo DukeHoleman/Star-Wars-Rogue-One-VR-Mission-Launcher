@@ -74,6 +74,7 @@ namespace RogueOneVr
         readonly Bar bar = new Bar();
         readonly Choice size = new Choice("Resolution for each eye", Sizes), wide = new Choice("Resolution", Screens), place = new Choice("Start at", Starts);
         readonly Either screen = new Either("Play on", "VR HEADSET", "MONITOR");
+        readonly Tick full = new Tick("FULLSCREEN");
         readonly Entry player = new Entry("Player name", 11.5f);
         readonly Dictionary<string, string> saved = new Dictionary<string, string>();
         Release found;
@@ -145,7 +146,8 @@ namespace RogueOneVr
             screen.Font = Look.Make(9.5f, FontStyle.Bold);
             screen.SetBounds(40, 160, 360, 36);
             sizeLabel = Look.Label("", 9f, FontStyle.Bold, Look.Text);
-            sizeLabel.SetBounds(41, 210, 340, 20);
+            sizeLabel.SetBounds(41, 210, 230, 20);
+            full.SetBounds(270, 207, 130, 22);
             size.SetBounds(40, 231, 360, 40);
             wide.SetBounds(40, 231, 360, 40);
             Label l4 = Look.Label("PLAYER NAME", 9f, FontStyle.Bold, Look.Text);
@@ -197,7 +199,7 @@ namespace RogueOneVr
             newVersion.SetBounds(696, 552, 160, 32);
             newVersion.Visible = false;
             newVersion.Click += delegate { StartUpdate(); };
-            play.Controls.AddRange(new Control[] { stick, title, screen, sizeLabel, size, wide, l4, player, vr, playNote, debugLabel, place, start, again, open, log, controls, sound, version, yours2, check, project, newVersion, thanks });
+            play.Controls.AddRange(new Control[] { stick, title, screen, sizeLabel, full, size, wide, l4, player, vr, playNote, debugLabel, place, start, again, open, log, controls, sound, version, yours2, check, project, newVersion, thanks });
             MakeCredits();
 
             flight.SetBounds(0, 0, 1000, 600);
@@ -209,6 +211,7 @@ namespace RogueOneVr
             foreach (FolderRow r in new[] { game, update, dlc, modules }) if (saved.ContainsKey(r.Key)) r.Folder = saved[r.Key];
             size.Value = Value("resolution");
             wide.Value = "1920x1080";
+            full.On = Value("fullscreen") == "on";
             wide.Value = Value("resolution_monitor");
             screen.Index = Value("play_on") == "monitor" ? 1 : 0;
             player.Box.Text = Player.Name;
@@ -388,6 +391,7 @@ namespace RogueOneVr
             foreach (FolderRow r in new[] { game, update, dlc, modules }) saved[r.Key] = r.Folder;
             saved["resolution"] = size.Value;
             saved["resolution_monitor"] = wide.Value;
+            saved["fullscreen"] = full.On ? "on" : "off";
             saved["play_on"] = InVr ? "headset" : "monitor";
             if (Value("music") == "") saved["music"] = "on";
             StringBuilder s = new StringBuilder();
@@ -468,7 +472,7 @@ namespace RogueOneVr
             }
             sizeLabel.Text = InVr ? "RESOLUTION FOR EACH EYE" : "RESOLUTION";
             size.Visible = InVr;
-            wide.Visible = !InVr;
+            wide.Visible = full.Visible = !InVr;
             vr.Show(say, color);
             playNote.Text = help;
             can |= !InVr;
@@ -577,7 +581,7 @@ namespace RogueOneVr
                 if (StartSettings.Sha(now) != StartSettings.Sha(want)) File.WriteAllBytes(Places.StartFile, want);
                 Player.Name = player.Box.Text;
                 player.Box.Text = Player.Name;
-                p = Process.Start(Command(Places.Emulator, Path.Combine(Places.Game, "eboot.bin"), InVr, wide.Value));
+                p = Process.Start(Command(Places.Emulator, Path.Combine(Places.Game, "eboot.bin"), InVr, wide.Value, full.On));
             }
             catch (Exception e)
             {
@@ -609,9 +613,9 @@ namespace RogueOneVr
             WindowState = FormWindowState.Minimized;
         }
 
-        public static ProcessStartInfo Command(string exe, string eboot, bool vr, string screen)
+        public static ProcessStartInfo Command(string exe, string eboot, bool vr, string screen, bool full)
         {
-            ProcessStartInfo i = new ProcessStartInfo(exe, "-g \"" + eboot + "\"");
+            ProcessStartInfo i = new ProcessStartInfo(exe, "-g \"" + eboot + "\"" + (vr ? "" : full ? " -f true" : " -f false"));
             i.WorkingDirectory = Places.Root;   // its "user" folder is looked for here
             i.UseShellExecute = false;
             i.CreateNoWindow = true;
