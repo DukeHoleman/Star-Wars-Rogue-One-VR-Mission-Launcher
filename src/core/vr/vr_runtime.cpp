@@ -160,6 +160,10 @@ FileConfig LoadFileConfig() {
     if (result.config.refresh_rate < 60 || result.config.refresh_rate > 120) {
         result.config.refresh_rate = 120;
     }
+    if (DisplayGrid::FrameRate() != 60) {
+        // Two refreshes for one frame, as with 120 for 60.
+        result.config.refresh_rate = static_cast<u32>(DisplayGrid::FrameRate()) * 2;
+    }
     // SHADPS4_VR_FOV=<percent>: how much of a PlayStation VR's field of view (100 by 103
     // degrees an eye) the title is told its headset has. It draws that much into the same
     // picture, and the headset shows it over that much: fewer degrees for the same pixels is

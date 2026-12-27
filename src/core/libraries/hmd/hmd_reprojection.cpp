@@ -80,8 +80,12 @@ void ReportFrameRate(u32 frame_number) {
         return;
     }
     const float seconds = std::chrono::duration<float>(now - report_time).count();
-    LOG_INFO(Lib_Hmd, "{} headset frames so far, {:.1f} per second", frame_number,
-             static_cast<float>(frame_number - report_frame) / seconds);
+    const auto work = FramePace60::TakeWork();
+    LOG_INFO(Lib_Hmd,
+             "{} headset frames so far, {:.1f} per second of {}. The title takes {:.1f} ms for one, "
+             "at most {:.1f}; {} of {} took too long",
+             frame_number, static_cast<float>(frame_number - report_frame) / seconds,
+             DisplayGrid::FrameRate(), work.usual, work.longest, work.late, work.frames);
     report_time = now;
     report_frame = frame_number;
 }

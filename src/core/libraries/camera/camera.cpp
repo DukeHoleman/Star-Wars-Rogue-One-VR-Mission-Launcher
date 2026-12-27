@@ -42,7 +42,8 @@ OrbisCameraConfigExtention output_config0, output_config1;
 // A connected virtual headset brings a virtual PlayStation Camera along, because titles will not
 // start head tracking without one. It never touches a host webcam: tracking comes from the host
 // headset, so all the guest ever sees are blank frames arriving at the sensor's frame rate.
-static constexpr u64 VirtualFramePeriodUs = 1000000 / 60;
+// (The title waits for every one, so it is as fast as the title may be.)
+static const u64 VirtualFramePeriodUs = 1000000 / static_cast<u64>(DisplayGrid::FrameRate());
 static std::vector<u8> g_virtual_frame;
 static bool g_virtual_started = false;
 static u64 g_virtual_frame_count = 0;

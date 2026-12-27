@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
 #include <mutex>
 #include <optional>
 #include <thread>
@@ -17,8 +18,26 @@ using Ns = std::chrono::nanoseconds;
 
 /// Frames are handed over this long before the headset asks for one, and half a period earlier.
 constexpr Ns HandOverLead{3'500'000};
+
+/// SHADPS4_VR_FPS=<60 to 120>: frames that the title may make in a second. On the console it was
+/// 60. (Battlefront's game goes by a clock of its own, 30 times a second, whatever is drawn.) A real
+/// headset has to refresh as often.
+inline int FrameRate() {
+    static const int rate = [] {
+        const char* value = std::getenv("SHADPS4_VR_FPS");
+        const int wanted = value != nullptr ? std::atoi(value) : 60;
+        return wanted >= 60 && wanted <= 120 ? wanted : 60;
+    }();
+    return rate;
+}
+inline Ns FramePeriod() {
+    return Ns{(1'000'000'000 + FrameRate() / 2) / FrameRate()};
+}
 /// The title may present this long after a refresh: a little behind the first hand-over point.
-constexpr Ns PresentAfter{6'000'000};
+/// (6 ms at 60 frames.)
+inline Ns PresentAfter() {
+    return FramePeriod() / 2 - HandOverLead + Ns{1'166'667};
+}
 
 struct Grid {
     Clock::time_point phase; ///< a refresh
@@ -49,7 +68,8 @@ inline void Note(float rate, Clock::time_point woke) {
         phase = woke;
         steady = 0;
     };
-    const bool usable = rate > 57.0f && rate < 63.0f;
+    const float wanted = static_cast<float>(FrameRate());
+    const bool usable = rate > wanted * 0.95f && rate < wanted * 1.05f;
     if (!usable || woke - last_note > std::chrono::milliseconds{100}) {
         last_note = woke;
         period_ns = usable ? 1e9 / rate : 0.0;
@@ -61,13 +81,14 @@ inline void Note(float rate, Clock::time_point woke) {
     const double gone = static_cast<double>(Ns{woke - phase}.count());
     const double periods = std::round(gone / period_ns);
     const double error = gone - periods * period_ns;
-    if (std::abs(error) > 5e6 && steady < 60) {
+    const double most = period_ns * 0.3; // 5 ms at 60
+    if (std::abs(error) > most && steady < 60) {
         start_over();
         return;
     }
     // The thread wakes up a little late now and then: follow slowly.
     const double follow = steady < 60 ? 0.2 : 0.03;
-    const double limit = steady < 60 ? 5e6 : 1e6;
+    const double limit = steady < 60 ? most : 1e6;
     phase += Ns{static_cast<s64>(periods * period_ns +
                                  follow * std::clamp(error, -limit, limit))};
     if (++steady == 60) {
@@ -82,8 +103,7 @@ inline bool own = false;
 inline Clock::time_point own_start{};
 /// How long after a refresh the title may present, so that its frame is there half way between two
 /// moments at which one is taken. How long it takes to get there is only known by looking.
-inline Ns own_present{PresentAfter};
-constexpr Ns OwnPeriod{16'666'667};
+inline Ns own_present{PresentAfter()};
 
 inline void KeepOwnTime() {
     std::scoped_lock lock{mutex};
@@ -93,7 +113,7 @@ inline void KeepOwnTime() {
 
 inline Ns PresentAt() {
     std::scoped_lock lock{mutex};
-    return own ? own_present : PresentAfter;
+    return own ? own_present : PresentAfter();
 }
 
 /// A frame of the title is there to be taken, which happens every "step", see PresentThread.
@@ -102,7 +122,7 @@ inline void NoteArrival(Clock::time_point when, Ns step) {
     if (!own) {
         return;
     }
-    const Ns wait = Grid{own_start, OwnPeriod}.Next(when, step - HandOverLead, step) - when;
+    const Ns wait = Grid{own_start, FramePeriod()}.Next(when, step - HandOverLead, step) - when;
     // One that waits nearly a whole step has only just missed the moment before.
     const Ns early = wait > step * 7 / 8 ? wait - step : wait;
     const Ns off = early - step / 2;
@@ -112,7 +132,7 @@ inline void NoteArrival(Clock::time_point when, Ns step) {
 inline std::optional<Grid> Get() {
     std::scoped_lock lock{mutex};
     if (own) {
-        return Grid{own_start, OwnPeriod};
+        return Grid{own_start, FramePeriod()};
     }
     if (steady < 60 || period_ns == 0.0 ||
         Clock::now() - last_note > std::chrono::milliseconds{300}) {
