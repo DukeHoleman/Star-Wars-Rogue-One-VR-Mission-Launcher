@@ -654,20 +654,114 @@ constexpr u32 DarkSwitch = 104230425; // the number its data has, and no other
 constexpr u32 SetTrue = 0xa4253151;
 constexpr u32 SetFalse = 0x27d4023a;
 
+// What there is to choose in the hangar (Frontend_Hangar): a BoolEntity says whether each one
+// counts at the place the player is at, and two LookingAtEntities, one for close to it and one for
+// right at it, whether he looks there.
+struct OptionData {
+    u32 on;
+    std::array<u32, 2> looks;
+};
+constexpr std::array<OptionData, 8> Options{{
+    {108016971, {162885650, 148470384}},
+    {105125652, {160153119, 142072521}},
+    {109000851, {148607066, 143635159}},
+    {110894302, {146658148, 141673525}},
+    {104878083, {143247226, 156095341}},
+    {106034810, {148219330, 152793954}},
+    {103822188, {144143386, 158296075}},
+    {132651754, {149095315, 138487693}},
+}};
+constexpr u32 NumberBits = 0x1ffffff; // above that is how it is connected
+inline u32 NumberOf(const u8* data) {
+    u32 number;
+    std::memcpy(&number, data + 0xc, sizeof(number)); // DataBusPeer.Flags
+    return number & NumberBits;
+}
+
+constexpr u64 LookAt = 0x1a88f07; // in LookingAtEntity::update, once it knows both places
+constexpr std::array<u8, 10> LookCode{0xc4, 0xc1, 0x78, 0x28, 0x84,
+                                      0x24, 0x80, 0x00, 0x00, 0x00}; // vmovaps xmm0, [r12+80]
+
+inline void BATTLEFRONT_ABI NoteLook(const u8* entity) {
+    const u8* data;
+    std::memcpy(&data, entity + 0x28, sizeof(data));
+    if (data == nullptr) {
+        return;
+    }
+    const u32 number = NumberOf(data);
+    const auto found = std::ranges::find_if(Options, [number](const OptionData& option) {
+        return number == (option.looks[0] & NumberBits) || number == (option.looks[1] & NumberBits);
+    });
+    if (found == Options.end()) {
+        return;
+    }
+    // Right, up, back and place of the player's head, and the place of what he may look at
+    std::array<float, 3> back;
+    std::array<float, 3> head;
+    std::array<float, 3> thing;
+    std::memcpy(back.data(), entity + 0xf0, sizeof(back));
+    std::memcpy(head.data(), entity + 0x100, sizeof(head));
+    std::memcpy(thing.data(), entity + 0x80, sizeof(thing));
+    const float x = thing[0] - head[0];
+    const float y = thing[1] - head[1];
+    const float z = thing[2] - head[2];
+    const float level = std::hypot(x, z);
+    const float looks_level = std::hypot(back[0], back[2]);
+    if (!(level > 0.01f && looks_level > 0.01f && level < 1000.0f)) {
+        return;
+    }
+    const float left =
+        std::remainder(std::atan2(-x, -z) - std::atan2(back[0], back[2]), 6.2831853f);
+    const float up = std::atan2(y, level) - std::atan2(-back[1], looks_level);
+    const auto which = static_cast<size_t>(found - Options.begin());
+    if (DesktopSim01::optionAt(which, left, up) && hooks.tell != nullptr) {
+        static std::atomic<u32> told{0};
+        if (told.fetch_add(1) < 60) {
+            char text[120];
+            std::snprintf(text, sizeof(text), "To choose in the hangar: %zu, %.1f left, %.1f up",
+                          which, left * 57.29578f, up * 57.29578f);
+            hooks.tell(text, reinterpret_cast<u64>(entity));
+        }
+    }
+}
+
+/// Has NoteLook told of them. "room" is the same as for Install.
+inline bool WatchOptions(u8* base, u8* room) {
+    if (std::memcmp(base + LookAt, LookCode.data(), LookCode.size()) != 0) {
+        return false;
+    }
+    Writer code{room + 0x300};
+    code.Bytes(0x4c, 0x89, 0xe7); // mov rdi, r12
+    code.Bytes(0x48, 0xb8);       // mov rax, NoteLook
+    code.Address(reinterpret_cast<u64>(&NoteLook));
+    code.Bytes(0xff, 0xd0); // call rax
+    code.Copy(base + LookAt, LookCode.size());
+    code.Jump(base + LookAt + LookCode.size());
+    Writer jump{base + LookAt};
+    jump.Jump(room + 0x300);
+    std::memset(jump.at, 0x90, LookCode.size() - 5);
+    return true;
+}
+
 inline void BATTLEFRONT_ABI NoteSwitch(const u8* entity, const u8* event) {
     const u8* data;
     std::memcpy(&data, entity + 0x28, sizeof(data));
     if (data == nullptr) {
         return;
     }
-    u32 number;
-    std::memcpy(&number, data + 0xc, sizeof(number)); // DataBusPeer.Flags
-    if (((number ^ DarkSwitch) & 0x1ffffff) != 0) {   // above that is how it is connected
-        return;
-    }
     u32 what;
     std::memcpy(&what, event + 8, sizeof(what));
     if (what != SetTrue && what != SetFalse) {
+        return;
+    }
+    const u32 number = NumberOf(data);
+    for (size_t i = 0; i < Options.size(); ++i) {
+        if (number == (Options[i].on & NumberBits)) {
+            DesktopSim01::option(i, what == SetTrue);
+            return;
+        }
+    }
+    if (number != (DarkSwitch & NumberBits)) {
         return;
     }
     DesktopSim01::fade(what == SetTrue);

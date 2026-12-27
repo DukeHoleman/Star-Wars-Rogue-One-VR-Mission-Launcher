@@ -386,12 +386,13 @@ void Module::LoadModuleToMemory(u32& max_tls_index) {
             u8* const room = reinterpret_cast<u8*>(trampoline_vaddr + TrampolineSize - DetourSize);
             if (flat) {
                 LOG_INFO(Core, "Battlefront's lens mask {}, its camera {}, its buttons {}, its "
-                         "pause menu {}, the dark {}",
+                         "pause menu {}, the dark {}, the hangar {}",
                          BattlefrontFlight::RemoveLensMask(base) ? "is off" : "was not found",
                          BattlefrontFlight::WatchView(base, room) ? "is watched" : "was not found",
                          BattlefrontFlight::WatchButtons(base, room) ? "too" : "were not found",
                          BattlefrontFlight::WatchPause(base, room) ? "too" : "was not found",
-                         BattlefrontFlight::WatchDark(base, room) ? "too" : "was not found");
+                         BattlefrontFlight::WatchDark(base, room) ? "too" : "was not found",
+                         BattlefrontFlight::WatchOptions(base, room) ? "too" : "was not found");
             }
             if (BattlefrontFlight::hooks.copy != nullptr) {
                 if (BattlefrontFlight::hooks.flight || flat) {

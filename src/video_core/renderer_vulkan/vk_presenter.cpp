@@ -1312,6 +1312,20 @@ void Presenter::Present(Frame* frame, bool is_reusing_frame, bool is_game_frame)
                         True(pad.buttonsState & Libraries::Pad::OrbisPadButtonDataOffset::R3),
                         sim_io.DeltaTime);
                     DesktopSim01::steer(right_x, right_y);
+                    // In the hangar the D-pad, or the hat, goes from one thing to the next.
+                    using PadButton = Libraries::Pad::OrbisPadButtonDataOffset;
+                    static bool left_held = false;
+                    static bool right_held = false;
+                    const bool left_now = True(pad.buttonsState & PadButton::Left);
+                    const bool right_now = True(pad.buttonsState & PadButton::Right);
+                    if (left_now && !std::exchange(left_held, left_now)) {
+                        DesktopSim01::turnTo(-1);
+                    }
+                    if (right_now && !std::exchange(right_held, right_now)) {
+                        DesktopSim01::turnTo(1);
+                    }
+                    left_held = left_now;
+                    right_held = right_now;
                 }
                 if (vr_sim && !flat && ImGui::IsKeyPressed(ImGuiKey_F8, false)) {
                     eye_mode = (eye_mode + 1) % 3;

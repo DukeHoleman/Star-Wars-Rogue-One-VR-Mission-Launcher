@@ -1,4 +1,5 @@
 #pragma once
+#include <array>
 #include <algorithm>
 #include <atomic>
 #include <mutex>
@@ -46,14 +47,16 @@ inline bool locked() {
     return sticks_look && by_mouse && ((dark && within(dark_from, DarkAtMost)) || within(light_from, LightAgain) ||
                            turnWaits());
 }
+inline Clock04::time_point view_moved{};
+inline float to_yaw04 = 0.f, to_pitch04 = 0.f; // where it goes: the front, or something to choose
 inline void ease04(Clock04::time_point now) {
     if (!returning04) return;
     float t = std::chrono::duration<float>(now-release04).count();
     if (t <= 0.25f) return;
     t = std::clamp((t-0.25f)/takes04,0.f,1.f);
     const float weight = 1.f-t*t*(3.f-2.f*t);
-    current.yaw = yaw04*weight;
-    current.pitch = pitch04*weight;
+    current.yaw = to_yaw04 + (yaw04-to_yaw04)*weight;
+    current.pitch = to_pitch04 + (pitch04-to_pitch04)*weight;
     if(t>=1.f) returning04=false;
 }
 // In flight the head turns a little to the side the player steers to, and looks up a little when he
@@ -131,6 +134,9 @@ inline Pose read() {
     }
     ease04(now);
     leanOn(now);
+    static Pose last{};
+    if (current.yaw != last.yaw || current.pitch != last.pitch) view_moved = now;
+    last = current;
     Pose pose = current;
     pose.yaw += lean.yaw;
     pose.pitch = std::clamp(pose.pitch + lean.pitch, -1.48f, 1.48f);
@@ -189,7 +195,54 @@ inline void returnToFront(float wait, float takes = .65f) {
     release04 = Clock04::now() + std::chrono::microseconds(static_cast<int>((wait - .25f) * 1e6f));
     yaw04 = std::remainder(current.yaw, 6.283185307f);
     pitch04 = current.pitch;
+    to_yaw04 = to_pitch04 = 0.f;
     returning04 = true;
+}
+// What there is to choose in the hangar: at each of its places two or three things, which are looked
+// at. The title says which of them count (option) and how far to the side of what the player looks at
+// they are (optionAt).
+struct Option { bool on{}, known{}; float yaw{}, pitch{}; };
+inline std::array<Option, 8> options{};
+inline void option(size_t which, bool on) {
+    std::lock_guard lock(guard);
+    options[which].on = on;
+}
+/// By radians to the left and up. True if it was not known where it is.
+inline bool optionAt(size_t which, float left, float up) {
+    if (!sticks_look || flying || in_menu || turn_due || dark) return false;
+    std::lock_guard lock(guard);
+    auto& o = options[which];
+    // What the title sees is a little behind: it counts once the head has been still for a moment.
+    const bool still = Clock04::now() - view_moved > std::chrono::milliseconds(200);
+    if (!o.on || (!still && (o.known || within(light_from, std::chrono::milliseconds(400))))) return false;
+    o.yaw = std::remainder(current.yaw + left, 6.283185307f);
+    o.pitch = std::clamp(current.pitch + up, -1.48f, 1.48f);
+    return !std::exchange(o.known, true);
+}
+/// To the next thing on the right (1) or left (-1), with a controller or a flight stick. It ends at
+/// the last one, and the sticks look around as before.
+inline bool turnTo(int side) {
+    if (!sticks_look || by_mouse || flying || in_menu || turn_due ||
+        (dark && within(dark_from, DarkAtMost))) return false;
+    std::lock_guard lock(guard);
+    ease04(Clock04::now());
+    const float from = returning04 ? to_yaw04 : std::remainder(current.yaw, 6.283185307f);
+    const Option* next = nullptr;
+    for (const auto& o : options) {
+        const float away = (from - o.yaw) * side;
+        if (o.on && o.known && away > .035f && (!next || away < (from - next->yaw) * side)) next = &o;
+    }
+    if (!next) return false;
+    current.yaw = std::remainder(current.yaw, 6.283185307f);
+    yaw04 = current.yaw;
+    pitch04 = current.pitch;
+    to_yaw04 = next->yaw;
+    to_pitch04 = next->pitch;
+    takes04 = std::clamp(.3f + .2f * std::hypot(to_yaw04 - yaw04, to_pitch04 - pitch04), .35f, .8f);
+    release04 = Clock04::now() - std::chrono::milliseconds(250);
+    returning04 = true;
+    swipe = {};
+    return true;
 }
 /// The mouse turns the head, by radians to the right and down.
 inline void turnBy(float right, float down) {
@@ -294,6 +347,7 @@ inline void fade(bool out) {
     faceFront();
     swipe = {};
     light_from = rightNow();
+    for (auto& o : options) o.known = false; // from another place, or another way in
 }
 /// Back in the menu, or in another one.
 inline void stopFlying() {
