@@ -201,7 +201,7 @@ Roll(const u8* entity, const u8* input, float* torque, const float* forward, u64
     float strength;
     std::memcpy(&action, data + 0x154, sizeof(action));
     std::memcpy(&strength, data + 0x158, sizeof(strength)); // of turning left and right
-    strength *= 1.4f;
+    strength *= 1.82f;
     const float roll = RollOf(input_value(input, action));
     if (!std::isfinite(roll)) {
         return;
