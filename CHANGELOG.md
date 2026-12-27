@@ -21,6 +21,15 @@
 
 - D-pad up, up on the hat, or R on the keyboard brings up the targeting computer in the cockpit, and puts it away again. You no longer have to look at its button. **CONTROLS** changes which button it is. It works in a headset too.
 
+### New: more frames a second
+
+- Choose 60, 72, 80 or 90 FPS in a headset, and 60, 90, 120 or 144 on the desktop. The original runs at 60. Set your headset to the same number of Hz.
+- The mission keeps its speed and its timing. In the busiest battle, even a fast PC drops below 90 at times.
+
+### Fixed: the crackling
+
+- The sound no longer crackles in the big battle. It was not the battle: two clocks drifted apart, and every 5 minutes and 40 seconds the game's sound had to wait for too long.
+
 ### Better in a headset
 
 - The monitor shows one 16:9 picture of what you see instead of both eyes. It takes nothing away from the headset. F8 shows both eyes.
@@ -30,6 +39,7 @@
 
 - Choose the size of the launcher's window under **SET UP**.
 - A box to switch the music on and off.
+- The sounds of its buttons are much quieter.
 
 ### Changed
 

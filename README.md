@@ -21,23 +21,22 @@ This is an unofficial fork. It is not connected to the shadPS4 team, Sony, EA, D
 
 ## State
 
-The whole mission has been played from start to finish in a headset, at a steady 60 fps, on one PC:
+The whole mission has been played from start to finish in a headset on one PC: at a steady 60 fps, and at 90 fps, where the busiest battle dropped to between 70 and 90.
 
 | | |
 |---|---|
 | Processor | AMD Ryzen 9 5900X |
 | Graphics card | NVIDIA GeForce RTX 3080 Ti |
-| Headset | Samsung Odyssey+, Windows Mixed Reality, Meta Quest 2, set to 60 Hz |
+| Headset | Samsung Odyssey+, Windows Mixed Reality, Meta Quest 2 at 60 Hz; Samsung Odyssey+ at 90 Hz |
 | Game | CUSA00640, update 01.12 |
 
-Other graphics cards, headsets, refresh rates and releases of the game are untested.
+Other graphics cards, headsets and releases of the game are untested, and so are 72, 80 and 144 fps.
 
 **Known problems**
 
-- The sound can crackle for a few seconds in one of the busiest fights.
 - Sounds keep to their side of the ship: they do not follow your head yet when you look around.
 - Sounds above and below you are not told apart from those at your height.
-- The headset is kept in step with the game only near 60 Hz (57 to 63).
+- The headset has to refresh as often as the frame rate you choose, or the picture judders.
 
 ## What you need
 
@@ -90,9 +89,9 @@ Your own files are only read, never changed. Everything the launcher makes stays
 
 ## Playing
 
-1. Connect your headset and start its software. Set it to 60 Hz if it can do that.
+1. Connect your headset and start its software. Set it to 60 Hz if it can do that, or choose another frame rate in step 3.
 2. Start the launcher. It says **VR Headset Found** with your headset's name. Without a headset, PLAY stays gray.
-3. Choose a picture size and your player name, and press **PLAY**.
+3. Choose a picture size, a frame rate and your player name, and press **PLAY**.
 
 If you use SteamVR, start it before you press PLAY.
 
@@ -107,13 +106,15 @@ If you use SteamVR, start it before you press PLAY.
 | 2400x2700 | Experimental. Six times the work, and about 1.5 GB more memory |
 | 2880x3240 | Experimental. Nine times the work, and about 3 GB more memory |
 
-This is the size the game really draws, not a picture scaled up afterwards. If the game drops below 60 fps, go down a step.
+This is the size the game really draws, not a picture scaled up afterwards. If the game does not keep up, go down a step or two. If that changes nothing, your processor is the limit: choose a lower frame rate.
+
+**Frame rate:** 60, 72, 80 or 90 in a headset. Set the headset to the same number of Hz. The original runs at 60, and 90 takes a fast processor. The mission itself runs at the same speed whatever you choose.
 
 While you play in the headset, the monitor shows one ordinary 16:9 picture of what you see. It is cut out of the left eye's picture, so it takes nothing away from the headset. F8 shows both eyes instead.
 
 ### On the desktop
 
-Choose **DESKTOP** instead of **VR HEADSET** to play without a headset. The game then draws one ordinary 16:9 picture, without the round edges a headset has, and the list offers the usual sizes from 1280x720 to 3840x2160. The two largest are experimental. Tick **FULLSCREEN** to start without a window; F11 switches while you play.
+Choose **DESKTOP** instead of **VR HEADSET** to play without a headset. The game then draws one ordinary 16:9 picture, without the round edges a headset has, and the list offers the usual sizes from 1280x720 to 3840x2160. The two largest are experimental. Tick **FULLSCREEN** to start without a window; F11 switches while you play. The frame rate can be 60, 90, 120 or 144; your monitor has to refresh at least that often to show it all.
 
 In the hangar you choose things by looking at them: turn your head with either stick or the mouse. With a controller or a flight stick, left and right on the D-pad or the hat go from one to the next. R3, or F on the keyboard, faces the front again. Once you fly, the sticks only fly.
 
@@ -200,6 +201,7 @@ These apply only to CUSA00640. The launcher always uses these. If you start the 
 | `SHADPS4_VR_FOLLOW_DISPLAY` | `0` | The simulated headset keeps its own time |
 | `SHADPS4_VR_FLAT` | `1` | Without a headset: one ordinary picture on the monitor; `0` shows both eyes |
 | `SHADPS4_VR_FLAT_SIZE` | | Size of that picture, such as `1920x1080`. The launcher sets it |
+| `SHADPS4_VR_FPS` | `60` | Frames a second, 60 to 144. A headset has to refresh as often. The launcher sets it |
 | Readbacks | Precise | Used if they are off in the emulator's settings |
 
 ## How the launcher works
@@ -231,7 +233,7 @@ The tools of version 1.0 for shadPS4 QtLauncher are still in `tools` and `patche
 The repository starts from the official tag `v.0.21.0` and keeps its history. On top of it come:
 
 1. **PlayStation VR support**, largely from AstroQuest: headset, tracking, camera and social screen, and the OpenXR host.
-2. **The Battlefront mission:** the simulated headset, a fix for black flicker, bounds on copies between pictures of different sizes, keeping the game, the display and the headset to the same 60 Hz, 3D sound that plays, and the settings above.
+2. **The Battlefront mission:** the simulated headset, a fix for black flicker, bounds on copies between pictures of different sizes, keeping the game, the display and the headset in step at the frame rate you choose, 3D sound that plays, and the settings above.
 3. **Picture sizes and stability:** the memory the largest sizes need, and a fix for a crash in the options menu.
 4. **The launcher**, and what it needs from the emulator: the small copy, closing after the mission, finding the headset, and playing with a flight stick.
 
