@@ -176,7 +176,8 @@ namespace RogueOneVr
     class StickSettings
     {
         public const string Hotas = "Default (T.Flight Hotas 4)", Standard = "Standard";
-        public bool On, GamepadNoDeadZone, Roll;
+        public bool On, Keyboard, GamepadNoDeadZone, Roll, MouseReversed;
+        public int MouseSpeed = 100;   // percent
         public string Device = "", Profile = Standard;
         public readonly PadSettings Pad = new PadSettings();
         public readonly Dictionary<string, string> Map = new Dictionary<string, string>();
@@ -226,6 +227,9 @@ namespace RogueOneVr
                 else if (k == "device") Device = v;
                 else if (k == "profile") Profile = v.StartsWith("Duke's Default") ? Hotas : v;   // as it was called at first
                 else if (k.StartsWith("pad_")) Pad.Take(k, v);
+                else if (k == "keyboard") Keyboard = v == "1";
+                else if (k == "mouse_speed") { int n; if (int.TryParse(v, out n) && n >= 10 && n <= 500) MouseSpeed = n; }
+                else if (k == "mouse_reverse") MouseReversed = v == "1";
                 else if (k == "roll") Roll = v == "1";
                 else if (k == "gamepad_no_dead_zone") GamepadNoDeadZone = v == "1";
                 else if (Map.ContainsKey(k)) Map[k] = v;
@@ -252,7 +256,7 @@ namespace RogueOneVr
         public void Save()
         {
             Directory.CreateDirectory(Places.User);
-            File.WriteAllText(PathOf, "on=" + (On ? "1" : "0") + "\r\ndevice=" + Device + "\r\nprofile=" + Profile + "\r\ngamepad_no_dead_zone=" + (GamepadNoDeadZone ? "1" : "0") + "\r\nroll=" + (Roll ? "1" : "0") + "\r\npad_profile=" + Pad.Profile + "\r\n" + Pad.Controls() + Controls(), new UTF8Encoding(false));
+            File.WriteAllText(PathOf, "on=" + (On ? "1" : "0") + "\r\nkeyboard=" + (Keyboard && !On ? "1" : "0") + "\r\nmouse_speed=" + MouseSpeed + "\r\nmouse_reverse=" + (MouseReversed ? "1" : "0") + "\r\ndevice=" + Device + "\r\nprofile=" + Profile + "\r\ngamepad_no_dead_zone=" + (GamepadNoDeadZone ? "1" : "0") + "\r\nroll=" + (Roll ? "1" : "0") + "\r\npad_profile=" + Pad.Profile + "\r\n" + Pad.Controls() + Controls(), new UTF8Encoding(false));
         }
 
         /// <summary>Another device than before: its own profile, unless the player chose one he made.</summary>
@@ -514,8 +518,10 @@ namespace RogueOneVr
         readonly Entry name = new Entry("Name of the profile", 10.5f);
         readonly Label profileTitle;
         bool naming;
-        readonly Either which = new Either("Play with", "CONTROLLER", "FLIGHT STICK");
-        readonly Card moves = new Card(), presses = new Card(), sticks = new Card(), pad = new Card();
+        readonly Either which = new Either("Play with", "CONTROLLER", "FLIGHT STICK", "KEYBOARD + MOUSE");
+        readonly Card moves = new Card(), presses = new Card(), sticks = new Card(), pad = new Card(), keys = new Card(), mouse = new Card();
+        Choice speed;
+        Push turned;
         readonly Dictionary<string, Choice> padAxis = new Dictionary<string, Choice>();
         readonly Dictionary<string, Push> padTurn = new Dictionary<string, Push>();
         Label padRoll;
@@ -534,6 +540,10 @@ namespace RogueOneVr
 
         const string Own = "Choose which stick does what. Choosing one that is in use swaps the two.";
 
+        const string Fixed2 = "A click or a key takes over from a gamepad or a flight stick, and using one of those takes over again.";
+
+        string Usual { get { return set.On ? Free : set.Keyboard ? Fixed2 : Own; } }
+
         // The gamepad and the flight stick each have profiles of their own.
         string ProfileNow { get { return set.On ? set.Profile : set.Pad.Profile; } }
         bool FixedNow { get { return set.On ? set.Fixed : set.Pad.Fixed; } }
@@ -550,10 +560,13 @@ namespace RogueOneVr
             {
                 if (opening) return;
                 set.On = which.Index == 1;
+                set.Keyboard = which.Index == 2;
                 Stop();
                 Save();
             };
+            which.Font = Look.Make(9.5f, FontStyle.Bold);
             MakePad();
+            MakeKeys();
             moves.SetBounds(40, 92, 440, 372);
             presses.SetBounds(492, 92, 468, 372);
             int y = 12;
@@ -642,7 +655,7 @@ namespace RogueOneVr
                 Stop();
                 Save();
             };
-            Controls.AddRange(new Control[] { big, under, which, moves, presses, sticks, pad, tell, done, middle, roll, profileTitle, profile, name, keep, drop, other });
+            Controls.AddRange(new Control[] { big, under, which, moves, presses, sticks, pad, keys, mouse, tell, done, middle, roll, profileTitle, profile, name, keep, drop, other });
             clock.Interval = 33;
             clock.Tick += delegate { Tick(); };
             Visible = false;
@@ -652,7 +665,7 @@ namespace RogueOneVr
         void Explain(Push p, string words)
         {
             p.MouseEnter += delegate { if (waiting == null && !naming) tell.Text = words; };
-            p.MouseLeave += delegate { if (waiting == null && !naming) tell.Text = set.On ? Free : Own; };
+            p.MouseLeave += delegate { if (waiting == null && !naming) tell.Text = Usual; };
         }
 
         void Keep()
@@ -715,6 +728,45 @@ namespace RogueOneVr
                 pad.Controls.Add(what);
                 pad.Controls.Add(key);
             }
+        }
+
+        static void Lines(Card card, int step, int left, params string[] lines)
+        {
+            for (int i = 0; i < lines.Length; i++)
+            {
+                int eq = lines[i].IndexOf('='), top = 14 + i * step;
+                Label what = Look.Label(lines[i].Substring(0, eq), 10.5f, FontStyle.Bold, Look.Text), key = Look.Label(lines[i].Substring(eq + 1), 10f, FontStyle.Regular, Look.Gold);
+                what.SetBounds(18, top, left - 22, 28);
+                key.SetBounds(left, top, card.Width - left - 8, 28);
+                card.Controls.Add(what);
+                card.Controls.Add(key);
+            }
+        }
+
+        /// <summary>Keyboard and mouse, see src/input/keyboard_mouse.h.</summary>
+        void MakeKeys()
+        {
+            keys.SetBounds(40, 92, 440, 372);
+            Lines(keys, 39, 190, "Aim=Mouse", "Fire=Left mouse button", "Soft Lock=Right mouse button (hold)", "Energy Distribution=W  faster,  S  slower",
+                "Roll=A  and  D", "Shield=Q", "Missile=E, or middle mouse button", "Boost=SPACE", "Auto Level=F (hold 1.5 s: on, press: off)");
+            mouse.SetBounds(492, 92, 468, 372);
+            Lines(mouse, 39, 190, "Look (in the hangar)=Mouse", "Select=Left mouse button, or ENTER", "Back=Right mouse button, or BACKSPACE", "Options Menu=ESC", "D-Pad=Arrow keys", "Free the mouse=TAB  (click in the game to go on)");
+            Label fast = Look.Label("Mouse speed", 10.5f, FontStyle.Bold, Look.Text);
+            fast.SetBounds(18, 273, 160, 24);
+            List<Item> all = new List<Item>();
+            foreach (int n in new[] { 25, 50, 75, 100, 125, 150, 200, 300 }) all.Add(new Item(n.ToString(), n + "%", n == 100 ? "Usual" : ""));
+            speed = new Choice("Mouse speed", all.ToArray());
+            speed.Font = Look.Make(9f, FontStyle.Bold);
+            speed.SetBounds(190, 268, 152, 34);
+            speed.Chosen2 = delegate { set.MouseSpeed = int.Parse(speed.Value); Save(); };
+            Label way = Look.Label("Up and down", 10.5f, FontStyle.Bold, Look.Text);
+            way.SetBounds(18, 321, 160, 24);
+            turned = new Push("", Kind.Normal);
+            turned.Font = Look.Make(8f, FontStyle.Bold);
+            turned.SetBounds(190, 316, 152, 34);
+            turned.Click += delegate { set.MouseReversed = !set.MouseReversed; Save(); };
+            Explain(turned, "For steering. As it is, the mouse works like a stick: pull it toward you for what pulling the stick back does.");
+            mouse.Controls.AddRange(new Control[] { fast, speed, way, turned });
         }
 
         int PadRow(int y, string key, string title)
@@ -785,8 +837,9 @@ namespace RogueOneVr
             Look2();
             if (device != null && set.Device != device.Key) set.For(device.Key);
             if (stick) set.On = true;
+            if (set.On) set.Keyboard = false;
             opening = true;
-            which.Index = set.On ? 1 : 0;
+            which.Index = set.On ? 1 : set.Keyboard ? 2 : 0;
             opening = false;
             Stop();
             if (stick) Save(); else ShowAll();
@@ -817,7 +870,7 @@ namespace RogueOneVr
 
         void Name2()
         {
-            under.Text = !set.On ? "The gamepad connected to this PC plays." :
+            under.Text = set.Keyboard ? "Only for DESKTOP. In a headset, use one of the others." : !set.On ? "The gamepad connected to this PC plays." :
                 device == null ? "No flight stick is connected. Plug it in, with its switch on PC." :
                 device.Name;
         }
@@ -825,16 +878,20 @@ namespace RogueOneVr
         void ShowAll()
         {
             moves.Visible = presses.Visible = set.On;
-            profile.Visible = !naming;
+            profile.Visible = !naming && !set.Keyboard;
+            profileTitle.Visible = keep.Visible = !set.Keyboard;
+            keys.Visible = mouse.Visible = set.Keyboard;
+            speed.Value = set.MouseSpeed.ToString();
+            turned.Text = set.MouseReversed ? "REVERSED" : "REVERSE";
             name.Visible = naming;
-            drop.Visible = naming || !FixedNow;
+            drop.Visible = !set.Keyboard && (naming || !FixedNow);
             drop.Text = naming ? "CANCEL" : "DELETE";
             middle.Text = set.GamepadNoDeadZone ? "NO DEAD ZONE: ON" : "NO DEAD ZONE: OFF";
             List<string> all = ProfilesNow();
             bool changed = set.On ? set.Differs() : set.Pad.Differs();
             profileTitle.Text = changed ? "PROFILE (CHANGED, NOT SAVED)" : "PROFILE";
             profile.Fill(all.ConvertAll(delegate(string p) { return new Item(p, p, ""); }).ToArray(), Math.Max(0, all.IndexOf(ProfileNow)));
-            sticks.Visible = pad.Visible = middle.Visible = !set.On;
+            sticks.Visible = pad.Visible = middle.Visible = !set.On && !set.Keyboard;
             foreach (string k in PadSettings.Keys)
             {
                 padAxis[k].Value = set.Pad.Map[k].Substring(0, 2);
@@ -843,7 +900,7 @@ namespace RogueOneVr
             padRoll.Text = set.Roll ? "Roll" : "Roll (off)";
             level.Value = set.Pad.Level;
             roll.Text = set.Roll ? "ROLL: ON" : "ROLL: OFF";
-            roll.Left = set.On ? middle.Left : middle.Right + (middle.Left - done.Right);
+            roll.Left = set.On || set.Keyboard ? middle.Left : middle.Right + (middle.Left - done.Right);
             other.Visible = set.On && devices.Count > 1;
             Name2();
             foreach (StickRow r in rows) if (r.Turn != null) r.Turn.Text = set.Map[r.Key].EndsWith("-") ? "REVERSED" : "REVERSE";
@@ -868,7 +925,7 @@ namespace RogueOneVr
             bool was = waiting != null || naming;
             waiting = null;
             naming = false;
-            tell.Text = set.On ? Free : Own;
+            tell.Text = Usual;
             tell.ForeColor = Look.Dim;
             ShowAll();
             return was;

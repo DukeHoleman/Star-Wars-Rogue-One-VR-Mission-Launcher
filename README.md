@@ -113,7 +113,7 @@ This is the size the game really draws, not a picture scaled up afterwards. If t
 
 Choose **DESKTOP** instead of **VR HEADSET** to play without a headset. The game then draws one ordinary 16:9 picture, without the round edges a headset has, and the list offers the usual sizes from 1280x720 to 3840x2160. The two largest are experimental. Tick **FULLSCREEN** to start without a window; F11 switches while you play.
 
-In the hangar you choose things by looking at them: turn your head with either stick. R3 faces the front again. Once you fly, the sticks only fly.
+In the hangar you choose things by looking at them: turn your head with either stick or the mouse. R3, or F on the keyboard, faces the front again. Once you fly, the sticks only fly.
 
 How much you see is set by `fov` in `user\desktop.ini`, which is made the first time you play this way: 90 degrees from top to bottom, 40 to 100. In the same file, `head` is how much your head turns while you steer, in percent: 100 is the usual, 0 keeps it still, 200 is twice as much.
 
@@ -140,6 +140,26 @@ Rolling only works with **ROLL** switched on, see below. The sticks change place
 **ROLL** (also under **CONTROLS**, for the gamepad and the flight stick) lets you roll the X-wing with the left stick sideways, or by twisting a flight stick. The original mission has the input for it but never uses it. The further you go, the faster it rolls, and when you let go it stays as it is. The original always pulls the ship back to level: switched off, it does so again. It is off at first: rolling in VR can make you feel sick.
 
 **Auto Level** works while **ROLL** is on. Hold its button for 1.5 seconds and the X-wing comes back to level and stays there. Press it once, or roll further than 45 degrees, and it is off again. The button is R3, or button 10 on the T.Flight Hotas 4, and can be changed under **CONTROLS**.
+
+### Keyboard and mouse
+
+Only for **DESKTOP**. They work as soon as you click in the game or press one of these keys, and a gamepad or flight stick takes over again when you use it. To have them play from the start, press **CONTROLS** and choose **KEYBOARD + MOUSE**. Mouse speed and up and down reversed are set there too.
+
+| | |
+|---|---|
+| Mouse | Aim. In the hangar: look around |
+| Left mouse button | Fire. In the hangar: select |
+| Right mouse button | Soft Lock (hold). In the hangar: back |
+| W / S | Energy Distribution: faster / slower |
+| A / D | Roll |
+| Q | Shield |
+| E, or middle mouse button | Missile |
+| Space | Boost |
+| F | Auto Level (hold) |
+| Enter / Backspace | Select / back |
+| Esc | Options menu |
+| Arrow keys | D-pad |
+| Tab | Free the mouse. Click in the game to go on |
 
 ### Flight stick
 

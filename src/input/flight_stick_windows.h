@@ -26,6 +26,8 @@
 #include "core/battlefront_flight.h"
 #include "input/controller.h"
 #include "input/flight_stick.h"
+#include "input/keyboard_mouse.h"
+#include "input/pad_send.h"
 #include "input/pad_source.h"
 
 #pragma comment(lib, "winmm.lib")
@@ -85,32 +87,6 @@ inline bool Read(const Device& device, Reading& reading) {
     return true;
 }
 
-inline void Send(GameController& controller, const PadState& state, const PadState& sent,
-                 bool all) {
-    using Buttons = Libraries::Pad::OrbisPadButtonDataOffset;
-    static constexpr std::array<Buttons, PadCount> buttons{
-        Buttons::None,     Buttons::None,    Buttons::None,     Buttons::None,
-        Buttons::L2,       Buttons::R2,      Buttons::L1,       Buttons::R1,
-        Buttons::L3,       Buttons::R3,      Buttons::Cross,    Buttons::Circle,
-        Buttons::Square,   Buttons::Triangle, Buttons::Up,      Buttons::Right,
-        Buttons::Down,     Buttons::Left,    Buttons::Options,  Buttons::TouchPad};
-    for (size_t i = 0; i < PadCount; ++i) {
-        // (Everything again would also let go of what a gamepad holds: only what is not at rest.)
-        if (state[i] == sent[i] && !(all && state[i] != (i < PadAxes ? 128 : 0))) {
-            continue;
-        }
-        if (i < PadAxes) {
-            controller.Axis(static_cast<Axis>(i), state[i], false);
-        } else if (static_cast<Pad>(i) == Pad::L2) {
-            controller.Axis(Axis::TriggerLeft, state[i], false);
-        } else if (static_cast<Pad>(i) == Pad::R2) {
-            controller.Axis(Axis::TriggerRight, state[i], false);
-        } else {
-            controller.Button(buttons[i], state[i] != 0);
-        }
-    }
-}
-
 inline void Run(Settings settings) {
     using namespace std::chrono_literals;
     Common::SetCurrentThreadName("shadPS4:FlightStick");
@@ -136,7 +112,7 @@ inline void Run(Settings settings) {
             Send(*(*Common::Singleton<GameControllers>::Instance())[0], AtRest(), shared.sent,
                  false);
             shared.sent = AtRest();
-            LOG_INFO(Input, "The gamepad was used: it plays");
+            LOG_INFO(Input, "Something else was used: the flight stick waits");
         }
     };
     int failures = 0;
@@ -231,6 +207,7 @@ inline void Start(std::string_view title) {
         gamepad_axes[i] = settings.gamepad_axes[i];
     }
     gamepad_level = settings.gamepad_level;
+    KeyboardMouse::player.Choose({settings.mouse_speed, settings.mouse_reversed});
     // (Also while the gamepad is chosen: whichever is used plays.)
     const bool stick = settings.vendor != 0;
     if (stick) {
@@ -250,6 +227,7 @@ inline void Start(std::string_view title) {
                 (stick && (settings.no_dead_zone || settings.direct_throttle))};
         SetPlayer(settings, false);
     }
+    keyboard_begins = settings.keyboard && !settings.on;
     if (stick) {
         std::thread{Run, settings}.detach();
     }

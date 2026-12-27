@@ -83,6 +83,8 @@ public:
 private:
     void OnResize();
     void OnKeyboardMouseInput(const SDL_Event* event);
+    void TakeKeyboardMouse();
+    bool OnKeyboardMousePlay(const SDL_Event& event);
     void OnGamepadEvent(const SDL_Event* event);
 
 private:

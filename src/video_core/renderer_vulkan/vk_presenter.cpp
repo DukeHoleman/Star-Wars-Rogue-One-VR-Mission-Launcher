@@ -1144,8 +1144,11 @@ void Presenter::Present(Frame* frame, bool is_reusing_frame, bool is_game_frame)
                 static int eye_mode = 0;
                 const auto& sim_io = ImGui::GetIO();
                 if (vr_sim && !sim_io.WantTextInput && !sim_io.AppFocusLost) {
-                    const bool dragging = ImGui::IsMouseDown(ImGuiMouseButton_Right);
-                    const auto held = [](ImGuiKey key) { return int(ImGui::IsKeyDown(key)); };
+                    // (Shown flat, keyboard and mouse play the game: see input/keyboard_mouse.h.)
+                    const bool dragging = !flat && ImGui::IsMouseDown(ImGuiMouseButton_Right);
+                    const auto held = [flat](ImGuiKey key) {
+                        return int(!flat && ImGui::IsKeyDown(key));
+                    };
                     DesktopSim01::update(ImGui::IsKeyPressed(ImGuiKey_Home, false),
                                          dragging ? sim_io.MouseDelta.x : 0.f,
                                          dragging ? sim_io.MouseDelta.y : 0.f, sim_io.DeltaTime,

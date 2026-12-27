@@ -137,6 +137,15 @@ inline void returnToFront(float wait) {
     pitch04 = current.pitch;
     returning04 = true;
 }
+/// The mouse turns the head, by radians to the right and down.
+inline void lookBy(float right, float down) {
+    if (!looking() || (right == 0.f && down == 0.f)) return;
+    std::lock_guard lock(guard);
+    ease04(Clock04::now());
+    returning04 = false;
+    current.yaw = std::remainder(current.yaw - right, 6.283185307f);
+    current.pitch = std::clamp(current.pitch - down, -1.48f, 1.48f);
+}
 /// The ship moves: from now on the sticks are for flying, and the head faces the front.
 inline void startFlying() {
     if (flying.exchange(true) || !sticks_look) return;

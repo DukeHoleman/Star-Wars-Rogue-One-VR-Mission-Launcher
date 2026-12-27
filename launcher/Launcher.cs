@@ -495,7 +495,7 @@ namespace RogueOneVr
             {
                 say = "A normal flat picture on your desktop";
                 color = Look.Good;
-                help = "In the hangar, look around with either stick.\nR3 faces the front again.";
+                help = "In the hangar, look around with a stick or the mouse.\nR3 faces the front again.";
             }
             sizeLabel.Text = InVr ? "RESOLUTION FOR EACH EYE" : "RESOLUTION";
             size.Visible = InVr;

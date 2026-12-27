@@ -1,9 +1,14 @@
 // SPDX-FileCopyrightText: Copyright 2024-2026 shadPS4 Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include <chrono>
+#include <optional>
+#include <utility>
+
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_hints.h>
 #include <SDL3/SDL_init.h>
+#include <SDL3/SDL_mouse.h>
 #include <SDL3/SDL_properties.h>
 #include <SDL3/SDL_timer.h>
 #include <SDL3/SDL_video.h>
@@ -21,6 +26,8 @@
 #include "core/vr/desktop_sim.h"
 #include "core/vr/vr_runtime.h"
 #include "input/flight_stick.h"
+#include "input/keyboard_mouse.h"
+#include "input/pad_send.h"
 #include "input/pad_source.h"
 #include "input/scripted_input.h"
 #include "core/libraries/kernel/time.h"
@@ -92,6 +99,113 @@ static Uint32 SDLCALL PollController(void* userdata, SDL_TimerID timer_id, Uint3
     controller->PollState();
     return interval;
 }
+
+namespace {
+namespace Km = Input::KeyboardMouse;
+
+double SteadySeconds() {
+    return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch())
+        .count();
+}
+
+/// Keyboard and mouse only play what is shown flat on the monitor: in a headset nobody sees them.
+bool ShownFlat() {
+    return Core::Vr::Runtime::Instance().GetConfig().flat;
+}
+
+std::optional<Km::Do> KeyDoes(SDL_Scancode key) {
+    using Km::Do;
+    // (By their place, whatever is printed on them.)
+    switch (key) {
+    case SDL_SCANCODE_W:
+        return Do::Faster;
+    case SDL_SCANCODE_S:
+        return Do::Slower;
+    case SDL_SCANCODE_A:
+        return Do::RollLeft;
+    case SDL_SCANCODE_D:
+        return Do::RollRight;
+    case SDL_SCANCODE_Q:
+        return Do::Shield;
+    case SDL_SCANCODE_E:
+        return Do::Missile;
+    case SDL_SCANCODE_SPACE:
+        return Do::Boost;
+    case SDL_SCANCODE_F:
+        return Do::Level;
+    case SDL_SCANCODE_RETURN:
+    case SDL_SCANCODE_KP_ENTER:
+        return Do::Select;
+    case SDL_SCANCODE_BACKSPACE:
+        return Do::Back;
+    case SDL_SCANCODE_ESCAPE:
+        return Do::Options;
+    case SDL_SCANCODE_UP:
+        return Do::Up;
+    case SDL_SCANCODE_DOWN:
+        return Do::Down;
+    case SDL_SCANCODE_LEFT:
+        return Do::Left;
+    case SDL_SCANCODE_RIGHT:
+        return Do::Right;
+    case SDL_SCANCODE_T:
+        return Do::Touchpad;
+    case SDL_SCANCODE_C:
+        return Do::Square;
+    default:
+        return std::nullopt;
+    }
+}
+
+std::optional<Km::Do> ButtonDoes(u8 button) {
+    switch (button) {
+    case SDL_BUTTON_LEFT:
+        return Km::Do::Fire;
+    case SDL_BUTTON_RIGHT:
+        return Km::Do::Lock;
+    case SDL_BUTTON_MIDDLE:
+        return Km::Do::Missile;
+    default:
+        return std::nullopt;
+    }
+}
+
+/// Every few milliseconds, on a thread of SDL's own
+Uint32 SDLCALL PlayKeyboardMouse(void* userdata, SDL_TimerID, Uint32 interval) {
+    using namespace Input::FlightStick;
+    auto* const controller = static_cast<Input::GameController*>(userdata);
+    static PadState sent = AtRest();
+    static double before = SteadySeconds();
+    const double now = SteadySeconds();
+    const float dt = static_cast<float>(now - std::exchange(before, now));
+    if (Km::plays && stick_plays) {
+        Km::plays = false; // the flight stick was used
+    }
+    if (!Km::plays) {
+        if (sent != AtRest()) {
+            Km::player.LetGo();
+            auto_level.Button(AutoLevel::Source::Keyboard, false, now);
+            Send(*controller, AtRest(), sent, false);
+            sent = AtRest();
+        }
+        return interval;
+    }
+    if (controller->user_id == Libraries::UserService::ORBIS_USER_SERVICE_USER_ID_INVALID) {
+        return interval; // nobody plays yet
+    }
+    const float ignored =
+        std::min(static_cast<float>(dead_zone[0]), static_cast<float>(dead_zone[2]));
+    const Km::Played played = Km::player.Play(dt, DesktopSim01::flying, ignored);
+    DesktopSim01::lookBy(played.look_x, played.look_y);
+    if (!controller->ReadState().connected) {
+        controller->ConnectController(nullptr);
+    }
+    Send(*controller, played.state, sent, false);
+    sent = played.state;
+    auto_level.Button(AutoLevel::Source::Keyboard, played.level, now);
+    return interval;
+}
+} // namespace
 
 static Uint32 SDLCALL PollControllerLightColour(void* userdata, SDL_TimerID timer_id,
                                                 Uint32 interval) {
@@ -231,8 +345,26 @@ void WindowSDL::WaitEvent() {
          SDL_GetGamepadFromID(event.gtouchpad.which) == controllers[0]->m_sdl_gamepad)) {
         DesktopSim01::stopSwipe();
     }
+    if (OnKeyboardMousePlay(event)) {
+        return;
+    }
     if (ImGui::Core::ProcessEvent(&event)) {
         return;
+    }
+    if (ShownFlat() && !Km::plays && SDL_GetKeyboardFocus() == window) {
+        // The first click or key takes over. (A click does nothing else: it may be a window that
+        // was only brought to the front.)
+        const auto key = event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat &&
+                                 (event.key.mod & (SDL_KMOD_CTRL | SDL_KMOD_ALT | SDL_KMOD_GUI)) == 0
+                             ? KeyDoes(event.key.scancode)
+                             : std::nullopt;
+        if (key || event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
+            TakeKeyboardMouse();
+            if (key) {
+                Km::player.Key(*key, true, DesktopSim01::flying);
+            }
+            return;
+        }
     }
 
     switch (event.type) {
@@ -357,10 +489,82 @@ void WindowSDL::WaitEvent() {
     }
 }
 
+void WindowSDL::TakeKeyboardMouse() {
+    if (const auto stick = Input::FlightStick::gamepad_used.load(); stick != nullptr) {
+        stick(); // it waits until it is used again
+    }
+    Input::FirstPadSource().GamepadUsed(SteadySeconds());
+    controllers[0]->SetHeadsetPlays(false);
+    Km::player.LetGo();
+    Km::plays = true;
+    SDL_SetWindowRelativeMouseMode(window, true);
+    LOG_INFO(Input, "Keyboard and mouse play");
+}
+
+/// Whether the event was for the game and is done with.
+bool WindowSDL::OnKeyboardMousePlay(const SDL_Event& event) {
+    if (!ShownFlat()) {
+        return false;
+    }
+    if (Input::FlightStick::keyboard_begins && SDL_GetKeyboardFocus() == window) {
+        Input::FlightStick::keyboard_begins = false;
+        TakeKeyboardMouse();
+    }
+    static bool taken = false; // the mouse, as this thread last left it
+    if (taken && !Km::plays) {
+        SDL_SetWindowRelativeMouseMode(window, false);
+    }
+    taken = Km::plays;
+    if (!taken) {
+        return false;
+    }
+    const bool flying = DesktopSim01::flying;
+    switch (event.type) {
+    case SDL_EVENT_WINDOW_FOCUS_LOST:
+        Km::player.LetGo();
+        return false;
+    case SDL_EVENT_MOUSE_MOTION:
+        Km::player.Move(event.motion.xrel, event.motion.yrel);
+        return true;
+    case SDL_EVENT_MOUSE_BUTTON_DOWN:
+    case SDL_EVENT_MOUSE_BUTTON_UP:
+        if (const auto what = ButtonDoes(event.button.button)) {
+            Km::player.Key(*what, event.button.down, flying);
+        }
+        return true;
+    case SDL_EVENT_KEY_DOWN:
+    case SDL_EVENT_KEY_UP: {
+        const auto key = event.key.scancode;
+        if (event.key.down && (key == SDL_SCANCODE_TAB || key == SDL_SCANCODE_F3 ||
+                               key == SDL_SCANCODE_END)) {
+            // The mouse is wanted elsewhere. (F3 and End are for the emulator's own windows.)
+            Km::plays = false;
+            return key == SDL_SCANCODE_TAB;
+        }
+        const auto what = KeyDoes(key);
+        if (!what) {
+            // The rest is the emulator's, but no letter is a button of the gamepad's now.
+            return key >= SDL_SCANCODE_A && key <= SDL_SCANCODE_0;
+        }
+        // (With Alt or Ctrl it is not for the game. Letting go always is.)
+        if (event.key.down && (event.key.mod & (SDL_KMOD_CTRL | SDL_KMOD_ALT)) != 0) {
+            return false;
+        }
+        if (!event.key.repeat) {
+            Km::player.Key(*what, event.key.down, flying);
+        }
+        return true;
+    }
+    default:
+        return false;
+    }
+}
+
 void WindowSDL::InitTimers() {
     for (int i = 0; i < 4; ++i) {
         SDL_AddTimer(4, &PollController, controllers[i]);
     }
+    SDL_AddTimer(4, &PlayKeyboardMouse, controllers[0]);
     SDL_AddTimer(33, Input::MousePolling, (void*)controllers[0]);
 }
 
@@ -479,6 +683,15 @@ void WindowSDL::OnGamepadEvent(const SDL_Event* event) {
              SDL_GetGamepadProduct(first->m_sdl_gamepad)) !=
                 Input::FlightStick::device_id.load()) {
             stick();
+        }
+        if (Km::plays && first->m_sdl_gamepad != nullptr &&
+            SDL_GetGamepadFromID(which) == first->m_sdl_gamepad) {
+            if (used) {
+                Km::plays = false;
+                LOG_INFO(Input, "The gamepad was used: it plays, and no longer the keyboard");
+            } else if (event->type == SDL_EVENT_GAMEPAD_AXIS_MOTION) {
+                return; // a stick at rest is never quite still
+            }
         }
         if (used && first->m_sdl_gamepad != nullptr &&
             SDL_GetGamepadFromID(which) == first->m_sdl_gamepad) {

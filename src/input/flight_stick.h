@@ -12,6 +12,7 @@
 //   pad_left_x=RX+           the game's stick from the gamepad's: LX LY RX RY, + or - as below
 //   pad_level=r3             the gamepad's button for AutoLevel. The flight stick's is r3
 //   roll=1                   Battlefront's X-wing rolls with the left stick sideways, for both
+//   keyboard=1, mouse_speed=100, mouse_reverse=0   see keyboard_mouse.h
 //   no_dead_zone=1            begin where the title begins to listen
 //   direct_throttle=1         left_y sets the engine and is no stick
 //   r2=B1                     a button, counted from 1, or the hat: HU HR HD HL
@@ -45,6 +46,9 @@ inline std::atomic<float> energy{-1.0f};
 /// gamepad's side calls this with each use of it, before its own input is passed on.
 inline std::atomic<void (*)()> gamepad_used{nullptr};
 
+/// The player chose keyboard and mouse: they play from the start (see keyboard_mouse.h).
+inline std::atomic_bool keyboard_begins{false};
+
 /// Vendor and product of the flight stick, in case it passes for a gamepad too.
 inline std::atomic<u32> device_id{0};
 
@@ -73,7 +77,7 @@ public:
     static constexpr double HoldSeconds = 1.5;
     static constexpr float OffDegrees = 45.0f;
 
-    enum class Source : u8 { FlightStick = 1, Gamepad = 2 };
+    enum class Source : u8 { FlightStick = 1, Gamepad = 2, Keyboard = 4 };
 
     /// May be told the same again and again. Times are in seconds of any one steady clock.
     void Button(Source source, bool down, double now) {
@@ -173,6 +177,9 @@ struct Settings {
     /// For each of the gamepad's stick axes the one that the title gets, see GamepadAxis.
     std::array<u8, 4> gamepad_axes{0, 1, 2, 3};
     bool direct_throttle{};
+    bool keyboard{};
+    float mouse_speed{1.0f};
+    bool mouse_reversed{};
     std::array<Source, PadCount> sources{};
 };
 
@@ -250,6 +257,18 @@ inline Settings ParseSettings(std::istream& in) {
             settings.gamepad_no_dead_zone = value == "1";
         } else if (key == "roll") {
             settings.roll = value == "1";
+        } else if (key == "keyboard") {
+            settings.keyboard = value == "1";
+        } else if (key == "mouse_reverse") {
+            settings.mouse_reversed = value == "1";
+        } else if (key == "mouse_speed") {
+            int percent = 0;
+            for (const char c : value) {
+                percent = c >= '0' && c <= '9' && percent <= 1000 ? percent * 10 + (c - '0') : 0;
+            }
+            if (percent >= 10 && percent <= 500) {
+                settings.mouse_speed = static_cast<float>(percent) / 100.0f;
+            }
         } else if (key == "direct_throttle") {
             settings.direct_throttle = value == "1";
         } else if (key == "device" && value.size() == 9 && value[4] == ':') {
