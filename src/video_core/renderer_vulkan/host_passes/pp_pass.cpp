@@ -298,7 +298,8 @@ void PostProcessingPass::Render(vk::CommandBuffer cmdbuf, vk::ImageView input,
 void PostProcessingPass::RenderEyes(vk::CommandBuffer cmdbuf,
                                      const std::array<vk::ImageView, 2>& inputs, Frame& frame,
                                      Settings settings, u32 packed_stereo_mode,
-                                     const Inset* inset, bool one_eye) {
+                                     const Inset* inset, bool one_eye,
+                                     const vk::Viewport* place) {
     const vk::RenderingAttachmentInfo attachment{
         .imageView = frame.image_view,
         .imageLayout = vk::ImageLayout::eColorAttachmentOptimal,
@@ -328,7 +329,7 @@ void PostProcessingPass::RenderEyes(vk::CommandBuffer cmdbuf,
                 .descriptorType = vk::DescriptorType::eCombinedImageSampler,
                 .pImageInfo = &inset_info},
         };
-        const vk::Viewport viewport{.x = static_cast<float>(eye * half_width),
+        const vk::Viewport whole{.x = static_cast<float>(eye * half_width),
             .width = static_cast<float>(half_width), .height = static_cast<float>(frame.height),
             .minDepth = 0.0f, .maxDepth = 1.0f};
         const vk::Rect2D scissor{.offset{static_cast<s32>(eye * half_width), 0},
@@ -339,7 +340,7 @@ void PostProcessingPass::RenderEyes(vk::CommandBuffer cmdbuf,
         settings.inset_map = inset ? inset->map[eye] : std::array<float, 4>{};
         settings.inset_oval = inset ? inset->oval[eye] : std::array<float, 4>{};
         settings.inset_ring = {inset ? inset->ring : 0.0f, 0.0f, 0.0f, 0.0f};
-        cmdbuf.setViewport(0, viewport);
+        cmdbuf.setViewport(0, one_eye && place != nullptr ? *place : whole);
         cmdbuf.setScissor(0, scissor);
         cmdbuf.pushDescriptorSetKHR(vk::PipelineBindPoint::eGraphics, *pipeline_layout, 0, writes);
         cmdbuf.pushConstants(*pipeline_layout, vk::ShaderStageFlagBits::eFragment, 0,

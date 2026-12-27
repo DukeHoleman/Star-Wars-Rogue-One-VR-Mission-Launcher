@@ -660,6 +660,7 @@ constexpr u32 SetFalse = 0x27d4023a;
 struct OptionData {
     u32 on;
     std::array<u32, 2> looks;
+    float within{5.0f}; // degrees, for the latter
 };
 constexpr std::array<OptionData, 8> Options{{
     {108016971, {162885650, 148470384}},
@@ -668,8 +669,8 @@ constexpr std::array<OptionData, 8> Options{{
     {110894302, {146658148, 141673525}},
     {104878083, {143247226, 156095341}},
     {106034810, {148219330, 152793954}},
-    {103822188, {144143386, 158296075}},
-    {132651754, {149095315, 138487693}},
+    {103822188, {144143386, 158296075}, 20.0f},
+    {132651754, {149095315, 138487693}, 10.0f},
 }};
 constexpr u32 NumberBits = 0x1ffffff; // above that is how it is connected
 inline u32 NumberOf(const u8* data) {
@@ -714,7 +715,7 @@ inline void BATTLEFRONT_ABI NoteLook(const u8* entity) {
         std::remainder(std::atan2(-x, -z) - std::atan2(back[0], back[2]), 6.2831853f);
     const float up = std::atan2(y, level) - std::atan2(-back[1], looks_level);
     const auto which = static_cast<size_t>(found - Options.begin());
-    if (DesktopSim01::optionAt(which, left, up) && hooks.tell != nullptr) {
+    if (DesktopSim01::optionAt(which, left, up, found->within) && hooks.tell != nullptr) {
         static std::atomic<u32> told{0};
         if (told.fetch_add(1) < 60) {
             char text[120];
@@ -788,6 +789,52 @@ inline bool WatchDark(u8* base, u8* room) {
     Writer jump{base + SwitchAt};
     jump.Jump(room + 0x40);
     std::memset(jump.at, 0x90, SwitchCode.size() - 5);
+    return true;
+}
+
+// The reticle of the hangar (XP_VR/UI/FrontEnd/PF_HangarGazeFeedback) is a VRBlueprintSpawnerEntity
+// that is shown and hidden from two places.
+constexpr std::array<u64, 2> ShowAt{0x1a77f72,
+                                    0x1a78124};         // call hide(model, whether), entity in r14
+constexpr std::array<u8, 13> ShowCode{0x80, 0x38, 0x00, // cmp [rax], 0
+                                      0x49, 0x8b, 0x7e, 0x30, // mov rdi, [r14+30]
+                                      0x0f, 0x94, 0xc0,       // sete al
+                                      0x0f, 0xb6, 0xf0};      // movzx esi, al
+constexpr u64 HideOf = 0xceb850;
+constexpr u32 Reticle = 193326153; // the number its data has
+inline void(BATTLEFRONT_ABI* hide)(void* model, u32 whether){};
+
+inline void BATTLEFRONT_ABI NoteShow(void* model, u32 whether, const u8* entity) {
+    const u8* data;
+    std::memcpy(&data, entity + 0x28, sizeof(data));
+    if (data != nullptr && NumberOf(data) == (Reticle & NumberBits)) {
+        DesktopSim01::title_aims = (whether & 0xff) == 0;
+        whether = 1; // see hangarAim
+    }
+    hide(model, whether);
+}
+
+/// Has NoteShow told of it. "room" is the same as for Install.
+inline bool WatchReticle(u8* base, u8* room) {
+    for (const u64 at : ShowAt) {
+        s32 to;
+        std::memcpy(&to, base + at + 1, sizeof(to));
+        if (std::memcmp(base + at - ShowCode.size(), ShowCode.data(), ShowCode.size()) != 0 ||
+            base[at] != 0xe8 || at + 5 + static_cast<s64>(to) != HideOf) {
+            return false;
+        }
+    }
+    hide = reinterpret_cast<decltype(hide)>(base + HideOf);
+    Writer code{room + 0x340};
+    code.Bytes(0x4c, 0x89, 0xf2); // mov rdx, r14
+    code.Bytes(0x48, 0xb8);       // mov rax, NoteShow
+    code.Address(reinterpret_cast<u64>(&NoteShow));
+    code.Bytes(0xff, 0xe0); // jmp rax
+    for (const u64 at : ShowAt) {
+        Writer call{base + at};
+        call.Jump(room + 0x340);
+        base[at] = 0xe8; // a call as before
+    }
     return true;
 }
 

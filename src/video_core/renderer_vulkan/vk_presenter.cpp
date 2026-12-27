@@ -32,6 +32,7 @@
 #include "video_core/buffer_cache/buffer.h"
 #include "video_core/renderdoc.h"
 #include "video_core/renderer_vulkan/vk_platform.h"
+#include "video_core/renderer_vulkan/monitor_view.h"
 #include "video_core/renderer_vulkan/vk_presenter.h"
 #include "video_core/renderer_vulkan/vk_rasterizer.h"
 #include "video_core/texture_cache/image.h"
@@ -897,8 +898,19 @@ HmdFrames Presenter::PrepareHmdFrame(std::span<const AmdGpu::Image, 2> eye_textu
     settings.srgb_input = eye_textures[0].GetDataFmt() == AmdGpu::DataFormat::Format8_8_8_8 &&
                           eye_textures[0].GetNumberFmt() == AmdGpu::NumberFormat::Unorm;
     draw_scheduler.InvalidateGraphicsPipeline();
+    const bool flat = Core::Vr::Runtime::Instance().GetConfig().flat;
+    // (A film or a menu on a flat screen is shown whole, and so are two eyes in one picture.)
+    const bool one_view = !exported && !flat && !MonitorView::both_eyes &&
+                          packed_stereo_mode == 0 && (source == nullptr || !source->is_2d);
+    vk::Viewport place{};
+    if (one_view) {
+        const auto at = MonitorView::PlaceOf(
+            fov.tan_out, fov.tan_in, fov.tan_top, fov.tan_bottom, static_cast<float>(frame->width),
+            static_cast<float>(frame->height), static_cast<float>(MonitorView::closer));
+        place = {at.x, at.y, at.width, at.height, 0.0f, 1.0f};
+    }
     pp_pass.RenderEyes(cmdbuf, views, *frame, settings, packed_stereo_mode, inset,
-                       !exported && Core::Vr::Runtime::Instance().GetConfig().flat);
+                       one_view || (!exported && flat), one_view ? &place : nullptr);
     if (exported) vr_exporter->Finalize(frame, cmdbuf);
     if (local) {
         settings.linear_out = 1;
@@ -1003,8 +1015,8 @@ Frame* Presenter::PrepareBlankFrame(bool present_thread) {
     return frame;
 }
 
-/// The title's hangar has a reticle in the middle of the picture, its pause menu has none. This one
-/// goes by the title's own data for it (XP_VR/UI/InGame/Widgets/GazeReticule_Frontend): the same
+/// The title's hangar has a reticle that trembles when the view moves (see DesktopSim01::hangarAim),
+/// its pause menu has none. This one is for both, in the middle of the picture. It goes by the title's own data for it (XP_VR/UI/InGame/Widgets/GazeReticule_Frontend): the same
 /// timelines, the same curves, the same angles.
 class MenuReticle {
 public:
@@ -1023,9 +1035,14 @@ public:
             since += dt;
         }
         // Everything but the arrow, and the arrow, by how far away the thing is in degrees
-        const float seen = Curve({{0.0f, 1.0f}, {12.0f, 1.0f}, {15.0f, 0.0f}}, last.degrees);
-        const float arrow = Curve(
-            {{3.0f, 0.0f}, {5.0f, 1.0f}, {12.0f, 1.0f}, {15.0f, 0.0f}}, last.degrees);
+        const float seen =
+            last.wide ? Curve({{0.0f, 1.0f}, {25.0f, 1.0f}, {30.0f, 0.0f}}, last.degrees)
+                      : Curve({{0.0f, 1.0f}, {12.0f, 1.0f}, {15.0f, 0.0f}}, last.degrees);
+        const float arrow =
+            last.wide ? Curve({{6.0f, 0.0f}, {10.0f, 1.0f}, {25.0f, 1.0f}, {30.0f, 0.0f}},
+                              last.degrees)
+                      : Curve({{3.0f, 0.0f}, {5.0f, 1.0f}, {12.0f, 1.0f}, {15.0f, 0.0f}},
+                              last.degrees);
 
         middle = {(from.x + to.x) * 0.5f, (from.y + to.y) * 0.5f};
         unit = (to.y - from.y) / 1440.0f;
@@ -1272,7 +1289,6 @@ void Presenter::Present(Frame* frame, bool is_reusing_frame, bool is_game_frame)
                     SetExpectedGameSize((s32)contentArea.x, (s32)contentArea.y);
                 }
 
-                static int eye_mode = 0;
                 const auto& sim_io = ImGui::GetIO();
                 if (vr_sim && !sim_io.WantTextInput && !sim_io.AppFocusLost) {
                     // (Shown flat, keyboard and mouse play the game: see input/keyboard_mouse.h.)
@@ -1328,18 +1344,19 @@ void Presenter::Present(Frame* frame, bool is_reusing_frame, bool is_game_frame)
                     right_held = right_now;
                 }
                 if (vr_sim && !flat && ImGui::IsKeyPressed(ImGuiKey_F8, false)) {
-                    eye_mode = (eye_mode + 1) % 3;
+                    MonitorView::both_eyes = !MonitorView::both_eyes;
+                }
+                if (vr_sim && !flat) {
+                    const int step = int(ImGui::IsKeyPressed(ImGuiKey_F10, false)) -
+                                     int(ImGui::IsKeyPressed(ImGuiKey_F9, false));
+                    MonitorView::closer = std::clamp(MonitorView::closer + step * 5, 100, 200);
                 }
                 if (vr_sim && ImGui::IsKeyPressed(ImGuiKey_Insert, false)) {
                     DepthRecorder::Start();
                 }
-                const bool crop_eye = vr_sim && eye_mode != 0 && game_width > 0 &&
-                                      game_height > 0 &&
-                                      !Libraries::SystemService::IsSplashVisible();
 
                 const auto imgRect =
-                    FitImage(crop_eye ? 16 : game_width, crop_eye ? 9 : game_height,
-                             (s32)contentArea.x, (s32)contentArea.y);
+                    FitImage(game_width, game_height, (s32)contentArea.x, (s32)contentArea.y);
                 ImVec2 offset{
                     static_cast<float>(imgRect.offset.x),
                     static_cast<float>(imgRect.offset.y),
@@ -1350,34 +1367,7 @@ void Presenter::Present(Frame* frame, bool is_reusing_frame, bool is_game_frame)
                 };
 
                 ImGui::SetCursorPos(ImGui::GetCursorStartPos() + offset);
-                if (crop_eye) {
-                    const float aspect = static_cast<float>(game_width) / game_height;
-                    const float limit = 0.34f * (16.0f / 9.0f) / aspect;
-                    static int zoom = []() {
-                        const char* arg = std::getenv("SHADPS4_MIRROR_ZOOM");
-                        const int z = arg ? std::atoi(arg) : 60;
-                        return z >= 60 && z <= 200 ? z : 60;
-                    }();
-                    if (ImGui::IsKeyPressed(ImGuiKey_F9, false)) {
-                        zoom = zoom <= 65 ? 60 : zoom - 5;
-                    }
-                    if (ImGui::IsKeyPressed(ImGuiKey_F10, false)) {
-                        zoom = zoom >= 195 ? 200 : zoom + 5;
-                    }
-                    const float centre = eye_mode == 2 ? 0.75f : 0.25f;
-                    const float wanted = std::min(limit, 0.19f) * 100.0f / zoom;
-                    const float bound = std::min(0.499f * (16.0f / 9.0f) / aspect, 0.2495f);
-                    const float dx = std::min(wanted, bound);
-                    const float fraction = dx / wanted;
-                    if (fraction < 1.0f) {
-                        const auto origin = ImGui::GetCursorPos();
-                        ImGui::SetCursorPos(ImVec2(origin.x + size.x * (1 - fraction) * 0.5f,
-                                                   origin.y + size.y * (1 - fraction) * 0.5f));
-                    }
-                    const float dy = dx * aspect * (9.0f / 16.0f);
-                    ImGui::Image(game_texture, ImVec2(size.x * fraction, size.y * fraction),
-                                 ImVec2(centre - dx, 0.5f - dy), ImVec2(centre + dx, 0.5f + dy));
-                } else if (flat && !Libraries::SystemService::IsSplashVisible()) {
+                if (flat && !Libraries::SystemService::IsSplashVisible()) {
                     // Closer, not wider: more than this the title has not drawn.
                     static int closer = 100;
                     if (ImGui::IsKeyPressed(ImGuiKey_F9, false)) {
@@ -1389,7 +1379,7 @@ void Presenter::Present(Frame* frame, bool is_reusing_frame, bool is_game_frame)
                     const float half = 50.0f / closer;
                     ImGui::Image(game_texture, size, ImVec2(0.5f - half, 0.5f - half),
                                  ImVec2(0.5f + half, 0.5f + half));
-                    // In the pause menu, what the hangar shows in the middle of the picture.
+                    // In the hangar and the pause menus, what the player looks at
                     static MenuReticle reticle;
                     reticle.Draw(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(),
                                  sim_io.DeltaTime);

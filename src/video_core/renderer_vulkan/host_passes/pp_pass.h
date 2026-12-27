@@ -45,7 +45,8 @@ public:
 
     void RenderEyes(vk::CommandBuffer cmdbuf, const std::array<vk::ImageView, 2>& inputs,
                     Frame& output, Settings settings, u32 packed_stereo_mode,
-                    const Inset* inset = nullptr, bool one_eye = false);
+                    const Inset* inset = nullptr, bool one_eye = false,
+                    const vk::Viewport* place = nullptr); ///< of the one eye, if not all of it
 
 private:
     vk::UniquePipeline pipeline{};

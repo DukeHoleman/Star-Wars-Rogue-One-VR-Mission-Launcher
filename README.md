@@ -109,6 +109,8 @@ If you use SteamVR, start it before you press PLAY.
 
 This is the size the game really draws, not a picture scaled up afterwards. If the game drops below 60 fps, go down a step.
 
+While you play in the headset, the monitor shows one ordinary 16:9 picture of what you see. It is cut out of the left eye's picture, so it takes nothing away from the headset. F8 shows both eyes instead.
+
 ### On the desktop
 
 Choose **DESKTOP** instead of **VR HEADSET** to play without a headset. The game then draws one ordinary 16:9 picture, without the round edges a headset has, and the list offers the usual sizes from 1280x720 to 3840x2160. The two largest are experimental. Tick **FULLSCREEN** to start without a window; F11 switches while you play.
@@ -125,6 +127,7 @@ How much you see is set by `fov` in `user\desktop.ini`, which is made the first 
 |---|---|
 | Hold OPTIONS, or press Home | Reset the view |
 | F9 / F10 | Zoom out / in (on the monitor) |
+| F8 | With a headset: one 16:9 picture on the monitor, or both eyes |
 
 **Gamepad:** press **CONTROLS** and choose **CONTROLLER** to say which stick does what, or to reverse one. **SAVE** keeps it as a profile. Two come with the launcher:
 
