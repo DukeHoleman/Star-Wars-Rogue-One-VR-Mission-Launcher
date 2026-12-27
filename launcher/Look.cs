@@ -553,14 +553,25 @@ namespace RogueOneVr
             Box.AccessibleName = name;
             Box.GotFocus += delegate { Invalidate(); };
             Box.LostFocus += delegate { Invalidate(); };
+            // Windows makes it taller with the window than its letters are: then they would be at its top.
+            Box.AutoSize = false;
+            Box.Resize += delegate { Middle(); };
+            Box.Move += delegate { Middle(); };
             Controls.Add(Box);
         }
 
         protected override void OnLayout(LayoutEventArgs e)
         {
-            int pad = Font.Height / 2;
-            Box.SetBounds(pad, Math.Max(0, (Height - Box.Height) / 2), Math.Max(10, Width - pad * 2), Box.Height);
+            Middle();
             base.OnLayout(e);
+        }
+
+        /// <summary>One line high, in the middle, and never over the line around it.</summary>
+        void Middle()
+        {
+            int pad = Font.Height / 2, tall = Math.Max(1, Math.Min(Font.Height, Height - 6));
+            Rectangle r = new Rectangle(pad, (Height - tall) / 2, Math.Max(10, Width - pad * 2), tall);
+            if (Box.Bounds != r) Box.Bounds = r;
         }
 
         protected override void OnMouseDown(MouseEventArgs e) { Box.Focus(); base.OnMouseDown(e); }

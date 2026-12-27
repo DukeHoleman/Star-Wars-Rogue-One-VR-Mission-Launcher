@@ -26,7 +26,8 @@ inline bool steering() { return flying && !in_menu; }
 // to the front, and until there is something to see again nothing he does moves his head.
 constexpr auto DarkAtMost = std::chrono::seconds(6);
 constexpr auto LightAgain = std::chrono::milliseconds(800); // of the 2.8 seconds that it takes
-constexpr auto DarkSoon = std::chrono::milliseconds(500);   // a pause menu comes first, then the dark
+constexpr auto DarkSoon = std::chrono::milliseconds(500);   // after a pause menu, until it is dark
+constexpr auto BlackSoon = std::chrono::milliseconds(80);   // before one: black at once, for some 400
 inline std::atomic_bool dark{false}, turn_due{false};
 inline std::atomic<Clock04::rep> dark_from{0}, light_from{0}, due_from{0};
 inline bool within(const std::atomic<Clock04::rep>& from, Clock04::duration time) {
@@ -34,10 +35,13 @@ inline bool within(const std::atomic<Clock04::rep>& from, Clock04::duration time
     return then.count() != 0 && Clock04::now().time_since_epoch() - then < time;
 }
 inline Clock04::rep rightNow() { return Clock04::now().time_since_epoch().count(); }
+inline bool turnWaits() {
+    return turn_due && within(due_from, in_menu ? Clock04::duration(BlackSoon) : DarkSoon);
+}
 /// Whether the player's head is not his own at the moment.
 inline bool locked() {
     return sticks_look && ((dark && within(dark_from, DarkAtMost)) || within(light_from, LightAgain) ||
-                           (turn_due && within(due_from, DarkSoon)));
+                           turnWaits());
 }
 inline void ease04(Clock04::time_point now) {
     if (!returning04) return;
@@ -107,10 +111,9 @@ inline void leanOn(Clock04::time_point now) {
     lean.yaw += std::clamp((wanted.yaw * share - lean.yaw) * part, -most, most);
     lean.pitch += std::clamp((wanted.pitch * share - lean.pitch) * part, -most, most);
 }
-/// To the front, or to the first button of the pause menu
+/// Straight ahead, in the pause menu as everywhere
 inline void faceFront() {
     current = {};
-    if (in_menu) { current.yaw = .0137f; current.pitch = .2417f; }
     returning04 = false;
     lean = {};
     stick_steady = {};
@@ -119,7 +122,10 @@ inline void faceFront() {
 inline Pose read() {
     std::lock_guard lock(guard);
     const auto now = Clock04::now();
-    if (turn_due && !dark && !within(due_from, DarkSoon)) faceFront(); // it did not get dark
+    if (turn_due && !turnWaits() && (in_menu || !dark)) {
+        faceFront();
+        if (in_menu) light_from = rightNow();
+    }
     ease04(now);
     leanOn(now);
     Pose pose = current;
