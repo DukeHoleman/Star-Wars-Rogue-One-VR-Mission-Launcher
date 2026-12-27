@@ -65,7 +65,7 @@ namespace RogueOneVr
         readonly Link stick = new Link("", 9f, FontStyle.Regular);
         readonly System.Windows.Forms.Timer lookForStick = new System.Windows.Forms.Timer();
         readonly FolderRow game, update, dlc, modules;
-        readonly Push build, start, stopBuild, newVersion, back, sound, sound2;
+        readonly Push build, start, stopBuild, newVersion, back;
         readonly Label step, percent, playNote, setupTitle, debugLabel, sizeLabel;
         readonly Light vr = new Light();
         readonly Link check = new Link("Check for updates", 8.5f, FontStyle.Regular);
@@ -74,7 +74,7 @@ namespace RogueOneVr
         readonly Bar bar = new Bar();
         readonly Choice size = new Choice("Resolution for each eye", Sizes), wide = new Choice("Resolution", Screens), place = new Choice("Start at", Starts);
         readonly Either screen = new Either("Play on", "VR HEADSET", "DESKTOP");
-        readonly Tick full = new Tick("FULLSCREEN");
+        readonly Tick full = new Tick("FULLSCREEN"), sound = new Tick("MUSIC"), sound2 = new Tick("MUSIC");
         readonly Entry player = new Entry("Player name", 11.5f);
         readonly Dictionary<string, string> saved = new Dictionary<string, string>();
         Release found;
@@ -134,8 +134,7 @@ namespace RogueOneVr
             note.SetBounds(41, 554, 640, 18);
             Label yours = Look.Label(Yours, 9f, FontStyle.Regular, Look.Dim);
             yours.SetBounds(41, 572, 700, 18);
-            sound2 = new Push("", Kind.Normal);
-            sound2.SetBounds(564, 34, 116, 32);
+            sound2.SetBounds(580, 39, 100, 22);
             sound2.Click += delegate { SwitchMusic(); };
             setup.Controls.AddRange(new Control[] { sound2, big, setupTitle, build, back, step, percent, bar, stopBuild, note, yours });
 
@@ -170,8 +169,7 @@ namespace RogueOneVr
             place.SetBounds(40, 374, 360, 30);
             debugLabel.Visible = place.Visible = false;
             Push again = new Push("SET UP", Kind.Normal), open = new Push("FOLDER", Kind.Normal), log = new Push("LOG", Kind.Normal), controls = new Push("CONTROLS", Kind.Normal);
-            sound = new Push("", Kind.Normal);
-            sound.SetBounds(864, 552, 116, 32);
+            sound.SetBounds(880, 540, 100, 22);
             controls.Click += delegate { ShowFlight(false); };
             int x = 40;
             foreach (Push p in new[] { again, open, log, controls })
@@ -195,6 +193,18 @@ namespace RogueOneVr
             Link thanks = new Link("Credits", 8.5f, FontStyle.Regular);
             thanks.SetBounds(448, 551, 60, 20);
             thanks.Click += delegate { ShowCredits(); };
+            Label made = Look.Label("Launcher created by", 8.5f, FontStyle.Regular, Look.Dim);
+            Link maker = new Link("Duke Holeman", "https://github.com/DukeHoleman", 8.5f, FontStyle.Regular);
+            made.SetBounds(760, 572, 120, 18);
+            maker.SetBounds(890, 571, 90, 20);
+            Shown += delegate
+            {
+                // Together at the right end, however wide the words are here.
+                maker.Width = TextRenderer.MeasureText(maker.Text, maker.Font, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.SingleLine).Width + 3;
+                maker.Left = sound.Right - maker.Width;
+                made.Width = TextRenderer.MeasureText(made.Text, made.Font).Width;
+                made.Left = maker.Left - made.Width;
+            };
             project.AccessibleName = "Project page on GitHub";
             // One row, as wide as the buttons above it, with the same room between all four.
             Action row = delegate
@@ -213,10 +223,10 @@ namespace RogueOneVr
             check.TextChanged += delegate { row(); };
             Shown += delegate { row(); };
             newVersion = new Push("", Kind.Normal);
-            newVersion.SetBounds(696, 552, 160, 32);
+            newVersion.SetBounds(700, 535, 160, 32);
             newVersion.Visible = false;
             newVersion.Click += delegate { StartUpdate(); };
-            play.Controls.AddRange(new Control[] { stick, title, screen, sizeLabel, full, size, wide, l4, player, vr, playNote, debugLabel, place, start, again, open, log, controls, sound, version, yours2, check, project, newVersion, thanks });
+            play.Controls.AddRange(new Control[] { stick, title, screen, sizeLabel, full, size, wide, l4, player, vr, playNote, debugLabel, place, start, again, open, log, controls, sound, made, maker, version, yours2, check, project, newVersion, thanks });
             MakeCredits();
 
             flight.SetBounds(0, 0, 1000, 600);
@@ -383,7 +393,7 @@ namespace RogueOneVr
 
         void ShowSound()
         {
-            sound.Text = sound2.Text = MusicOn ? "MUSIC: ON" : "MUSIC: OFF";
+            sound.On = sound2.On = MusicOn;
             Music.Beside = game.Found;
             if (MusicOn && !running) Music.Play(); else Music.Stop();
         }

@@ -135,6 +135,17 @@ namespace RogueOneVr
                     fade.WrapMode = WrapMode.TileFlipX;
                     g.FillRectangle(fade, from, 0, wide, h);
                 }
+                if (!covered)
+                {
+                    // Darker towards the bottom, for the words there.
+                    int low = (int)(h * 0.8), deep = (int)(h * 0.115);
+                    using (LinearGradientBrush dusk = new LinearGradientBrush(new Rectangle(0, low - 1, w, deep + 2), Color.FromArgb(0, Back), Color.FromArgb(215, Back), 90f))
+                    {
+                        dusk.WrapMode = WrapMode.TileFlipY;
+                        g.FillRectangle(dusk, 0, low, w, deep);
+                    }
+                    using (SolidBrush night = new SolidBrush(Color.FromArgb(215, Back))) g.FillRectangle(night, 0, low + deep, w, h - low - deep);
+                }
                 if (covered && from + wide < w) using (SolidBrush rest = new SolidBrush(Color.FromArgb(150, Back))) g.FillRectangle(rest, from + wide, 0, w - from - wide, h);
             }
             return b;

@@ -30,13 +30,13 @@ inline void ease04(Clock04::time_point now) {
 // In flight the head turns a little to the side the player steers to, and looks up a little when he
 // steers up or down. With the stick nearly all the way over it goes about twice as far. It comes
 // back when he lets go.
-constexpr float LeanYaw = .314f, LeanPitch = .42f;      // 18 and 24 degrees, if it went on evenly
-constexpr float LeanMore = 1.5f;                        // and all the way over: 27 and 36
+constexpr float LeanYaw = .314f, LeanPitch = .477f;     // 18 and 27 degrees, if it went on evenly
+constexpr float LeanMore = 1.5f;                        // and all the way over: 27 and 41
 constexpr float LeanFrom = .75f, LeanTo = .95f;         // where it gets there
 constexpr float LeanTime = .3f;                         // seconds, twice over: starts and ends softly
 // The title tilts the view by itself, some 12 degrees against the way the nose goes: less of ours is
 // needed to look up as far when it goes down, or the cockpit is out of sight.
-constexpr float LeanNoseDown = .28f;
+constexpr float LeanNoseDown = .368f;
 inline std::atomic<float> lean_share{0.f};              // 1: as above, 0: not at all
 struct Lean { float yaw{}, pitch{}; };
 inline Lean lean_wanted, lean_half, lean;
