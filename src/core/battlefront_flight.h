@@ -282,38 +282,13 @@ inline Ship ShipOf(const u8* entity) {
 }
 
 /// The same X-wing stands in the hangar, where it does not move.
-inline void NoteFlight(const u8* entity, const float* forward) {
-    if (!hooks.watch) {
+inline void NoteFlight(const u8* entity) {
+    if (!hooks.watch || DesktopSim01::flying) {
         return;
     }
-    void* const body = ShipOf(entity).body;
-    const Halves halves = turning.moving(body);
+    const Halves halves = turning.moving(ShipOf(entity).body);
     std::array<float, 4> speed;
     std::memcpy(speed.data(), &halves, sizeof(speed));
-    if (DesktopSim01::flying) {
-        // Which way the nose is going: the player may have turned up and down around, and the head
-        // is to look where the ship goes.
-        const float ahead = speed[0] * forward[0] + speed[1] * forward[1] + speed[2] * forward[2];
-        const float* const up = forward - 4;
-        const Halves turn_halves = turning.turning(body);
-        std::array<float, 4> turn;
-        std::memcpy(turn.data(), &turn_halves, sizeof(turn));
-        const u8* data;
-        std::memcpy(&data, entity + 0x28, sizeof(data));
-        float most;
-        std::memcpy(&most, data + 0x170, sizeof(most));
-        most *= std::numbers::pi_v<float> / 180.0f;
-        if (std::abs(ahead) < 1.0f || !(most > 0.0f)) {
-            return;
-        }
-        const float left = turn[0] * up[0] + turn[1] * up[1] + turn[2] * up[2];
-        // How the front moves, turn x forward, upwards
-        const float rise = (turn[1] * forward[2] - turn[2] * forward[1]) * up[0] +
-                           (turn[2] * forward[0] - turn[0] * forward[2]) * up[1] +
-                           (turn[0] * forward[1] - turn[1] * forward[0]) * up[2];
-        DesktopSim01::shipTurns(left / most, std::copysign(1.0f, ahead) * rise / most);
-        return;
-    }
     if (std::hypot(speed[0], speed[1], speed[2]) > 5.0f) {
         DesktopSim01::startFlying();
         hooks.tell("The X-wing flies: the sticks no longer turn the head",
@@ -330,7 +305,7 @@ inline void NoteFlight(const u8* entity, const float* forward) {
 inline void BATTLEFRONT_ABI Roll(const u8* entity, const u8* input, float* torque,
                                  const float* forward, u64 second, void* write, float seconds) {
     if (second == 0) {
-        NoteFlight(entity, forward);
+        NoteFlight(entity);
     }
     if (!hooks.roll) {
         return;

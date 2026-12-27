@@ -73,7 +73,7 @@ namespace RogueOneVr
         string headset = "";
         readonly Bar bar = new Bar();
         readonly Choice size = new Choice("Resolution for each eye", Sizes), wide = new Choice("Resolution", Screens), place = new Choice("Start at", Starts);
-        readonly Either screen = new Either("Play on", "VR HEADSET", "MONITOR");
+        readonly Either screen = new Either("Play on", "VR HEADSET", "DESKTOP");
         readonly Tick full = new Tick("FULLSCREEN");
         readonly Entry player = new Entry("Player name", 11.5f);
         readonly Dictionary<string, string> saved = new Dictionary<string, string>();
@@ -483,7 +483,7 @@ namespace RogueOneVr
             }
             if (!InVr)
             {
-                say = "A normal flat picture on your monitor";
+                say = "A normal flat picture on your desktop";
                 color = Look.Good;
                 help = "In the hangar, look around with either stick.\nR3 faces the front again.";
             }

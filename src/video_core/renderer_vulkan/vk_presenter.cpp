@@ -1174,19 +1174,6 @@ void Presenter::Present(Frame* frame, bool is_reusing_frame, bool is_game_frame)
                         True(pad.buttonsState & Libraries::Pad::OrbisPadButtonDataOffset::R3),
                         sim_io.DeltaTime);
                     DesktopSim01::steer(right_x, right_y);
-                    static u32 told = 0;
-                    static double next = 0.0;
-                    if (DesktopSim01::flying && told < 12 && ImGui::GetTime() > next &&
-                        std::max(std::abs(right_x), std::abs(right_y)) > 0.7f) {
-                        ++told;
-                        next = ImGui::GetTime() + 3.0;
-                        const auto now = DesktopSim01::steering();
-                        LOG_INFO(Render_Vulkan,
-                                 "Steering {:.2f} {:.2f}: the ship turns {:.2f} left {:.2f} up, back "
-                                 "is up {:.2f}, the head {:.1f} left {:.1f} up",
-                                 right_x, right_y, now.ship_left, now.ship_up, now.back_is_up,
-                                 now.yaw * 57.29578f, now.pitch * 57.29578f);
-                    }
                 }
                 if (vr_sim && !flat && ImGui::IsKeyPressed(ImGuiKey_F8, false)) {
                     eye_mode = (eye_mode + 1) % 3;

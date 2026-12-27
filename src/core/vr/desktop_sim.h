@@ -27,16 +27,17 @@ inline void ease04(Clock04::time_point now) {
     current.pitch = pitch04*weight;
     if(t>=1.f) returning04=false;
 }
-// In flight the head turns a little to where the player steers, and comes back when he lets go.
-constexpr float LeanYaw = .26f, LeanPitch = .175f; // 15 and 10 degrees, the stick all the way over
-constexpr float LeanTime = .13f;                   // seconds, twice over: it starts and ends softly
-inline std::atomic<float> lean_share{0.f};         // 1: as above, 0: not at all
+// In flight the head turns a little to the side the player steers to, and looks up a little when he
+// steers up or down. With the stick nearly all the way over it goes about twice as far. It comes
+// back when he lets go.
+constexpr float LeanYaw = .314f, LeanPitch = .21f;      // 18 and 12 degrees, if it went on evenly
+constexpr float LeanMore = 1.5f;                        // and all the way over: 27 and 18
+constexpr float LeanFrom = .75f, LeanTo = .95f;         // where it gets there
+constexpr float LeanTime = .13f;                        // seconds, twice over: starts and ends softly
+inline std::atomic<float> lean_share{0.f};              // 1: as above, 0: not at all
 struct Lean { float yaw{}, pitch{}; };
 inline Lean lean_wanted, lean_half, lean;
 inline Clock04::time_point lean_moved{};
-inline Lean ship_turns;                // to the left and up, 1: as fast as it can
-inline float stick_y{};
-inline float back_is_up = 1.f;         // below 0: the player has turned up and down around
 /// The stick that steers, x to the right and y back, -1 to 1.
 inline void steer(float x, float y) {
     const auto much = [](float v) {
@@ -44,22 +45,11 @@ inline void steer(float x, float y) {
         const float size = std::min(std::abs(v), 1.f);
         return size <= Middle ? 0.f : std::copysign((size - Middle) / (1.f - Middle), v);
     };
+    // (Both together: a stick all the way over to a corner is not all the way over in either.)
+    const float t = std::clamp((std::hypot(x, y) - LeanFrom) / (LeanTo - LeanFrom), 0.f, 1.f);
+    const float more = 1.f + (LeanMore - 1.f) * t * t * (3.f - 2.f * t);
     std::lock_guard lock(guard);
-    stick_y = much(y);
-    lean_wanted = {-much(x) * LeanYaw, stick_y * LeanPitch * (back_is_up < 0.f ? -1.f : 1.f)};
-}
-/// What the ship makes of it, -1 to 1. Tells which way is up on the stick.
-inline void shipTurns(float left, float up) {
-    if (!std::isfinite(left) || !std::isfinite(up)) return;
-    std::lock_guard lock(guard);
-    ship_turns = {left, up};
-    if (std::abs(stick_y) > .4f && std::abs(up) > .03f)
-        back_is_up += ((stick_y * up > 0.f ? 1.f : -1.f) - back_is_up) * .04f;
-}
-struct Steering { float ship_left, ship_up, back_is_up, yaw, pitch; };
-inline Steering steering() {
-    std::lock_guard lock(guard);
-    return {ship_turns.yaw, ship_turns.pitch, back_is_up, lean.yaw, lean.pitch};
+    lean_wanted = {-much(x) * LeanYaw * more, std::abs(much(y)) * LeanPitch * more};
 }
 inline void leanOn(Clock04::time_point now) {
     const float dt = std::clamp(std::chrono::duration<float>(now - lean_moved).count(), 0.f, .1f);
