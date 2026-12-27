@@ -40,14 +40,26 @@ namespace RogueOneVr
 
         static float Larger()
         {
-            const float most = 1.2f;
+            float most = 1.2f, fits = Fits();
+            // What the player chose is only made smaller where it does not fit.
+            try
+            {
+                if (File.Exists(Places.Settings)) foreach (string line in File.ReadAllLines(Places.Settings))
+                    if (line.StartsWith("window=")) { float z; if (float.TryParse(line.Substring(7), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out z) && z >= 0.8f && z <= 3f) most = z; }
+            }
+            catch (Exception) { }
+            return Math.Max(0.8f, Math.Min(most, fits));
+        }
+
+        /// <summary>The largest that this screen has room for.</summary>
+        public static float Fits()
+        {
             try
             {
                 float dots;
                 using (Graphics g = Graphics.FromHwnd(IntPtr.Zero)) dots = g.DpiX / 96f;
                 Size room = Screen.PrimaryScreen.WorkingArea.Size;
-                float fits = Math.Min((room.Width / dots - 20) / 1000f, (room.Height / dots - 44) / 600f);
-                return Math.Max(0.8f, Math.Min(most, fits));
+                return Math.Min((room.Width / dots - 20) / 1000f, (room.Height / dots - 44) / 600f);
             }
             catch (Exception) { return 1f; }
         }

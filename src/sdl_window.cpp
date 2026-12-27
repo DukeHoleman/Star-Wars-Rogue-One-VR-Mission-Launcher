@@ -242,7 +242,10 @@ Uint32 SDLCALL PlayKeyboardMouse(void* userdata, SDL_TimerID, Uint32 interval) {
     }
     const float ignored =
         std::min(static_cast<float>(dead_zone[0]), static_cast<float>(dead_zone[2]));
-    const Km::Played played = Km::player.Play(dt, DesktopSim01::steering(), ignored);
+    Km::Played played = Km::player.Play(dt, DesktopSim01::steering(), ignored);
+    if (DesktopSim01::locked() && !DesktopSim01::steering()) {
+        played = {}; // the title goes from one place to another: nothing to choose
+    }
     if (!played.look_around) {
         DesktopSim01::lookBy(played.look_x, played.look_y);
     }

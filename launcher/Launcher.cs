@@ -35,6 +35,17 @@ namespace RogueOneVr
             new Item("3.0", "2880 x 3240", "experimental")
         };
 
+        // The launcher's own window, by how much larger it is than 1000 x 600. Those that fit are shown.
+        static Item[] Windows()
+        {
+            List<Item> all = new List<Item>();
+            all.Add(new Item("", "Automatic", "up to 1200 x 720"));
+            float fits = Look.Fits();
+            foreach (int p in new[] { 80, 100, 120, 140, 160, 180, 200, 220, 250, 300 })
+                if (p == 80 || p / 100f <= fits + 0.001f) all.Add(new Item((p / 100f).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture), p * 10 + " x " + p * 6, ""));
+            return all.ToArray();
+        }
+
         // For the monitor. The game draws at its normal scale then, and is told how large that is.
         static readonly Item[] Screens =
         {
@@ -65,6 +76,7 @@ namespace RogueOneVr
         readonly Link stick = new Link("", 9f, FontStyle.Regular);
         readonly System.Windows.Forms.Timer lookForStick = new System.Windows.Forms.Timer();
         readonly FolderRow game, update, dlc, modules;
+        readonly Choice window;
         readonly Push build, start, stopBuild, newVersion, back;
         readonly Label step, percent, playNote, setupTitle, debugLabel, sizeLabel;
         readonly Light vr = new Light();
@@ -81,7 +93,7 @@ namespace RogueOneVr
         Builder builder;
         volatile bool busy, stopUpdate, running;
 
-        public MainWindow()
+        public MainWindow(bool folders)
         {
             SuspendLayout();
             AutoScaleDimensions = new SizeF(96f / Look.Zoom, 96f / Look.Zoom);
@@ -136,7 +148,20 @@ namespace RogueOneVr
             yours.SetBounds(41, 572, 700, 18);
             sound2.SetBounds(580, 39, 100, 22);
             sound2.Click += delegate { SwitchMusic(); };
-            setup.Controls.AddRange(new Control[] { sound2, big, setupTitle, build, back, step, percent, bar, stopBuild, note, yours });
+            Label windowLabel = Look.Label("LAUNCHER WINDOW SIZE", 9f, FontStyle.Bold, Look.Text);
+            windowLabel.SetBounds(721, 92, 240, 20);
+            window = new Choice("Launcher window size", Windows());
+            window.SetBounds(720, 113, 240, 40);
+            window.Chosen2 = delegate
+            {
+                if (busy || running || window.Value == Value("window")) return;
+                // Everything is laid out once, when it starts: so it starts again, on this page.
+                saved["window"] = window.Value;
+                Write();
+                try { Process.Start(Application.ExecutablePath, "--setup"); } catch (Exception) { return; }
+                Close();
+            };
+            setup.Controls.AddRange(new Control[] { windowLabel, window, sound2, big, setupTitle, build, back, step, percent, bar, stopBuild, note, yours });
 
             // ---- Playing ----
             play.SetBounds(0, 0, 1000, 600);
@@ -237,6 +262,7 @@ namespace RogueOneVr
             Read();
             foreach (FolderRow r in new[] { game, update, dlc, modules }) if (saved.ContainsKey(r.Key)) r.Folder = saved[r.Key];
             size.Value = Value("resolution");
+            window.Value = Value("window");
             wide.Value = "1920x1080";
             full.On = Value("fullscreen") == "on";
             wide.Value = Value("resolution_monitor");
@@ -245,7 +271,7 @@ namespace RogueOneVr
             screen.Changed = ShowVr;
             ShowVr();
             Working(false);
-            ShowPage(Builder.State() != 2);
+            ShowPage(folders || Builder.State() != 2);
             Shown += delegate { ActiveControl = play.Visible ? start : build; ShowSound(); NewIcon(); lookForStick.Interval = 4000; lookForStick.Tick += delegate { LookForStick(); }; lookForStick.Start(); LookForStick(); RogueOneVr.Click.Prepare(game.Found); LookForUpdate(false); Headset.Start(delegate(Seen s, string n) { Later(delegate { seen = s; headset = n; ShowVr(); }); }); };
             Resize += delegate { Pause(); };
             Activated += delegate { if (seen != Seen.Found && !Headset.Paused) { Headset.Paused = true; Pause(); } };
@@ -515,7 +541,7 @@ namespace RogueOneVr
             build.Visible = !on;
             foreach (FolderRow r in new[] { game, update, dlc, modules }) r.Enabled = !on;
             back.Visible = !on && Builder.State() != 0;
-            newVersion.Enabled = !on;
+            newVersion.Enabled = window.Enabled = !on;
             SetupChanged();
         }
 
@@ -720,16 +746,17 @@ namespace RogueOneVr
         {
 #if TEST
             if (Environment.GetEnvironmentVariable("TEST_ROOT") != null) Places.Root = Environment.GetEnvironmentVariable("TEST_ROOT");
-            if (args.Length > 0) return Tests.Run(args);
+            if (args.Length > 0 && args[0] != "--setup") return Tests.Run(args);
 #endif
             bool first;
             using (Mutex one = new Mutex(true, "RogueOneVrLauncher", out first))
             {
-                if (!first) Thread.Sleep(1500);   // an update starts the new one while the old one closes
+                // An update or another window size starts the new one while the old one closes.
+                if (!first) try { one.WaitOne(1500); } catch (AbandonedMutexException) { }
                 Updater.Tidy();
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
-                Application.Run(new MainWindow());
+                Application.Run(new MainWindow(Array.IndexOf(args, "--setup") >= 0));
             }
             return 0;
         }

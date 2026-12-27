@@ -22,6 +22,23 @@ inline std::atomic_bool flying{false};
 inline std::atomic_bool in_menu{false};
 inline bool looking() { return sticks_look && (!flying || in_menu); }
 inline bool steering() { return flying && !in_menu; }
+// Between two places the title lets the picture go dark. In the middle of that the player is turned
+// to the front, and until there is something to see again nothing he does moves his head.
+constexpr auto DarkAtMost = std::chrono::seconds(6);
+constexpr auto LightAgain = std::chrono::milliseconds(800); // of the 2.8 seconds that it takes
+constexpr auto DarkSoon = std::chrono::milliseconds(500);   // a pause menu comes first, then the dark
+inline std::atomic_bool dark{false}, turn_due{false};
+inline std::atomic<Clock04::rep> dark_from{0}, light_from{0}, due_from{0};
+inline bool within(const std::atomic<Clock04::rep>& from, Clock04::duration time) {
+    const auto then = Clock04::duration(from.load());
+    return then.count() != 0 && Clock04::now().time_since_epoch() - then < time;
+}
+inline Clock04::rep rightNow() { return Clock04::now().time_since_epoch().count(); }
+/// Whether the player's head is not his own at the moment.
+inline bool locked() {
+    return sticks_look && ((dark && within(dark_from, DarkAtMost)) || within(light_from, LightAgain) ||
+                           (turn_due && within(due_from, DarkSoon)));
+}
 inline void ease04(Clock04::time_point now) {
     if (!returning04) return;
     float t = std::chrono::duration<float>(now-release04).count();
@@ -79,7 +96,7 @@ inline Lean leanFor(Stick stick) {
 inline void leanOn(Clock04::time_point now) {
     const float dt = std::clamp(std::chrono::duration<float>(now - lean_moved).count(), 0.f, .1f);
     lean_moved = now;
-    const Stick stick = steering() ? stick_now : Stick{};
+    const Stick stick = steering() && !locked() ? stick_now : Stick{};
     const float even = -std::expm1(-dt / LeanSteady);
     stick_steady.x += (stick.x - stick_steady.x) * even;
     stick_steady.y += (stick.y - stick_steady.y) * even;
@@ -90,9 +107,19 @@ inline void leanOn(Clock04::time_point now) {
     lean.yaw += std::clamp((wanted.yaw * share - lean.yaw) * part, -most, most);
     lean.pitch += std::clamp((wanted.pitch * share - lean.pitch) * part, -most, most);
 }
+/// To the front, or to the first button of the pause menu
+inline void faceFront() {
+    current = {};
+    if (in_menu) { current.yaw = .0137f; current.pitch = .2417f; }
+    returning04 = false;
+    lean = {};
+    stick_steady = {};
+    turn_due = false;
+}
 inline Pose read() {
     std::lock_guard lock(guard);
     const auto now = Clock04::now();
+    if (turn_due && !dark && !within(due_from, DarkSoon)) faceFront(); // it did not get dark
     ease04(now);
     leanOn(now);
     Pose pose = current;
@@ -134,6 +161,7 @@ inline void stopSwipe(bool reset = false) {
 }
 inline void touch(bool down, bool up, float x, float y) {
     if (up) { stopSwipe(); return; }
+    if (locked()) return;
     std::lock_guard lock(guard);
     ease04(Clock04::now());
     returning04=false;
@@ -162,7 +190,7 @@ inline void turnBy(float right, float down) {
     current.pitch = std::clamp(current.pitch - down, -1.48f, 1.48f);
 }
 inline void lookBy(float right, float down) {
-    if (!looking() || (right == 0.f && down == 0.f)) return;
+    if (!looking() || locked() || (right == 0.f && down == 0.f)) return;
     std::lock_guard lock(guard);
     turnBy(right, down);
 }
@@ -170,7 +198,7 @@ inline void lookBy(float right, float down) {
 inline void lookAround(bool held, float right, float down) {
     static bool before = false;
     const bool was = std::exchange(before, held);
-    if (!steering() || (!held && !was)) return;
+    if (!steering() || locked() || (!held && !was)) return;
     std::lock_guard lock(guard);
     if (!held) { returnToFront(0.f, .3f); return; }
     if (!was) { ease04(Clock04::now()); returning04 = false; }
@@ -229,15 +257,34 @@ inline bool camera(float x, float y, float z) {
 inline void pauseMenu(bool there) {
     if (!sticks_look || in_menu.exchange(there) == there) return;
     std::lock_guard lock(guard);
-    if (!flying) return;
-    // It begins with a look at its first button, which goes on with the flight, and that faces the
-    // front again. In between nothing moves the head but the player.
-    current.yaw = there ? .0137f : 0.f;
-    current.pitch = there ? .2417f : 0.f;
     swipe = {};
+    if (!dark && within(light_from, std::chrono::milliseconds(300))) {
+        faceFront(); // just now it was
+        return;
+    }
+    // He looks where he looks until it is dark.
+    ease04(Clock04::now());
+    current.yaw += lean.yaw;
+    current.pitch = std::clamp(current.pitch + lean.pitch, -1.48f, 1.48f);
     returning04 = false;
     lean = {};
     stick_now = stick_steady = {};
+    due_from = rightNow();
+    turn_due = true;
+}
+/// The title begins to make the picture dark, or to show it again.
+inline void fade(bool out) {
+    if (!sticks_look) return;
+    std::lock_guard lock(guard);
+    if (dark.exchange(out) == out) return;
+    if (out) {
+        dark_from = rightNow();
+        return;
+    }
+    // Darkest now
+    faceFront();
+    swipe = {};
+    light_from = rightNow();
 }
 /// Back in the menu, or in another one.
 inline void stopFlying() {
@@ -264,7 +311,7 @@ inline void look(float x, float y, bool front, float dt) {
     static bool held = false;
     const bool pressed = front && !held;
     held = front;
-    if (!looking()) return;
+    if (!looking() || locked()) return;
     x = shaped(x);
     y = shaped(y);
     std::lock_guard lock(guard);
@@ -280,7 +327,7 @@ inline void look(float x, float y, bool front, float dt) {
 /// is no menu, or it is not in front of him.
 inline bool menuPoint(bool plates, float& x, float& y) {
     x = y = 0.f;
-    if (!in_menu || !sticks_look) return false;
+    if (!in_menu || !sticks_look || locked()) return false;
     std::lock_guard lock(guard);
     const float wide = plates ? PlatesWide : 1.f;
     const float panel_z = plates ? PlatesZ : MenuPanel.z;

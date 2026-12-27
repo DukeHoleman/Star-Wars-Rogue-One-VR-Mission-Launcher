@@ -641,6 +641,61 @@ inline bool WatchPause(u8* base, u8* room) {
     return true;
 }
 
+// Between two places it lets the picture go dark: in the hangar, before and after the pause menu,
+// and on the way to a flight. One BoolEntity says whether it does: it is told so by "SetTrue" when
+// that begins and by "SetFalse" when the picture comes back
+// (XP_VR/Levels/Space/Space_VR/VRWhiteSpace).
+constexpr u64 SwitchAt = 0xb21b20; // BoolEntity::event(this, event)
+constexpr std::array<u8, 9> SwitchCode{0x55, 0x48, 0x89, 0xe5,
+                                       0x53,                    // push rbp; mov rbp, rsp; push rbx
+                                       0x48, 0x83, 0xec, 0x18}; // sub rsp, 18
+constexpr u32 DarkSwitch = 104230425; // the number its data has, and no other
+constexpr u32 SetTrue = 0xa4253151;
+constexpr u32 SetFalse = 0x27d4023a;
+
+inline void BATTLEFRONT_ABI NoteSwitch(const u8* entity, const u8* event) {
+    const u8* data;
+    std::memcpy(&data, entity + 0x28, sizeof(data));
+    if (data == nullptr) {
+        return;
+    }
+    u32 number;
+    std::memcpy(&number, data + 0xc, sizeof(number)); // DataBusPeer.Flags
+    if (((number ^ DarkSwitch) & 0x1ffffff) != 0) {   // above that is how it is connected
+        return;
+    }
+    u32 what;
+    std::memcpy(&what, event + 8, sizeof(what));
+    if (what != SetTrue && what != SetFalse) {
+        return;
+    }
+    DesktopSim01::fade(what == SetTrue);
+    static std::atomic<u32> told{0};
+    if (hooks.tell != nullptr && told.fetch_add(1) < 120) {
+        hooks.tell(what == SetTrue ? "The picture goes dark" : "The picture comes back",
+                   reinterpret_cast<u64>(entity));
+    }
+}
+
+/// Has NoteSwitch told of it. "room" is the same as for Install.
+inline bool WatchDark(u8* base, u8* room) {
+    if (std::memcmp(base + SwitchAt, SwitchCode.data(), SwitchCode.size()) != 0) {
+        return false;
+    }
+    Writer code{room + 0x40};
+    code.Bytes(0x57, 0x56, 0x48, 0x83, 0xec, 0x08); // push rdi, rsi; sub rsp, 8
+    code.Bytes(0x48, 0xb8);                         // mov rax, NoteSwitch
+    code.Address(reinterpret_cast<u64>(&NoteSwitch));
+    code.Bytes(0xff, 0xd0);                         // call rax
+    code.Bytes(0x48, 0x83, 0xc4, 0x08, 0x5e, 0x5f); // add rsp, 8; pop rsi, rdi
+    code.Copy(base + SwitchAt, SwitchCode.size());
+    code.Jump(base + SwitchAt + SwitchCode.size());
+    Writer jump{base + SwitchAt};
+    jump.Jump(room + 0x40);
+    std::memset(jump.at, 0x90, SwitchCode.size() - 5);
+    return true;
+}
+
 /// Has NoteButton told of the buttons. "room" is the same as for Install.
 inline bool WatchButtons(u8* base, u8* room) {
     if (std::memcmp(base + ButtonAt, ButtonCode.data(), ButtonCode.size()) != 0 ||
