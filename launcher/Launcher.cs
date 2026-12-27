@@ -78,7 +78,7 @@ namespace RogueOneVr
         readonly Page setup = new Page(true), play = new Page(false), credits = new Page(true);
         readonly StickPage flight = new StickPage();
         readonly OptionsPage options = new OptionsPage();
-        bool fromOptions;
+        bool fromOptions, setupFromOptions;
         readonly Link stick = new Link("", 9f, FontStyle.Regular);
         readonly System.Windows.Forms.Timer lookForStick = new System.Windows.Forms.Timer();
         readonly FolderRow game, update, dlc, modules;
@@ -138,7 +138,7 @@ namespace RogueOneVr
             build.Click += delegate { StartBuild(); };
             back = new Push("BACK", Kind.Normal);
             back.SetBounds(552, 490, 128, 54);
-            back.Click += delegate { ShowPage(false); };
+            back.Click += delegate { if (setupFromOptions) ShowOptions(); else ShowPage(false); };
             step = Look.Label("", 10f, FontStyle.Regular, Look.Text);
             step.SetBounds(40, 488, 400, 22);
             percent = Look.Label("", 10f, FontStyle.Bold, Look.Text);
@@ -201,17 +201,16 @@ namespace RogueOneVr
             place.Font = Look.Make(9.5f, FontStyle.Regular);
             place.SetBounds(40, 374, 360, 30);
             debugLabel.Visible = place.Visible = false;
-            Push again = new Push("SET UP", Kind.Normal), open = new Push("FOLDER", Kind.Normal), log = new Push("LOG", Kind.Normal), more = new Push("OPTIONS", Kind.Normal);
+            Push open = new Push("FOLDER", Kind.Normal), log = new Push("LOG", Kind.Normal), more = new Push("OPTIONS", Kind.Normal);
             sound.SetBounds(880, 540, 100, 22);
             more.Click += delegate { ShowOptions(); };
             int x = 40;
-            foreach (Push p in new[] { again, open, log, more })
+            foreach (Push p in new[] { open, log, more })
             {
-                int w = p == more ? 116 : p == log ? 58 : 80;
+                int w = p == log ? 114 : 115;
                 p.SetBounds(x, 512, w, 32);
-                x += w + (p == again ? 9 : 8);
+                x += w + 8;
             }
-            again.Click += delegate { ShowPage(true); };
             open.Click += delegate { Open(Places.Root); };
             log.Click += delegate { if (File.Exists(Places.Log)) Open(Places.Log); else Tell("There is no log yet. Play once first."); };
             sound.Click += delegate { SwitchMusic(); };
@@ -241,7 +240,7 @@ namespace RogueOneVr
             {
                 Control[] all = { version, check, project };
                 int[] widths = new int[all.Length];
-                int left = again.Left, room = more.Right - left;
+                int left = open.Left, room = more.Right - left;
                 for (int i = 0; i < all.Length; i++) room -= widths[i] = TextRenderer.MeasureText(all[i].Text, all[i].Font, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.SingleLine).Width + 3;
                 for (int i = 0; i < all.Length; i++)
                 {
@@ -256,13 +255,16 @@ namespace RogueOneVr
             newVersion.SetBounds(700, 535, 160, 32);
             newVersion.Visible = false;
             newVersion.Click += delegate { StartUpdate(); };
-            play.Controls.AddRange(new Control[] { stick, title, screen, sizeLabel, full, size, wide, l4, player, l5, rate, screenRate, vr, playNote, debugLabel, place, start, again, open, log, more, sound, made, maker, version, yours2, check, project, newVersion });
+            play.Controls.AddRange(new Control[] { stick, title, screen, sizeLabel, full, size, wide, l4, player, l5, rate, screenRate, vr, playNote, debugLabel, place, start, open, log, more, sound, made, maker, version, yours2, check, project, newVersion });
             MakeCredits();
 
             flight.SetBounds(0, 0, 1000, 600);
             flight.Done = delegate { LeaveFlight(); };
             options.SetBounds(0, 0, 1000, 600);
             options.Row(3, "Launcher window", "How large this window is. The launcher starts again to change it.\nThe game itself is not affected.", window, 220);
+            Push again = new Push("SET UP", Kind.Normal);
+            again.Click += delegate { ShowPage(true); setupFromOptions = true; };
+            options.Row(4, "Set up", "The folders of your game, and BUILD. You have done this already: it is only\nneeded again if a new version of the launcher asks for it.", again, 150);
             options.Done = delegate { ShowPage(false); };
             options.Credits = delegate { ShowCredits(); };
             options.Controls2 = delegate { fromOptions = true; ShowFlight(false); };
@@ -495,6 +497,7 @@ namespace RogueOneVr
         void ShowPage(bool folders)
         {
             int state = Builder.State();
+            setupFromOptions = false;
             setup.Visible = folders;
             play.Visible = !folders;
             credits.Visible = false;

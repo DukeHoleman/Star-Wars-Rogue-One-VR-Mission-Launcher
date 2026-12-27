@@ -606,12 +606,12 @@ namespace RogueOneVr
             big.SetBounds(38, 20, 400, 40);
             Label under = Look.Label("For the headset and the desktop alike.", 10f, FontStyle.Regular, Look.Dim);
             under.SetBounds(41, 60, 640, 22);
-            card.SetBounds(40, 92, 700, 416);
+            card.SetBounds(40, 92, 700, 424);
             Push controls = new Push("CONTROLS", Kind.Normal);
             controls.Click += delegate { Controls2(); };
             Row(0, "Controls", "Choose what you play with: controller, flight stick, or keyboard and mouse.\nChange which button does what, reverse a stick, and save your own profiles.", controls, 150);
-            Row(1, "Roll", "Lets you roll the X-wing, which the original mission never does: left stick\nsideways, twist the flight stick, or A and D on the keyboard. Hold Auto Level to\nlevel it again. Rolling in VR can make you feel sick.", roll, 150);
-            Row(2, "No dead zone", "Only for a gamepad's sticks. Off: the game ignores the first 22% of them.\nOn: they work from the middle. If the X-wing then turns by itself, your stick\nis worn: switch it off again.", middle, 150);
+            Row(1, "Roll", "Roll the X-wing with the left stick, by twisting a flight stick, or with A and D.\nHold Auto Level to level it again. Rolling in VR can make you feel sick.", roll, 150);
+            Row(2, "No dead zone", "For a gamepad only: its sticks work from the middle. Off, the game ignores the\nfirst 22% of them. If the X-wing turns by itself with this on, switch it off.", middle, 150);
             roll.Changed = middle.Changed = Keep;
             wrong = Look.Label("", 10f, FontStyle.Bold, Look.Gold);
             wrong.SetBounds(290, 540, 670, 24);
@@ -627,12 +627,12 @@ namespace RogueOneVr
 
         public void Row(int i, string title, string words, Control what, int wide)
         {
-            int y = 14 + i * 100;
+            int y = 12 + i * 82;
             Label name = Look.Label(title, 12f, FontStyle.Bold, Look.Text), about = Look.Label(words, 9.5f, FontStyle.Regular, Look.Dim);
             name.SetBounds(18, y, 400, 26);
-            about.SetBounds(18, y + 28, 650 - wide, 58);
+            about.SetBounds(18, y + 24, 650 - wide, 56);
             what.Font = Look.Make(9.5f, FontStyle.Bold);
-            what.SetBounds(682 - wide, y + 14, wide, 38);
+            what.SetBounds(682 - wide, y + 13, wide, 38);
             card.Controls.AddRange(new Control[] { name, about, what });
         }
 

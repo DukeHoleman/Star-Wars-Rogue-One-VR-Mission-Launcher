@@ -37,7 +37,7 @@
 
 ### Better in the launcher
 
-- A new **OPTIONS** page, which says what each thing on it does. **CONTROLS**, **ROLL** and **NO DEAD ZONE** are there now, and so are the credits.
+- A new **OPTIONS** page, which says what each thing on it does. **CONTROLS**, **ROLL**, **NO DEAD ZONE** and **SET UP** are there now, and so are the credits.
 - Choose the size of the launcher's window under **OPTIONS**.
 - A box to switch the music on and off.
 - The sounds of its buttons are much quieter.
