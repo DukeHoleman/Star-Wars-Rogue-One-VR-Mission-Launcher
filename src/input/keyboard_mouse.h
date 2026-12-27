@@ -96,7 +96,7 @@ constexpr std::array<std::pair<std::string_view, Key>, DoCount> Keys{{
     {"level", 0x21},      // F
     {"select", 0x1c},     // enter
     {"back", 0x0e},       // backspace
-    {"options", 0x01},    // escape
+    {"options", 0x0f},    // tab
     {"up", 0xe048},         {"down", 0xe050},       {"left", 0xe04b},
     {"right", 0xe04d},      {"touchpad", 0x14},                     // T
     {"square", 0x2d},                                               // X
@@ -127,6 +127,9 @@ inline Bindings ParseKeys(std::istream& in) {
             std::from_chars(value.data(), value.data() + value.size(), key, 16);
         if (error != std::errc{} || end != value.data() + value.size() || key > 0xffff) {
             continue;
+        }
+        if (key == 0x01) {
+            key = 0x0f; // Once Esc could be chosen, and tab let go of the mouse.
         }
         for (size_t i = 0; i < DoCount; ++i) {
             if (Keys[i].first == name) {

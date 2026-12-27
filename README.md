@@ -30,7 +30,7 @@ The whole mission has been played from start to finish in a headset on one PC: a
 | Headset | Samsung Odyssey+, Windows Mixed Reality, Meta Quest 2 at 60 Hz; Samsung Odyssey+ at 90 Hz |
 | Game | CUSA00640, update 01.12 |
 
-Other graphics cards, headsets and releases of the game are untested, and so are 72, 80 and 144 fps.
+Other graphics cards, headsets and releases of the game are untested, and so are 72 and 80 fps.
 
 **Known problems**
 
@@ -114,7 +114,7 @@ While you play in the headset, the monitor shows one ordinary 16:9 picture of wh
 
 ### On the desktop
 
-Choose **DESKTOP** instead of **VR HEADSET** to play without a headset. The game then draws one ordinary 16:9 picture, without the round edges a headset has, and the list offers the usual sizes from 1280x720 to 3840x2160. The two largest are experimental. Tick **FULLSCREEN** to start without a window; F11 switches while you play. The frame rate can be 60, 90, 120 or 144; your monitor has to refresh at least that often to show it all.
+Choose **DESKTOP** instead of **VR HEADSET** to play without a headset. The game then draws one ordinary 16:9 picture, without the round edges a headset has, and the list offers the usual sizes from 1280x720 to 3840x2160. The two largest are experimental. Tick **FULLSCREEN** to start without a window; F11 switches while you play. The frame rate can be 60, 90 or 120; your monitor has to refresh at least that often to show it all.
 
 In the hangar you choose things by looking at them: turn your head with either stick or the mouse. With a controller or a flight stick, left and right on the D-pad or the hat go from one to the next. R3, or F on the keyboard, faces the front again. Once you fly, the sticks only fly.
 
@@ -168,9 +168,9 @@ Every key can be changed there: click a white box, then press the key or mouse b
 | Space | Boost |
 | F | Auto Level (hold) |
 | Enter / Backspace | Select / back |
-| Esc | Options menu |
+| Tab | Options menu |
 | Arrow keys | D-pad |
-| Tab | Free the mouse. Click in the game to go on |
+| Esc | Free the mouse. Click in the game to go on |
 
 On the desktop, the pause menu works like the hangar, also in the middle of a flight: look around freely, and look at a button to choose it. A small ring with an arrow shows when one is near, and a target when you look at it.
 
@@ -206,7 +206,7 @@ These apply only to CUSA00640. The launcher always uses these. If you start the 
 | `SHADPS4_VR_FOLLOW_DISPLAY` | `0` | The simulated headset keeps its own time |
 | `SHADPS4_VR_FLAT` | `1` | Without a headset: one ordinary picture on the monitor; `0` shows both eyes |
 | `SHADPS4_VR_FLAT_SIZE` | | Size of that picture, such as `1920x1080`. The launcher sets it |
-| `SHADPS4_VR_FPS` | `60` | Frames a second, 60 to 144. A headset has to refresh as often. The launcher sets it |
+| `SHADPS4_VR_FPS` | `60` | Frames a second, 60 to 120. A headset has to refresh as often. The launcher sets it |
 | Readbacks | Precise | Used if they are off in the emulator's settings |
 
 ## How the launcher works

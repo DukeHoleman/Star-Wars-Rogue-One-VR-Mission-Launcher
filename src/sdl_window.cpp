@@ -615,11 +615,11 @@ bool WindowSDL::OnKeyboardMousePlay(const SDL_Event& event) {
     case SDL_EVENT_KEY_DOWN:
     case SDL_EVENT_KEY_UP: {
         const auto key = event.key.scancode;
-        if (event.key.down && (key == SDL_SCANCODE_TAB || key == SDL_SCANCODE_F3 ||
+        if (event.key.down && (key == SDL_SCANCODE_ESCAPE || key == SDL_SCANCODE_F3 ||
                                key == SDL_SCANCODE_END)) {
             // The mouse is wanted elsewhere. (F3 and End are for the emulator's own windows.)
             Km::plays = false;
-            return key == SDL_SCANCODE_TAB;
+            return key == SDL_SCANCODE_ESCAPE;
         }
         const auto what = KeyDoes(key);
         if (!event.key.down) {

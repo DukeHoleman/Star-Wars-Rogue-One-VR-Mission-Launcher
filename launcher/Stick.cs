@@ -523,7 +523,7 @@ namespace RogueOneVr
             new[] { "fire", "Fire", "f001" }, new[] { "lock", "Soft Lock (hold)", "f002" }, new[] { "look", "Free Look (hold)", "2e" }, new[] { "shield", "Shield", "10" },
             new[] { "missile", "Missile", "12" }, new[] { "boost", "Boost", "39" }, new[] { "level", "Auto Level (hold)", "21" }, new[] { "faster", "Energy: faster", "11" },
             new[] { "slower", "Energy: slower", "1f" }, new[] { "roll_left", "Roll left", "1e" }, new[] { "roll_right", "Roll right", "20" }, new[] { "select", "Select", "1c" },
-            new[] { "back", "Back", "e" }, new[] { "options", "Options Menu", "1" }, new[] { "up", "D-Pad up", "e048" }, new[] { "down", "D-Pad down", "e050" },
+            new[] { "back", "Back", "e" }, new[] { "options", "Options Menu", "f" }, new[] { "up", "D-Pad up", "e048" }, new[] { "down", "D-Pad down", "e050" },
             new[] { "left", "D-Pad left", "e04b" }, new[] { "right", "D-Pad right", "e04d" }, new[] { "target", "Targeting", "13" }
         };
         public readonly Dictionary<string, int> Map = new Dictionary<string, int>();
@@ -534,7 +534,9 @@ namespace RogueOneVr
         public void Take(string key, string value)
         {
             int n;
-            if (Map.ContainsKey(key) && int.TryParse(value, System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out n) && MayBe(n)) Map[key] = n;
+            if (!Map.ContainsKey(key) || !int.TryParse(value, System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out n)) return;
+            if (n == 1) n = 0xf;   // Once Esc could be chosen, and Tab let go of the mouse.
+            if (MayBe(n)) Map[key] = n;
         }
 
         /// <summary>What had it before gets what this one had.</summary>
@@ -552,7 +554,7 @@ namespace RogueOneVr
         }
 
         // As a PC keyboard counts its keys, from Esc on. A space is one that is not for the player.
-        const string Plain = "  ESC 1 2 3 4 5 6 7 8 9 0 - = BACKSPACE  Q W E R T Y U I O P [ ] ENTER LEFT?CTRL A S D F G H J K L ; ' ` LEFT?SHIFT \\ Z X C V B N M , . / RIGHT?SHIFT NUM?* LEFT?ALT SPACE CAPS?LOCK             NUM?7 NUM?8 NUM?9 NUM?- NUM?4 NUM?5 NUM?6 NUM?+ NUM?1 NUM?2 NUM?3 NUM?0 NUM?.";
+        const string Plain = "   1 2 3 4 5 6 7 8 9 0 - = BACKSPACE TAB Q W E R T Y U I O P [ ] ENTER LEFT?CTRL A S D F G H J K L ; ' ` LEFT?SHIFT \\ Z X C V B N M , . / RIGHT?SHIFT NUM?* LEFT?ALT SPACE CAPS?LOCK             NUM?7 NUM?8 NUM?9 NUM?- NUM?4 NUM?5 NUM?6 NUM?+ NUM?1 NUM?2 NUM?3 NUM?0 NUM?.";
         static readonly string[] names = Plain.Substring(1).Split(' ');
         static readonly int[] longer = { 0x56, 0xe01c, 0xe01d, 0xe035, 0xe038, 0xe048, 0xe049, 0xe04b, 0xe04d, 0xe050, 0xe051, 0xe053, 0xf001, 0xf002, 0xf003, 0xf004, 0xf005 };
         static readonly string[] longerNames = { "< >", "NUM ENTER", "RIGHT CTRL", "NUM /", "RIGHT ALT", "ARROW UP", "PAGE UP", "ARROW LEFT", "ARROW RIGHT", "ARROW DOWN", "PAGE DOWN", "DELETE", "LEFT MOUSE", "RIGHT MOUSE", "MIDDLE MOUSE", "MOUSE BUTTON 4", "MOUSE BUTTON 5" };
@@ -690,7 +692,7 @@ namespace RogueOneVr
 
         const string Own = "Choose which stick does what. Choosing one that is in use swaps the two.";
 
-        const string Fixed2 = "Click a white box to change it. In menus: left mouse button selects, right goes back, wheel up and down. TAB frees the mouse.";
+        const string Fixed2 = "Click a white box to change it. In menus: left mouse button selects, right goes back, wheel up and down. ESC frees the mouse.";
 
         string Usual { get { return set.On ? Free : set.Keyboard ? Fixed2 : Own; } }
 
@@ -914,7 +916,7 @@ namespace RogueOneVr
                     if (waitingKey == key) { Stop(); return; }
                     Stop();
                     waitingKey = key;
-                    tell.Text = "Press a key or a mouse button for \"" + say + "\".   (" + (key == "options" ? "Click again" : "Esc") + ": leave it as it is)";
+                    tell.Text = "Press a key or a mouse button for \"" + say + "\".   (Esc: leave it as it is)";
                     tell.ForeColor = Look.Gold;
                     ShowAll();
                     Application.AddMessageFilter(this);
@@ -953,14 +955,14 @@ namespace RogueOneVr
             switch (m.Msg)
             {
                 case 0x100: case 0x104: code = KeySettings.CodeOf(m.LParam.ToInt64(), (int)m.WParam.ToInt64()); break;
-                case 0x201: case 0x203: if (keyChoice[waitingKey].RectangleToScreen(keyChoice[waitingKey].ClientRectangle).Contains(Cursor.Position) && waitingKey == "options") return false; code = 0xf001; break;
+                case 0x201: case 0x203: code = 0xf001; break;
                 case 0x204: case 0x206: code = 0xf002; break;
                 case 0x207: case 0x209: code = 0xf003; break;
                 case 0x20b: case 0x20d: code = (m.WParam.ToInt64() >> 16 & 3) == 2 ? 0xf005 : 0xf004; break;
                 default: return false;
             }
-            if (code == 1 && waitingKey != "options") { Stop(); return true; }
-            if (!KeySettings.MayBe(code)) { tell.Text = "This one cannot be used: Tab, Home, End, Insert and F1 to F12 belong to the emulator. Press another."; return true; }
+            if (code == 1) { Stop(); return true; }
+            if (!KeySettings.MayBe(code)) { tell.Text = "This one cannot be used: Home, End, Insert and F1 to F12 belong to the emulator. Press another."; return true; }
             set.Keys.Choose(waitingKey, code);
             Stop();
             Save();

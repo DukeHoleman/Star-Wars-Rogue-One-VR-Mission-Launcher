@@ -37,7 +37,7 @@ namespace RogueOneVr
 
         // How many pictures a second. The game's own clock does not depend on it.
         static readonly Item[] Rates = { new Item("", "60 FPS", ""), new Item("72", "72 FPS", ""), new Item("80", "80 FPS", ""), new Item("90", "90 FPS", "") };
-        static readonly Item[] ScreenRates = { new Item("", "60 FPS", ""), new Item("90", "90 FPS", ""), new Item("120", "120 FPS", ""), new Item("144", "144 FPS", "") };
+        static readonly Item[] ScreenRates = { new Item("", "60 FPS", ""), new Item("90", "90 FPS", ""), new Item("120", "120 FPS", "") };
 
         // The launcher's own window, by how much larger it is than 1000 x 600. Those that fit are shown.
         static Item[] Windows()
@@ -279,7 +279,7 @@ namespace RogueOneVr
             full.On = Value("fullscreen") == "on";
             wide.Value = Value("resolution_monitor");
             rate.Value = Value("fps");
-            screenRate.Value = Value("fps_monitor");
+            screenRate.Value = Value("fps_monitor") == "144" ? "120" : Value("fps_monitor");   // (there was a 144 once)
             screen.Index = Value("play_on") == "monitor" ? 1 : 0;
             player.Box.Text = Player.Name;
             screen.Changed = ShowVr;

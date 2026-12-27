@@ -24,7 +24,7 @@
 
 ### New: more frames a second
 
-- Choose 60, 72, 80 or 90 FPS in a headset, and 60, 90, 120 or 144 on the desktop. The original runs at 60. Set your headset to the same number of Hz.
+- Choose 60, 72, 80 or 90 FPS in a headset, and 60, 90 or 120 on the desktop. The original runs at 60. Set your headset to the same number of Hz.
 - The mission keeps its speed and its timing. In the busiest battle, even a fast PC drops below 90 at times.
 
 ### Fixed: the crackling
