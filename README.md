@@ -140,7 +140,7 @@ How much you see is set by `fov` in `user\desktop.ini`, which is made the first 
 
 Rolling only works with **ROLL** switched on, see below. The sticks change places in the menus too; the D-pad always works there.
 
-**NO DEAD ZONE** (under **OPTIONS**) is for the gamepad only. The game ignores the first 22% of its sticks. Switched on, they work from the middle. If the X-wing then turns by itself, your gamepad's stick is worn: switch it off again.
+**NO DEAD ZONE** (under **OPTIONS**) is for the gamepad only: a flight stick never has one. The game ignores the first 22% of its sticks. Switched on, they work from the middle. If the X-wing then turns by itself, your gamepad's stick is worn: switch it off again.
 
 **ROLL** (also under **OPTIONS**) lets you roll the X-wing with the left stick sideways, or by twisting a flight stick. The original mission has the input for it but never uses it. The further you go, the faster it rolls, and when you let go it stays as it is. The original always pulls the ship back to level: switched off, it does so again. It is off at first: rolling in VR can make you feel sick.
 
@@ -148,11 +148,15 @@ Rolling only works with **ROLL** switched on, see below. The sticks change place
 
 ### Keyboard and mouse
 
-Only for **DESKTOP**. They work as soon as you click in the game or press one of these keys, and a gamepad or flight stick takes over again when you use it. To have them play from the start, press **OPTIONS**, then **CONTROLS**, and choose **KEYBOARD + MOUSE**. Every key can be changed there: click a white box, then press the key or mouse button you want. **DEFAULT KEYS** puts them all back. Mouse speed and up and down reversed are set there too.
+On the desktop they work as soon as you click in the game or press one of these keys, and a gamepad or flight stick takes over again when you use it. To have them play from the start, press **OPTIONS**, then **CONTROLS**, and choose **KEYBOARD + MOUSE**.
+
+In a headset they only work if you choose them there. You look around with your own head, so the mouse only steers and Free Look does nothing. In the hangar, look at a button and click. In the pause menu, use the arrow keys. The game's window has to be the active one on your PC.
+
+Every key can be changed there: click a white box, then press the key or mouse button you want. **DEFAULT KEYS** puts them all back. Mouse speed and up and down reversed are set there too.
 
 | | |
 |---|---|
-| Mouse | Aim. In menus: look around |
+| Mouse | Aim. In menus on the desktop: look around |
 | Left mouse button | Fire. In menus: select |
 | Right mouse button | Soft Lock (hold). In menus: back |
 | C | Free Look (hold): the mouse turns your head while you fly, and it comes back when you let go |
@@ -167,7 +171,7 @@ Only for **DESKTOP**. They work as soon as you click in the game or press one of
 | Arrow keys | D-pad |
 | Tab | Free the mouse. Click in the game to go on |
 
-The pause menu works like the hangar, also in the middle of a flight: look around freely, and look at a button to choose it. A small ring with an arrow shows when one is near, and a target when you look at it.
+On the desktop, the pause menu works like the hangar, also in the middle of a flight: look around freely, and look at a button to choose it. A small ring with an arrow shows when one is near, and a target when you look at it.
 
 ### Flight stick
 

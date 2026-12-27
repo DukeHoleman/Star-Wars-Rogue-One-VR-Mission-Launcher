@@ -611,7 +611,7 @@ namespace RogueOneVr
             controls.Click += delegate { Controls2(); };
             Row(0, "Controls", "Choose what you play with: controller, flight stick, or keyboard and mouse.\nChange which button does what, reverse a stick, and save your own profiles.", controls, 150);
             Row(1, "Roll", "Roll the X-wing with the left stick, by twisting a flight stick, or with A and D.\nHold Auto Level to level it again. Rolling in VR can make you feel sick.", roll, 150);
-            Row(2, "No dead zone", "For a gamepad only: its sticks work from the middle. Off, the game ignores the\nfirst 22% of them. If the X-wing turns by itself with this on, switch it off.", middle, 150);
+            Row(2, "No dead zone", "On, a gamepad's sticks work from the middle. Off, the game ignores the first 22%.\nA flight stick never has a dead zone. Switch this off if the ship turns by itself.", middle, 150);
             roll.Changed = middle.Changed = Keep;
             wrong = Look.Label("", 10f, FontStyle.Bold, Look.Gold);
             wrong.SetBounds(290, 540, 670, 24);
@@ -898,7 +898,7 @@ namespace RogueOneVr
         {
             keys.SetBounds(40, 92, 440, 372);
             mouse.SetBounds(492, 92, 468, 372);
-            Lines(keys, 32, 190, "Aim=Mouse. Look, in the hangar");
+            Lines(keys, 32, 190, "Aim=Mouse (desktop menus: look)");
             for (int i = 0; i < KeySettings.All.Length; i++)
             {
                 string key = KeySettings.All[i][0], say = KeySettings.All[i][1];
@@ -1068,7 +1068,7 @@ namespace RogueOneVr
 
         void Name2()
         {
-            under.Text = set.Keyboard ? "Only for DESKTOP. In a headset, use one of the others." : !set.On ? "The gamepad connected to this PC plays." :
+            under.Text = set.Keyboard ? "For the desktop and the headset. There you look with your own head." : !set.On ? "The gamepad connected to this PC plays." :
                 device == null ? "No flight stick is connected. Plug it in, with its switch on PC." :
                 device.Name;
         }

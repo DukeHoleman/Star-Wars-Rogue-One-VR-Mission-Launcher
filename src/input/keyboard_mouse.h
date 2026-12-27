@@ -2,10 +2,11 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 // Keyboard and mouse that play the first player's controller, when a title for a headset is shown
-// flat on the monitor.
+// flat on the monitor, or in the headset if the player chose them.
 //
 // The mouse turns the head as long as there is nothing to steer. In flight it steers: how far it
 // is moved says how far the ship is to turn, and once it rests the stick comes back to the middle.
+// (In a headset the player turns his own head, and the mouse only steers.)
 //
 // "flightstick.ini" in the user folder has the player's choices (see flight_stick.h):
 //   keyboard=1          they play from the start. Otherwise a click or a key takes over
@@ -187,14 +188,15 @@ public:
         moved_x = moved_y = aim_x = aim_y = roll = energy = 0.0f;
     }
 
-    /// Every few milliseconds. `dead_zone`: how much of the middle the title ignores.
-    Played Play(float dt, bool steering, float dead_zone) {
+    /// Every few milliseconds. `dead_zone`: how much of the middle the title ignores. `looks`: the
+    /// mouse turns the head.
+    Played Play(float dt, bool steering, float dead_zone, bool looks = true) {
         std::scoped_lock lock{mutex};
         dt = std::clamp(dt, 0.0f, 0.05f);
         const float x = std::exchange(moved_x, 0.0f) * settings.speed;
         const float y = std::exchange(moved_y, 0.0f) * settings.speed;
         Played played;
-        played.look_around = steering && Held(Do::Look);
+        played.look_around = steering && looks && Held(Do::Look);
         if (steering && !played.look_around) {
             aim_x += x / Counts;
             aim_y += (settings.reversed ? -y : y) / Counts;
@@ -207,8 +209,8 @@ public:
             if (!steering) {
                 aim_x = aim_y = 0.0f;
             }
-            played.look_x = x * LookTurn;
-            played.look_y = y * LookTurn;
+            played.look_x = looks ? x * LookTurn : 0.0f;
+            played.look_y = looks ? y * LookTurn : 0.0f;
         }
         const float size = std::hypot(aim_x, aim_y);
         const float over = std::max(size, 1.0f);

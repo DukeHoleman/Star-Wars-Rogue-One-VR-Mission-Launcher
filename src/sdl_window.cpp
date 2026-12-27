@@ -22,6 +22,7 @@
 #include "common/io_file.h"
 #include "common/logging/formatter.h"
 #include "common/scope_exit.h"
+#include "core/battlefront_flight.h"
 #include "core/debug_state.h"
 #include "core/devtools/layer.h"
 #include "core/emulator_settings.h"
@@ -110,9 +111,20 @@ double SteadySeconds() {
         .count();
 }
 
-/// Keyboard and mouse only play what is shown flat on the monitor: in a headset nobody sees them.
 bool ShownFlat() {
     return Core::Vr::Runtime::Instance().GetConfig().flat;
+}
+
+/// Keyboard and mouse play what is shown flat on the monitor. In a headset nobody sees them: there
+/// they only do if the player chose them.
+bool KeyboardMayPlay() {
+    return ShownFlat() || Input::FlightStick::keyboard_chosen;
+}
+
+/// Whether there is a ship to steer, and not a menu
+bool Steering() {
+    return ShownFlat() ? DesktopSim01::steering()
+                       : DesktopSim01::flying && !Core::BattlefrontFlight::paused;
 }
 
 /// The place of a key, whatever is printed on it, as KeyboardMouse has it
@@ -188,7 +200,7 @@ std::optional<Km::Do> KeyDoes(SDL_Scancode key) {
 
 std::optional<Km::Do> ButtonDoes(u8 button) {
     // In a menu, whatever they do in flight, one selects and the other goes back.
-    if (!DesktopSim01::steering()) {
+    if (!Steering()) {
         if (button == SDL_BUTTON_LEFT) {
             return Km::Do::Select;
         }
@@ -231,7 +243,8 @@ Uint32 SDLCALL PlayKeyboardMouse(void* userdata, SDL_TimerID, Uint32 interval) {
     if (Km::plays && stick_plays) {
         Km::plays = false; // the flight stick was used
     }
-    DesktopSim01::by_mouse = Km::plays.load();
+    const bool flat = ShownFlat();
+    DesktopSim01::by_mouse = flat && Km::plays;
     if (!Km::plays) {
         if (sent != AtRest()) {
             Km::player.LetGo();
@@ -247,7 +260,7 @@ Uint32 SDLCALL PlayKeyboardMouse(void* userdata, SDL_TimerID, Uint32 interval) {
     }
     const float ignored =
         std::min(static_cast<float>(dead_zone[0]), static_cast<float>(dead_zone[2]));
-    Km::Played played = Km::player.Play(dt, DesktopSim01::steering(), ignored);
+    Km::Played played = Km::player.Play(dt, Steering(), ignored, flat);
     if (DesktopSim01::locked() && !DesktopSim01::steering()) {
         played = {}; // the title goes from one place to another: nothing to choose
     }
@@ -409,7 +422,7 @@ void WindowSDL::WaitEvent() {
     if (ImGui::Core::ProcessEvent(&event)) {
         return;
     }
-    if (ShownFlat() && !Km::plays && SDL_GetKeyboardFocus() == window) {
+    if (KeyboardMayPlay() && !Km::plays && SDL_GetKeyboardFocus() == window) {
         // The first click or key takes over. (A click does nothing else: it may be a window that
         // was only brought to the front.)
         const auto key = event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat &&
@@ -561,7 +574,7 @@ void WindowSDL::TakeKeyboardMouse() {
 
 /// Whether the event was for the game and is done with.
 bool WindowSDL::OnKeyboardMousePlay(const SDL_Event& event) {
-    if (!ShownFlat()) {
+    if (!KeyboardMayPlay()) {
         return false;
     }
     if (Input::FlightStick::keyboard_begins && SDL_GetKeyboardFocus() == window) {

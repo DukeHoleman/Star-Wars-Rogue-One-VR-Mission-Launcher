@@ -1271,10 +1271,12 @@ void Presenter::Present(Frame* frame, bool is_reusing_frame, bool is_game_frame)
 
                 const auto& sim_io = ImGui::GetIO();
                 if (vr_sim && !sim_io.WantTextInput && !sim_io.AppFocusLost) {
-                    // (Shown flat, keyboard and mouse play the game: see input/keyboard_mouse.h.)
-                    const bool dragging = !flat && ImGui::IsMouseDown(ImGuiMouseButton_Right);
-                    const auto held = [flat](ImGuiKey key) {
-                        return int(!flat && ImGui::IsKeyDown(key));
+                    // (Shown flat, or if they were chosen, keyboard and mouse play the game: see
+                    // input/keyboard_mouse.h.)
+                    const bool turns = !flat && !Input::FlightStick::keyboard_chosen;
+                    const bool dragging = turns && ImGui::IsMouseDown(ImGuiMouseButton_Right);
+                    const auto held = [turns](ImGuiKey key) {
+                        return int(turns && ImGui::IsKeyDown(key));
                     };
                     DesktopSim01::update(ImGui::IsKeyPressed(ImGuiKey_Home, false),
                                          dragging ? sim_io.MouseDelta.x : 0.f,

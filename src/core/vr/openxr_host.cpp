@@ -42,6 +42,7 @@
 #include "core/vr/openxr_host.h"
 #include "input/controller.h"
 #include "input/flight_stick.h"
+#include "input/keyboard_mouse.h"
 #include "input/pad_source.h"
 #include "input/scripted_input.h"
 #include "input/pad_gestures.h"
@@ -1299,7 +1300,8 @@ struct OpenXrHost::Impl {
             return;
         }
         auto* const controller = (*Common::Singleton<Input::GameControllers>::Instance())[0];
-        const bool gamepad = controller->m_sdl_gamepad != nullptr || Input::FlightStick::present;
+        const bool gamepad = controller->m_sdl_gamepad != nullptr || Input::FlightStick::present ||
+                             Input::FlightStick::keyboard_chosen;
 
         XrActionStateGetInfo get{XR_TYPE_ACTION_STATE_GET_INFO};
         bool any_active = false;
@@ -1433,6 +1435,7 @@ struct OpenXrHost::Impl {
         }
         if (!controllers_used) {
             controllers_used = true;
+            Input::KeyboardMouse::plays = false; // they wait until they are used again
             controller->SetHeadsetPlays(true);
             LOG_INFO(Core_Vr,
                      "{}: the headset's controllers stand in for "

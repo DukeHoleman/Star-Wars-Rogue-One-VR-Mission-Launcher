@@ -50,6 +50,8 @@ inline std::atomic<void (*)()> gamepad_used{nullptr};
 
 /// The player chose keyboard and mouse: they play from the start (see keyboard_mouse.h).
 inline std::atomic_bool keyboard_begins{false};
+/// The same for as long as the title runs. In a headset they only play if they were chosen.
+inline std::atomic_bool keyboard_chosen{false};
 
 /// Vendor and product of the flight stick, in case it passes for a gamepad too.
 inline std::atomic<u32> device_id{0};

@@ -237,7 +237,7 @@ inline void Start(std::string_view title) {
                 (stick && (settings.no_dead_zone || settings.direct_throttle))};
         SetPlayer(settings, false);
     }
-    keyboard_begins = settings.keyboard && !settings.on;
+    keyboard_begins = keyboard_chosen = settings.keyboard && !settings.on;
     if (stick) {
         std::thread{Run, settings}.detach();
     }

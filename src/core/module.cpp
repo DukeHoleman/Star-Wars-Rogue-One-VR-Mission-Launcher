@@ -381,7 +381,9 @@ void Module::LoadModuleToMemory(u32& max_tls_index) {
             MemoryPatcher::OnGameLoaded();
 #ifdef ARCH_X86_64
             const bool flat = Vr::Runtime::Instance().GetConfig().flat;
-            BattlefrontFlight::hooks.watch = flat;
+            // (Keyboard and mouse have to know when there is a ship to steer.)
+            const bool keyboard = Input::FlightStick::keyboard_chosen;
+            BattlefrontFlight::hooks.watch = flat || keyboard;
             u8* const base = reinterpret_cast<u8*>(base_virtual_addr);
             u8* const room = reinterpret_cast<u8*>(trampoline_vaddr + TrampolineSize - DetourSize);
             LOG_INFO(Core,
@@ -400,7 +402,7 @@ void Module::LoadModuleToMemory(u32& max_tls_index) {
                          BattlefrontFlight::WatchButtons(base, room) ? "too" : "were not found");
             }
             if (BattlefrontFlight::hooks.copy != nullptr) {
-                if (BattlefrontFlight::hooks.flight || flat) {
+                if (BattlefrontFlight::hooks.flight || flat || keyboard) {
                     const bool done = BattlefrontFlight::Install(base, room);
                     LOG_INFO(Core, "Battlefront's flight controls {}",
                              done ? "are ready" : "are of an unknown version");
