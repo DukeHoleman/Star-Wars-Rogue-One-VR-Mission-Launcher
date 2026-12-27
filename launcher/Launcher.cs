@@ -185,16 +185,33 @@ namespace RogueOneVr
             log.Click += delegate { if (File.Exists(Places.Log)) Open(Places.Log); else Tell("There is no log yet. Play once first."); };
             sound.Click += delegate { SwitchMusic(); };
             Label version = Look.Label("Version " + Updater.Current, 8.5f, FontStyle.Regular, Look.Dim);
-            version.SetBounds(41, 553, 80, 18);
+            version.SetBounds(41, 552, 80, 18);
             Label yours2 = Look.Label(Yours, 8f, FontStyle.Regular, Look.Dim);
             yours2.SetBounds(41, 574, 552, 18);
-            Link project = new Link("Project page on GitHub", Project, 8.5f, FontStyle.Regular);
+            Link project = new Link("GitHub", Project, 8.5f, FontStyle.Regular);
             project.SetBounds(290, 551, 150, 20);
             check.SetBounds(126, 551, 156, 20);
             check.Click += delegate { if (found != null) StartUpdate(); else LookForUpdate(true); };
             Link thanks = new Link("Credits", 8.5f, FontStyle.Regular);
             thanks.SetBounds(448, 551, 60, 20);
             thanks.Click += delegate { ShowCredits(); };
+            project.AccessibleName = "Project page on GitHub";
+            // One row, as wide as the buttons above it, with the same room between all four.
+            Action row = delegate
+            {
+                Control[] all = { version, check, project, thanks };
+                int[] wide = new int[all.Length];
+                int left = again.Left, room = controls.Right - left;
+                for (int i = 0; i < all.Length; i++) room -= wide[i] = TextRenderer.MeasureText(all[i].Text, all[i].Font, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.SingleLine).Width + 3;
+                for (int i = 0; i < all.Length; i++)
+                {
+                    all[i].Left = left;
+                    all[i].Width = wide[i];
+                    left += wide[i] + Math.Max(4, room / (all.Length - 1));
+                }
+            };
+            check.TextChanged += delegate { row(); };
+            Shown += delegate { row(); };
             newVersion = new Push("", Kind.Normal);
             newVersion.SetBounds(696, 552, 160, 32);
             newVersion.Visible = false;
