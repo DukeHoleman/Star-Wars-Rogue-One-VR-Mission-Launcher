@@ -162,7 +162,7 @@ Only for **DESKTOP**. They work as soon as you click in the game or press one of
 | Arrow keys | D-pad |
 | Tab | Free the mouse. Click in the game to go on |
 
-The pause menu also goes by what you look at: a small ring shows when a button is near.
+The pause menu works like the hangar, also in the middle of a flight: look around freely, and look at a button to choose it. A small ring with an arrow shows when one is near, and a target when you look at it.
 
 ### Flight stick
 

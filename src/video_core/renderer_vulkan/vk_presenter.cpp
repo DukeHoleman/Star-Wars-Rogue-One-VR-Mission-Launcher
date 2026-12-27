@@ -1002,6 +1002,66 @@ Frame* Presenter::PrepareBlankFrame(bool present_thread) {
     return frame;
 }
 
+/// The title's hangar has a small ring with an arrow when something to choose is near the middle of
+/// the picture, and a target when it is right there. Its pause menu has none: this looks like it.
+static void DrawMenuAim(const ImVec2 from, const ImVec2 to, float dt) {
+    static float seen = 0.0f; // how much of it is there
+    static float on = 0.0f;   // from the ring to the target
+    static DesktopSim01::Aim last;
+    const auto aim = DesktopSim01::aimShown();
+    if (aim.near) {
+        last = aim;
+    }
+    const auto toward = [](float& now, bool wanted, float step) {
+        now = std::clamp(now + (wanted ? step : -step), 0.0f, 1.0f);
+    };
+    toward(seen, aim.near, dt / 0.12f);
+    toward(on, aim.on, dt / 0.10f);
+    if (seen <= 0.0f) {
+        return;
+    }
+    const ImVec2 middle{(from.x + to.x) * 0.5f, (from.y + to.y) * 0.5f};
+    const float unit = (to.y - from.y) / 1440.0f;
+    const auto gold = [](float alpha) {
+        return IM_COL32(255, 199, 47, static_cast<int>(alpha * 255.0f));
+    };
+    const auto dark = [](float alpha) {
+        return IM_COL32(24, 24, 24, static_cast<int>(alpha * 255.0f));
+    };
+    auto* const list = ImGui::GetWindowDrawList();
+    const float ring = seen * (1.0f - on);
+    if (ring > 0.0f) {
+        list->AddCircleFilled(middle, 4.2f * unit, IM_COL32(255, 255, 255, int(ring * 200.0f)), 24);
+        list->AddCircle(middle, 4.3f * unit, dark(ring), 24, 1.7f * unit);
+        const float size = std::hypot(last.x, last.y);
+        if (size > 1e-4f) {
+            const float way = std::atan2(-last.y, last.x);
+            const auto at = [&](float angle, float radius) {
+                return ImVec2{middle.x + std::cos(way + angle) * radius * unit,
+                              middle.y + std::sin(way + angle) * radius * unit};
+            };
+            // Hollow on the ring's side: two halves
+            list->AddTriangleFilled(at(0.0f, 23.0f), at(-0.56f, 12.0f), at(0.0f, 11.2f), gold(ring));
+            list->AddTriangleFilled(at(0.0f, 23.0f), at(0.0f, 11.2f), at(0.56f, 12.0f), gold(ring));
+        }
+    }
+    const float target = seen * on;
+    if (target > 0.0f) {
+        const float larger = 1.0f + 0.5f * (1.0f - on);
+        for (const float radius : {13.0f, 11.5f, 10.0f}) {
+            list->AddCircleFilled(middle, radius * larger * unit, dark(target * 0.14f), 32);
+        }
+        list->AddCircleFilled(middle, 6.0f * unit, dark(target * 0.6f), 28);
+        list->AddCircleFilled(middle, 5.0f * unit, gold(target), 28);
+        for (const float centre : {-90.0f, 30.0f, 150.0f}) {
+            constexpr float Degree = 0.0174533f;
+            list->PathArcTo(middle, 7.2f * larger * unit, (centre - 50.0f) * Degree,
+                            (centre + 50.0f) * Degree, 14);
+            list->PathStroke(gold(target), 0, 1.8f * unit);
+        }
+    }
+}
+
 void Presenter::Present(Frame* frame, bool is_reusing_frame, bool is_game_frame) {
     // Free the frame for reuse
     const auto free_frame = [&] {
@@ -1180,9 +1240,6 @@ void Presenter::Present(Frame* frame, bool is_reusing_frame, bool is_game_frame)
                         either(right_x, left_x), either(right_y, left_y),
                         True(pad.buttonsState & Libraries::Pad::OrbisPadButtonDataOffset::R3),
                         sim_io.DeltaTime);
-                    if (True(pad.buttonsState & Libraries::Pad::OrbisPadButtonDataOffset::Options)) {
-                        DesktopSim01::toMenu();
-                    }
                     DesktopSim01::steer(right_x, right_y);
                 }
                 if (vr_sim && !flat && ImGui::IsKeyPressed(ImGuiKey_F8, false)) {
@@ -1247,28 +1304,9 @@ void Presenter::Present(Frame* frame, bool is_reusing_frame, bool is_game_frame)
                     const float half = 50.0f / closer;
                     ImGui::Image(game_texture, size, ImVec2(0.5f - half, 0.5f - half),
                                  ImVec2(0.5f + half, 0.5f + half));
-                    // In the pause menu, the middle of the picture as the hangar shows it: a small
-                    // ring while there is a button near it.
-                    static float ring = 0.0f;
-                    const float step = sim_io.DeltaTime / 0.12f;
-                    ring = std::clamp(ring + (DesktopSim01::isNearButton() ? step : -step), 0.0f,
-                                      1.0f);
-                    if (ring > 0.0f) {
-                        const ImVec2 from = ImGui::GetItemRectMin();
-                        const ImVec2 to = ImGui::GetItemRectMax();
-                        const ImVec2 middle{(from.x + to.x) * 0.5f, (from.y + to.y) * 0.5f};
-                        const float unit = (to.y - from.y) / 1080.0f;
-                        const auto colour = [](int white, float alpha) {
-                            return IM_COL32(white, white, white, static_cast<int>(alpha * 255.0f));
-                        };
-                        // (The room is white: it needs something dark around it.)
-                        auto* const list = ImGui::GetWindowDrawList();
-                        const float radius = (13.0f + 5.0f * (1.0f - ring)) * unit;
-                        list->AddCircle(middle, radius, colour(0, 0.55f * ring), 40, 6.5f * unit);
-                        list->AddCircle(middle, radius, colour(255, ring), 40, 3.0f * unit);
-                        list->AddCircleFilled(middle, 4.6f * unit, colour(0, 0.55f * ring), 20);
-                        list->AddCircleFilled(middle, 3.0f * unit, colour(255, ring), 20);
-                    }
+                    // In the pause menu, what the hangar shows in the middle of the picture.
+                    DrawMenuAim(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(),
+                                sim_io.DeltaTime);
                 } else {
                     ImGui::Image(game_texture, size);
                 }

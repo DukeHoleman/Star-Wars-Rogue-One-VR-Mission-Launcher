@@ -21,6 +21,7 @@
 #include <atomic>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 #include <mutex>
 #include <numbers>
@@ -500,6 +501,16 @@ inline void BATTLEFRONT_ABI NoteButton(void* all, u8* button, const float* where
     if (mouse == 0 || button[0xf8] == 0) {
         return; // not for a mouse, or not to be pressed now
     }
+    static std::atomic<u32> told_of{0};
+    if (hooks.tell != nullptr && told_of.fetch_add(1) < 12) {
+        char text[160];
+        std::snprintf(text, sizeof(text),
+                      "A button of the pause menu: %.3f %.3f to %.3f %.3f, %.0f by %.0f, looked at "
+                      "%.3f %.3f",
+                      where[0], where[1], where[2], where[3], size[2] - size[0], size[3] - size[1],
+                      right, up);
+        hooks.tell(text, reinterpret_cast<u64>(button));
+    }
     const float wide = std::abs(where[2] - where[0]);
     const float high = std::abs(where[3] - where[1]);
     const float shape = (wide * std::abs(size[3] - size[1])) / (high * std::abs(size[2] - size[0]));
@@ -512,8 +523,15 @@ inline void BATTLEFRONT_ABI NoteButton(void* all, u8* button, const float* where
         {std::min(where[0], where[2]) - right, right - std::max(where[0], where[2]), 0.0f});
     const float y_away =
         std::max({std::min(where[1], where[3]) - y, y - std::max(where[1], where[3]), 0.0f});
-    if (x_away < 0.08f && y_away < 0.14f) {
-        DesktopSim01::nearButton();
+    if (x_away < 0.13f && y_away < 0.22f) {
+        // (In the same measure to both sides, a panel that is wider than it is high.)
+        const float x = (where[0] + where[2]) * 0.5f - right;
+        const float middle = (where[1] + where[3]) * 0.5f - y;
+        DesktopSim01::buttonAt(x * (16.0f / 9.0f), y == up ? middle : -middle,
+                               std::hypot(x_away * (16.0f / 9.0f), y_away));
+    }
+    if (!DesktopSim01::lookedInMenu()) {
+        return;
     }
     // Only when it comes to it: from then on the D-pad may go elsewhere.
     static const u8* over = nullptr;
@@ -533,6 +551,43 @@ inline void BATTLEFRONT_ABI NoteButton(void* all, u8* button, const float* where
                        reinterpret_cast<u64>(button));
         }
     }
+}
+
+// Its menus, in the hangar and in the mission, stop the game a moment after they come up and let it
+// go on when they are gone: PauseEntity::event, "Pause" and "Unpause".
+constexpr u64 PauseAt = 0x1b989a0;
+constexpr std::array<u8, 12> PauseCode{0x4c, 0x89, 0xf6,       // mov rsi, r14     the entity
+                                       0x5b, 0x41, 0x5e, 0x5d, // pop rbx, r14, rbp
+                                       0xe9, 0x34, 0x8b, 0xd0,
+                                       0xff}; // jmp pause(game, entity, whether)
+constexpr u64 PauseOf = 0x18a14e0;
+inline void(BATTLEFRONT_ABI* pause)(void* game, void* entity, u32 whether){};
+
+inline void BATTLEFRONT_ABI NotePause(void* game, void* entity, u32 whether) {
+    pause(game, entity, whether);
+    DesktopSim01::pauseMenu((whether & 0xff) != 0);
+    static std::atomic<u32> told{0};
+    if (hooks.tell != nullptr && told.fetch_add(1) < 40) {
+        hooks.tell((whether & 0xff) == 0  ? "The pause menu is gone"
+                   : DesktopSim01::flying ? "The pause menu, in flight"
+                                          : "The pause menu, in the hangar",
+                   reinterpret_cast<u64>(entity));
+    }
+}
+
+/// Has NotePause told of it. "room" is the same as for Install.
+inline bool WatchPause(u8* base, u8* room) {
+    if (std::memcmp(base + PauseAt, PauseCode.data(), PauseCode.size()) != 0) {
+        return false;
+    }
+    pause = reinterpret_cast<decltype(pause)>(base + PauseOf);
+    Writer code{room + 0x2f0};
+    code.Bytes(0x48, 0xb8); // mov rax, NotePause
+    code.Address(reinterpret_cast<u64>(&NotePause));
+    code.Bytes(0xff, 0xe0); // jmp rax
+    Writer jump{base + PauseAt + 7};
+    jump.Jump(room + 0x2f0);
+    return true;
 }
 
 /// Has NoteButton told of the buttons. "room" is the same as for Install.

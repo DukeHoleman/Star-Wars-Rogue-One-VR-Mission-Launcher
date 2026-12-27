@@ -17,7 +17,8 @@ inline float yaw04{}, pitch04{}, takes04{.65f};
 // turned: menus for a headset are used by looking at things.
 inline std::atomic_bool sticks_look{false};
 inline std::atomic_bool flying{false};
-// The title's pause menu is a place of its own, also in the middle of a flight.
+// The title's pause menu is a place of its own. In the hangar and in the middle of a flight it is
+// the same one, and there the player looks around as in the hangar.
 inline std::atomic_bool in_menu{false};
 inline bool looking() { return sticks_look && (!flying || in_menu); }
 inline bool steering() { return flying && !in_menu; }
@@ -49,7 +50,7 @@ struct Lean { float yaw{}, pitch{}; };
 struct Stick { float x{}, y{}; };
 inline Stick stick_now, stick_steady;
 inline Lean lean;
-inline Clock04::time_point lean_moved{}, straight_until{};
+inline Clock04::time_point lean_moved{};
 inline float back_is_up = 1.f; // below 0: the player has turned up and down around
 /// How fast the ship really turns up, 1: as fast as it can. Tells which way is up on the stick.
 inline void shipTurns(float up) {
@@ -82,11 +83,10 @@ inline void leanOn(Clock04::time_point now) {
     const float even = -std::expm1(-dt / LeanSteady);
     stick_steady.x += (stick.x - stick_steady.x) * even;
     stick_steady.y += (stick.y - stick_steady.y) * even;
-    const bool straight = now < straight_until;
-    const Lean wanted = straight ? Lean{} : leanFor(stick_steady);
+    const Lean wanted = leanFor(stick_steady);
     const float share = flying ? lean_share.load() : 0.f;
-    const float part = -std::expm1(-dt / (straight ? .05f : LeanTime));
-    const float most = straight ? 9.f : LeanFastest * std::max(share, 1.f) * dt;
+    const float part = -std::expm1(-dt / LeanTime);
+    const float most = LeanFastest * std::max(share, 1.f) * dt;
     lean.yaw += std::clamp((wanted.yaw * share - lean.yaw) * part, -most, most);
     lean.pitch += std::clamp((wanted.pitch * share - lean.pitch) * part, -most, most);
 }
@@ -183,17 +183,10 @@ inline void lookAround(bool held, float right, float down) {
 /// The ship moves: from now on the sticks are for flying, and the head faces the front.
 inline void startFlying() {
     if (flying.exchange(true) || !sticks_look) return;
+    in_menu = false;
     std::lock_guard lock(guard);
     swipe = {};
     returnToFront(0.f);
-}
-/// The player asks for the pause menu, which is put up in front of him: he faces the front for it.
-inline void toMenu() {
-    if (!steering() || !sticks_look) return;
-    std::lock_guard lock(guard);
-    const auto now = Clock04::now();
-    if (now >= straight_until && (current.yaw != 0.f || current.pitch != 0.f)) returnToFront(0.f, .12f);
-    straight_until = now + std::chrono::milliseconds(700);
 }
 struct Place { float x{}, y{}, z{}; };
 // Where the title's pause menu is looked at from, and its panel: a piece of an upright cylinder that
@@ -201,36 +194,19 @@ struct Place { float x{}, y{}, z{}; };
 constexpr Place MenuEye{24.040052f, -14.f, 3571.435547f};
 constexpr Place MenuPanel{23.978886f, -13.897532f, 3567.46582f};
 constexpr float PanelRound = 5.571f, PanelAngle = .637f, PanelHigh = 1.931f;
-inline Place menu_eye;
 inline Place last_place, settled_place;
 inline bool place_known = false;
 inline int still_frames = 0;
 /// Where the title's camera is, once for each frame. A choice in the menu takes it to another place,
 /// made to be seen facing the front there. (Returns whether it did.)
 inline bool camera(float x, float y, float z) {
-    if (!sticks_look) return false;
+    if (!looking()) return false;
     std::lock_guard lock(guard);
     const auto away = [](const Place& a, const Place& b) {
         return std::sqrt((a.x-b.x)*(a.x-b.x) + (a.y-b.y)*(a.y-b.y) + (a.z-b.z)*(a.z-b.z));
     };
     const Place now{x, y, z};
     if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z)) return false;
-    const bool menu = away(now, MenuEye) < 3.f;
-    if (menu) menu_eye = now;
-    if (menu != in_menu) {
-        // (The menu is put up in front of where the player looked.)
-        in_menu = menu;
-        looked_in_menu = false;
-        if (flying) {
-            current.yaw = current.pitch = 0.f;
-            swipe = {};
-            returning04 = false;
-            lean = {};
-            stick_steady = {};
-            return menu;
-        }
-    }
-    if (flying) return false;
     if (!place_known) {
         place_known = true;
         last_place = settled_place = now;
@@ -248,9 +224,24 @@ inline bool camera(float x, float y, float z) {
     returning04 = false;
     return true;
 }
+/// The title puts up its pause menu, or takes it away.
+inline void pauseMenu(bool there) {
+    if (!sticks_look || in_menu.exchange(there) == there) return;
+    std::lock_guard lock(guard);
+    looked_in_menu = false;
+    if (!flying) return;
+    // It is straight ahead, and so is the flight afterwards. In between nothing moves the head but
+    // the player.
+    current.yaw = current.pitch = 0.f;
+    swipe = {};
+    returning04 = false;
+    lean = {};
+    stick_now = stick_steady = {};
+}
 /// Back in the menu, or in another one.
 inline void stopFlying() {
     flying = false;
+    in_menu = false;
     if (!sticks_look) return;
     std::lock_guard lock(guard);
     current = {};
@@ -285,27 +276,51 @@ inline void look(float x, float y, bool front, float dt) {
     current.pitch = std::clamp(current.pitch - y * 1.4f * dt, -1.48f, 1.48f);
 }
 /// Where on the pause menu's panel the player looks, -1 to 1 to the right and up. False if there is
-/// no menu, or he has not turned his head in it: then the menu is the sticks' alone.
+/// no menu, or he looks away from it.
 inline bool menuPoint(float& right, float& up) {
     if (!in_menu || !sticks_look) return false;
     std::lock_guard lock(guard);
-    if (!looked_in_menu) return false;
     const float level = std::cos(current.pitch);
     const float dx = -std::sin(current.yaw) * level, dy = std::sin(current.pitch);
     const float dz = -std::cos(current.yaw) * level;
-    const float x = menu_eye.x - MenuPanel.x, z = menu_eye.z - (MenuPanel.z + PanelRound);
+    const float x = MenuEye.x - MenuPanel.x, z = MenuEye.z - (MenuPanel.z + PanelRound);
     const float a = dx*dx + dz*dz, b = x*dx + z*dz, c = x*x + z*z - PanelRound*PanelRound;
     if (a < 1e-4f || c >= 0.f) return false;
     const float t = (-b + std::sqrt(b*b - a*c)) / a;
     right = std::atan2(x + dx*t, -(z + dz*t)) / PanelAngle;
-    up = (menu_eye.y + dy*t - MenuPanel.y) / PanelHigh;
+    up = (MenuEye.y + dy*t - MenuPanel.y) / PanelHigh;
     return std::isfinite(right) && std::isfinite(up);
 }
-/// When something to press was last near that point
-inline std::atomic<Clock04::rep> near_button{0};
-inline void nearButton() { near_button = Clock04::now().time_since_epoch().count(); }
-inline bool isNearButton() {
-    return in_menu && Clock04::now().time_since_epoch() - Clock04::duration(near_button.load()) <
-                          std::chrono::milliseconds(120);
+/// What the hangar shows in the middle of the picture: nothing, a ring with an arrow to what may be
+/// chosen near it, or a target when the player looks right at that.
+struct Aim { bool near{}, on{}; float x{}, y{}; }; // the arrow's way, to the right and up
+inline Aim aim_shown, aim_found;
+inline float aim_away{};
+inline Clock04::time_point aim_from{}, aim_seen{};
+/// Each button of the menu, once a frame. x and y: how far it is, `away`: 0 if he looks at it.
+inline void buttonAt(float x, float y, float away) {
+    std::lock_guard lock(guard);
+    const auto now = Clock04::now();
+    // (They come one after the other, all of them within a frame.)
+    if (now - aim_from > std::chrono::milliseconds(12)) {
+        const bool just_now = now - aim_seen < std::chrono::milliseconds(50);
+        aim_shown = just_now ? aim_found : Aim{};
+        aim_found = {};
+        aim_from = now;
+    }
+    if (aim_found.near && away >= aim_away) return;
+    aim_away = away;
+    aim_seen = now;
+    aim_found = {true, away <= 0.f, x, y};
+    if (away <= 0.f || !aim_shown.near) aim_shown = aim_found;
+}
+inline Aim aimShown() {
+    std::lock_guard lock(guard);
+    return in_menu && Clock04::now() - aim_seen < std::chrono::milliseconds(120) ? aim_shown : Aim{};
+}
+/// Whether the player has turned his head in this menu. Before that it is the sticks' alone.
+inline bool lookedInMenu() {
+    std::lock_guard lock(guard);
+    return looked_in_menu;
 }
 }
