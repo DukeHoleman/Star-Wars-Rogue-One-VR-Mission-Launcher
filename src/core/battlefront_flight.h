@@ -465,7 +465,7 @@ inline void BATTLEFRONT_ABI NoteView(const u8* view) {
 // The title's menus know a mouse: a button that may be pressed with one takes the focus when it
 // comes over it. Without a mouse on a PS4 that is never asked for. Once a frame, for each button
 // there is:
-constexpr u64 ButtonAt = 0x1895df3; // call placeOf(menus, button, where it is, -1 to 1)
+constexpr u64 ButtonAt = 0x1895df3; // call placeOf(menus, button, where it is)
 constexpr std::array<u8, 5> ButtonCode{0xe8, 0x28, 0x00, 0x00, 0x00};
 constexpr u64 PlaceOf = 0x1895e20;
 constexpr u64 FocusAt = 0x1896a00; // (menus, button, true)
@@ -479,77 +479,66 @@ struct Menus {
 };
 inline Menus menus;
 
-/// In the pause menu, what the player looks at is what the mouse is over. "size" is the button in
-/// units of its screen, which tells the menu's from others that are beside it.
-inline void BATTLEFRONT_ABI NoteButton(void* all, u8* button, const float* where,
-                                       const float* size) {
+/// The button that the player looks at
+inline std::atomic<const u8*> looked_at{nullptr};
+
+/// In the pause menu, what the player looks at is what the mouse is over, as in the hangar. "where"
+/// is the button's left, top, right and bottom in units of its screen: 1920 by 1080, or 2400 wide
+/// for the four plates that lead to the settings.
+inline void BATTLEFRONT_ABI NoteButton(void* all, u8* button, const float* where) {
     menus.place(all, button, where);
-    float right;
-    float up;
-    if (!DesktopSim01::menuPoint(right, up)) {
+    if (!DesktopSim01::in_menu) {
         return;
     }
     const u8* kind;
     std::memcpy(&kind, button, sizeof(kind));
-    if (kind != menus.kind) {
+    if (kind != menus.kind || button[0xf8] == 0) {
+        return; // something else, or not to be pressed now
+    }
+    const float width = where[2] - where[0];
+    const float height = where[3] - where[1];
+    if (!(width > 1.0f && height > 1.0f && width < 1200.0f && height < 1000.0f)) {
         return;
     }
-    const u8* data;
-    std::memcpy(&data, button + 0x28, sizeof(data));
-    u32 mouse;
-    std::memcpy(&mouse, data + 0xf4, sizeof(mouse));
-    if (mouse == 0 || button[0xf8] == 0) {
-        return; // not for a mouse, or not to be pressed now
-    }
-    static std::atomic<u32> told_of{0};
-    if (hooks.tell != nullptr && told_of.fetch_add(1) < 12) {
+    const bool plate = std::abs(width - 550.0f) < 4.0f && std::abs(height - 340.0f) < 4.0f;
+    float x;
+    float y;
+    const bool looks = DesktopSim01::menuPoint(plate, x, y);
+
+    // Each of them once, for the log
+    static std::array<std::atomic<const u8*>, 64> known{};
+    const size_t slot = (reinterpret_cast<u64>(button) >> 4) % known.size();
+    static std::atomic<u32> told{0};
+    if (hooks.tell != nullptr && known[slot].exchange(button) != button &&
+        told.fetch_add(1) < 150) {
         char text[160];
         std::snprintf(text, sizeof(text),
-                      "A button of the pause menu: %.3f %.3f to %.3f %.3f, %.0f by %.0f, looked at "
-                      "%.3f %.3f",
-                      where[0], where[1], where[2], where[3], size[2] - size[0], size[3] - size[1],
-                      right, up);
+                      "A button of the pause menu: %.0f %.0f to %.0f %.0f, looked at %.0f %.0f",
+                      where[0], where[1], where[2], where[3], x, y);
         hooks.tell(text, reinterpret_cast<u64>(button));
     }
-    const float wide = std::abs(where[2] - where[0]);
-    const float high = std::abs(where[3] - where[1]);
-    const float shape = (wide * std::abs(size[3] - size[1])) / (high * std::abs(size[2] - size[0]));
-    if (!(shape > 0.5f && shape < 0.63f)) {
-        return; // no screen of 16 by 9
+    if (!looks) {
+        return;
     }
-    // (The smaller y of a screen is at its top.)
-    const float y = where[1] >= where[3] ? up : -up;
-    const float x_away = std::max(
-        {std::min(where[0], where[2]) - right, right - std::max(where[0], where[2]), 0.0f});
-    const float y_away =
-        std::max({std::min(where[1], where[3]) - y, y - std::max(where[1], where[3]), 0.0f});
-    if (x_away < 0.13f && y_away < 0.22f) {
-        // (In the same measure to both sides, a panel that is wider than it is high.)
-        const float x = (where[0] + where[2]) * 0.5f - right;
-        const float middle = (where[1] + where[3]) * 0.5f - y;
-        DesktopSim01::buttonAt(x * (16.0f / 9.0f), y == up ? middle : -middle,
-                               std::hypot(x_away * (16.0f / 9.0f), y_away));
+
+    // How far it is from there, and which way: its middle, or straight up or down if it is wide
+    const float right = std::max({where[0] - x, x - where[2], 0.0f});
+    const float down = std::max({where[1] - y, y - where[3], 0.0f});
+    const float away = std::hypot(right, down);
+    // (Between two of them are ten units.)
+    const bool there = away < 5.0f;
+    if (away < 130.0f) {
+        DesktopSim01::buttonAt((where[0] + where[2]) * 0.5f - x, y - (where[1] + where[3]) * 0.5f,
+                               there ? 0.0f : away);
     }
-    if (!DesktopSim01::lookedInMenu()) {
+    const u8* expected = button;
+    if (!there) {
+        looked_at.compare_exchange_strong(expected, nullptr);
         return;
     }
     // Only when it comes to it: from then on the D-pad may go elsewhere.
-    static const u8* over = nullptr;
-    const bool there = x_away == 0.0f && y_away == 0.0f;
-    if (!there) {
-        if (over == button) {
-            over = nullptr;
-        }
-        return;
-    }
-    if (over != button) {
-        over = button;
+    if (looked_at.exchange(button) != button) {
         menus.focus(all, button, 1);
-        static std::atomic<u32> told{0};
-        if (hooks.tell != nullptr && told.fetch_add(1) < 20) {
-            hooks.tell("The player looks at a button of the pause menu",
-                       reinterpret_cast<u64>(button));
-        }
     }
 }
 
@@ -565,6 +554,7 @@ inline void(BATTLEFRONT_ABI* pause)(void* game, void* entity, u32 whether){};
 
 inline void BATTLEFRONT_ABI NotePause(void* game, void* entity, u32 whether) {
     pause(game, entity, whether);
+    looked_at = nullptr;
     DesktopSim01::pauseMenu((whether & 0xff) != 0);
     static std::atomic<u32> told{0};
     if (hooks.tell != nullptr && told.fetch_add(1) < 40) {
@@ -599,8 +589,7 @@ inline bool WatchButtons(u8* base, u8* room) {
     menus = {reinterpret_cast<decltype(Menus::place)>(base + PlaceOf),
              reinterpret_cast<decltype(Menus::focus)>(base + FocusAt), base + ButtonKind};
     Writer code{room + 0x2e0};
-    code.Bytes(0x4c, 0x89, 0xf9); // mov rcx, r15
-    code.Bytes(0x48, 0xb8);       // mov rax, NoteButton
+    code.Bytes(0x48, 0xb8); // mov rax, NoteButton
     code.Address(reinterpret_cast<u64>(&NoteButton));
     code.Bytes(0xff, 0xe0); // jmp rax
     Writer call{base + ButtonAt};

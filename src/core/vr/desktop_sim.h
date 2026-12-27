@@ -154,14 +154,12 @@ inline void returnToFront(float wait, float takes = .65f) {
     pitch04 = current.pitch;
     returning04 = true;
 }
-inline bool looked_in_menu = false; // whether the player has turned his head in this one
 /// The mouse turns the head, by radians to the right and down.
 inline void turnBy(float right, float down) {
     ease04(Clock04::now());
     returning04 = false;
     current.yaw = std::remainder(current.yaw - right, 6.283185307f);
     current.pitch = std::clamp(current.pitch - down, -1.48f, 1.48f);
-    looked_in_menu = true;
 }
 inline void lookBy(float right, float down) {
     if (!looking() || (right == 0.f && down == 0.f)) return;
@@ -190,9 +188,12 @@ inline void startFlying() {
 }
 struct Place { float x{}, y{}, z{}; };
 // Where the title's pause menu is looked at from, and its panel: a piece of an upright cylinder that
-// is hollow on the player's side. This is its middle, and half of its size.
+// is hollow on the player's side. This is its middle, half of its size, and its height in units of
+// the title's screens. The way to the settings has one that is further away and wider.
 constexpr Place MenuEye{24.040052f, -14.f, 3571.435547f};
 constexpr Place MenuPanel{23.978886f, -13.897532f, 3567.46582f};
+constexpr float PlatesZ = 3567.334473f, PlatesWide = 1.25f;
+constexpr float PanelUnits = 1080.f;
 constexpr float PanelRound = 5.571f, PanelAngle = .637f, PanelHigh = 1.931f;
 inline Place last_place, settled_place;
 inline bool place_known = false;
@@ -228,11 +229,11 @@ inline bool camera(float x, float y, float z) {
 inline void pauseMenu(bool there) {
     if (!sticks_look || in_menu.exchange(there) == there) return;
     std::lock_guard lock(guard);
-    looked_in_menu = false;
     if (!flying) return;
-    // It is straight ahead, and so is the flight afterwards. In between nothing moves the head but
-    // the player.
-    current.yaw = current.pitch = 0.f;
+    // It begins with a look at its first button, which goes on with the flight, and that faces the
+    // front again. In between nothing moves the head but the player.
+    current.yaw = there ? .0137f : 0.f;
+    current.pitch = there ? .2417f : 0.f;
     swipe = {};
     returning04 = false;
     lean = {};
@@ -275,21 +276,28 @@ inline void look(float x, float y, bool front, float dt) {
     current.yaw = std::remainder(current.yaw - x * 2.f * dt, 6.283185307f);
     current.pitch = std::clamp(current.pitch - y * 1.4f * dt, -1.48f, 1.48f);
 }
-/// Where on the pause menu's panel the player looks, -1 to 1 to the right and up. False if there is
-/// no menu, or he looks away from it.
-inline bool menuPoint(float& right, float& up) {
+/// Where on the pause menu's screen the player looks, in units from its left and top. False if there
+/// is no menu, or it is not in front of him.
+inline bool menuPoint(bool plates, float& x, float& y) {
+    x = y = 0.f;
     if (!in_menu || !sticks_look) return false;
     std::lock_guard lock(guard);
+    const float wide = plates ? PlatesWide : 1.f;
+    const float panel_z = plates ? PlatesZ : MenuPanel.z;
     const float level = std::cos(current.pitch);
-    const float dx = -std::sin(current.yaw) * level, dy = std::sin(current.pitch);
+    // (The wider one is round as well once it is squeezed.)
+    const float dx = -std::sin(current.yaw) * level / wide, dy = std::sin(current.pitch);
     const float dz = -std::cos(current.yaw) * level;
-    const float x = MenuEye.x - MenuPanel.x, z = MenuEye.z - (MenuPanel.z + PanelRound);
-    const float a = dx*dx + dz*dz, b = x*dx + z*dz, c = x*x + z*z - PanelRound*PanelRound;
+    const float ex = (MenuEye.x - MenuPanel.x) / wide, ez = MenuEye.z - (panel_z + PanelRound);
+    const float a = dx*dx + dz*dz, b = ex*dx + ez*dz, c = ex*ex + ez*ez - PanelRound*PanelRound;
     if (a < 1e-4f || c >= 0.f) return false;
     const float t = (-b + std::sqrt(b*b - a*c)) / a;
-    right = std::atan2(x + dx*t, -(z + dz*t)) / PanelAngle;
-    up = (MenuEye.y + dy*t - MenuPanel.y) / PanelHigh;
-    return std::isfinite(right) && std::isfinite(up);
+    const float right = std::atan2(ex + dx*t, -(ez + dz*t)) / PanelAngle;
+    const float up = (MenuEye.y + dy*t - MenuPanel.y) / PanelHigh;
+    if (!(std::abs(right) < 1.3f && std::abs(up) < 1.5f)) return false;
+    x = (right + 1.f) * 960.f * wide;
+    y = (1.f - up) * PanelUnits * .5f;
+    return true;
 }
 /// What the hangar shows in the middle of the picture: nothing, a ring with an arrow to what may be
 /// chosen near it, or a target when the player looks right at that.
@@ -317,10 +325,5 @@ inline void buttonAt(float x, float y, float away) {
 inline Aim aimShown() {
     std::lock_guard lock(guard);
     return in_menu && Clock04::now() - aim_seen < std::chrono::milliseconds(120) ? aim_shown : Aim{};
-}
-/// Whether the player has turned his head in this menu. Before that it is the sticks' alone.
-inline bool lookedInMenu() {
-    std::lock_guard lock(guard);
-    return looked_in_menu;
 }
 }
