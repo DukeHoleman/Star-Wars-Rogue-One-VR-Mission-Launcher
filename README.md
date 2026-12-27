@@ -4,6 +4,8 @@ A Windows build of [shadPS4](https://github.com/shadps4-emu/shadPS4) that plays 
 
 **Built on [AstroQuest](https://github.com/bigmak94/AstroQuest) by bigmak94.** Its PlayStation VR support was moved to shadPS4 0.21 and then changed for Battlefront. See [Thanks](#thanks).
 
+**Made with Claude AI.** Everything I, Duke Holeman, have done on this project was done with [Claude](https://claude.ai), the AI made by Anthropic: the code that was added and changed, the launcher, the fixes and this page. I decided what it should do and tested it by playing. shadPS4 and AstroQuest are the work of their own authors.
+
 - Plays in a real PC VR headset through OpenXR.
 - Comes with its own launcher: choose your files once, press **BUILD**, then **PLAY**.
 - Makes a small copy with only what the mission needs, about 9 GB instead of more than 40.
@@ -15,7 +17,7 @@ A Windows build of [shadPS4](https://github.com/shadps4-emu/shadPS4) that plays 
 
 What is new in each version: [CHANGELOG.md](CHANGELOG.md).
 
-This is an unofficial fork. It is not connected to the shadPS4 team, Sony, EA, DICE or Lucasfilm. Please don't report its problems to shadPS4.
+This is an unofficial fork. It is not connected to the shadPS4 team, Sony, EA, DICE, Lucasfilm or Anthropic. Please don't report its problems to shadPS4.
 
 **No game files are included.** The launcher's music, sounds and artwork come from your own copy of the game too. None of it is in the download.
 
@@ -244,7 +246,7 @@ The repository starts from the official tag `v.0.21.0` and keeps its history. On
 3. **Picture sizes and stability:** the memory the largest sizes need, and a fix for a crash in the options menu.
 4. **The launcher**, and what it needs from the emulator: the small copy, closing after the mission, finding the headset, and playing with a flight stick.
 
-Some of the fixes are made for this one game, so they are not meant for the official project. AI tools wrote much of this code. It was tested by playing.
+Some of the fixes are made for this one game, so they are not meant for the official project. All of the work on this version was done with Claude AI, and tested by playing.
 
 ## Thanks
 
