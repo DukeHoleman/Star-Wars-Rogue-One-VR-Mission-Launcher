@@ -36,8 +36,6 @@ constexpr float INV_VOLUME_0DB = 1.0f / VOLUME_0DB;
 constexpr float VOLUME_EPSILON = 0.001f;
 // Timing constants
 constexpr u64 VOLUME_CHECK_INTERVAL_US = 50000; // Check every 50ms
-constexpr u64 MIN_SLEEP_THRESHOLD_US = 10;
-constexpr u64 TIMING_RESYNC_THRESHOLD_US = 100000; // Resync if >100ms behind
 
 // Queue management
 constexpr u32 QUEUE_MULTIPLIER = 4;
@@ -93,10 +91,10 @@ public:
             // Eight speakers in two are up to three times too loud for them.
             LimitDownmix(static_cast<float*>(internal_buffer));
         }
-        if (!at_once) {
-            HandleTiming(current_time);
-        }
-
+        // (It does not wait here. The thread that calls it keeps the time, and holds the port's lock
+        // meanwhile, which the title needs to ask about the port. Two clocks also drift apart: this
+        // one was 0.3 us longer for a block, so that all of the waiting was done here after 5 minutes
+        // and 40 seconds, and then the title's sound fell behind.)
         if ((output_count++ & 0xF) == 0) { // Check every 16 outputs
             ManageAudioQueue();
         }
@@ -169,9 +167,6 @@ public:
 
 private:
     bool Initialize(OrbisAudioOutPort type) {
-        // Calculate timing parameters
-        period_us = (1000000ULL * buffer_frames + sample_rate / 2) / sample_rate;
-
         // Allocate aligned internal buffer for SIMD operations
         internal_buffer_size = buffer_frames * sizeof(float) * num_channels;
 
@@ -246,34 +241,6 @@ private:
             } else {
                 LOG_ERROR(Lib_AudioOut, "Failed to set audio stream gain: {}", SDL_GetError());
             }
-        }
-    }
-
-    void HandleTiming(u64 current_time) {
-        if (next_output_time == 0) [[unlikely]] {
-            // First output - set initial timing
-            next_output_time = current_time + period_us;
-            return;
-        }
-
-        const s64 time_diff = static_cast<s64>(current_time - next_output_time);
-
-        if (time_diff > static_cast<s64>(TIMING_RESYNC_THRESHOLD_US)) [[unlikely]] {
-            // We're far behind - resync
-            next_output_time = current_time + period_us;
-        } else if (time_diff < 0) {
-            // We're ahead of schedule - wait
-            const u64 time_to_wait = static_cast<u64>(-time_diff);
-            next_output_time += period_us;
-
-            if (time_to_wait > MIN_SLEEP_THRESHOLD_US) {
-                // Sleep for most of the wait period
-                const u64 sleep_duration = time_to_wait - MIN_SLEEP_THRESHOLD_US;
-                std::this_thread::sleep_for(std::chrono::microseconds(sleep_duration));
-            }
-        } else {
-            // Slightly behind or on time - just advance
-            next_output_time += period_us;
         }
     }
 
@@ -796,9 +763,7 @@ private:
     float stat_gain{1.0f};
     const std::array<int, 8> channel_layout;
 
-    alignas(64) u64 period_us{0};
     alignas(64) std::atomic<u64> last_output_time{0};
-    u64 next_output_time{0};
     u64 last_volume_check_time{0};
     u32 output_count{0};
 

@@ -193,8 +193,10 @@ static void AudioOutputThread(std::shared_ptr<PortOut> port, const std::stop_tok
     };
 
     while (true) {
+        if (timer.GetTotalWait() < -std::chrono::milliseconds{100}) {
+            timer = Common::AccurateTimer(period); // far behind: do not rush through all of it
+        }
         timer.Start();
-        const auto turn = CatchUp::Clock::now();
 
         {
             std::unique_lock lock{port->mutex};
@@ -217,7 +219,8 @@ static void AudioOutputThread(std::shared_ptr<PortOut> port, const std::stop_tok
         }
 
         if (port->type == OrbisAudioOutPort::Main) {
-            CatchUp::Between(turn + period, take_silent, [](std::chrono::nanoseconds time) {
+            const auto next = CatchUp::Clock::now() + period;
+            CatchUp::Between(next, take_silent, [](std::chrono::nanoseconds time) {
                 Common::AccurateSleep(time, nullptr, false);
             });
         }

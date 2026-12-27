@@ -48,8 +48,7 @@ inline bool Hurry() {
     return end != 0 && Clock::now().time_since_epoch().count() < end;
 }
 
-/// Too quiet to be missed. "unheard" is a channel that is not played, if there is one. (All that
-/// Battlefront's main output can carry in the mission is low sound for a subwoofer.)
+/// Too quiet to be missed. "unheard" is a channel that is not played, if there is one.
 template <class Sample>
 bool IsSilent(const Sample* samples, u32 frames, u32 channels, u32 unheard, float scale) {
     for (u32 i = 0; i < frames * channels; ++i) {
