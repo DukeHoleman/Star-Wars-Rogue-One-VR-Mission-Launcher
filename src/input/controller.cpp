@@ -18,6 +18,7 @@
 #include "core/libraries/system/userservice.h"
 #include "core/user_settings.h"
 #include "input/controller.h"
+#include "input/flight_stick.h"
 
 namespace Input {
 
@@ -422,6 +423,16 @@ void GameControllers::TryOpenSDLControllers() {
                 }
                 break;
             }
+        }
+    }
+    if (!is_first_check && !slot_taken[0] && controllers[0]->user_id == -1 &&
+        (FlightStick::device_id != 0 || FlightStick::keyboard_chosen)) {
+        // The first player's gamepad is gone, but he has something else to play with. As if none
+        // had been connected at the start:
+        if (const auto u = UserManagement.GetUserByPlayerIndex(1)) {
+            LOG_INFO(Input, "The gamepad is gone: the first player stays");
+            controllers[0]->user_id = u->user_id;
+            controllers[0]->ConnectController(nullptr);
         }
     }
     if (is_first_check) [[unlikely]] {

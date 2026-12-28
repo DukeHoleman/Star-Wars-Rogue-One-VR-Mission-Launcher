@@ -55,6 +55,24 @@ namespace RogueOneVr
         [DllImport("winmm.dll")]
         static extern uint joyGetPosEx(uint id, ref Info info);
 
+        [DllImport("winmm.dll")]
+        static extern uint joyConfigChanged(uint flags);
+        [DllImport("user32.dll")]
+        static extern uint GetRawInputDeviceList(IntPtr list, ref uint count, uint size);
+
+        static uint devices;
+        static int lookAgain;
+
+        /// <summary>Windows makes its list of sticks once for each program. One that is connected later is not in it until Windows is told to look again.</summary>
+        static void LookAgain()
+        {
+            uint count = 0;
+            if (GetRawInputDeviceList(IntPtr.Zero, ref count, (uint)(IntPtr.Size == 8 ? 16 : 8)) != 0) return;
+            if (devices != 0 && count != devices) lookAgain = 3;   // it may take a moment until the new one answers
+            devices = count;
+            if (lookAgain > 0) { lookAgain--; joyConfigChanged(0); }
+        }
+
         static readonly Dictionary<int, Caps> known = new Dictionary<int, Caps>();
 #if TEST
         static readonly string Pretend = Environment.GetEnvironmentVariable("TEST_STICK");
@@ -80,6 +98,7 @@ namespace RogueOneVr
             }
 #endif
             if (Environment.OSVersion.Platform != PlatformID.Win32NT) return all;
+            lock (known) LookAgain();
             uint count = joyGetNumDevs();
             for (int i = 0; i < count; i++)
             {

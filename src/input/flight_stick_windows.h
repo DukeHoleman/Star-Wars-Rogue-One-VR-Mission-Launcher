@@ -40,7 +40,27 @@ struct Device {
     JOYCAPSW caps{};
 };
 
+/// Windows makes its list of sticks once for each program. One that is connected later is not in it
+/// until Windows is told to look again, which is only worth it when something was connected.
+inline void LookAgain() {
+    UINT count = 0;
+    if (GetRawInputDeviceList(nullptr, &count, sizeof(RAWINPUTDEVICELIST)) != 0) {
+        return;
+    }
+    static UINT known = count;
+    static int again = 0;
+    if (count != known) {
+        known = count;
+        again = 3; // it may take a moment until the new one answers
+    }
+    if (again > 0) {
+        --again;
+        joyConfigChanged(0);
+    }
+}
+
 inline std::optional<Device> FindDevice(const Settings& settings) {
+    LookAgain();
     const UINT count = joyGetNumDevs();
     for (UINT id = 0; id < count; ++id) {
         JOYINFOEX info{};
