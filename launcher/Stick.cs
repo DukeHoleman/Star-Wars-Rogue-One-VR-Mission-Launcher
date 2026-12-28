@@ -618,8 +618,8 @@ namespace RogueOneVr
     {
         readonly Card card = new Card();
         readonly Either roll = new Either("Roll", "OFF", "ON"), middle = new Either("No dead zone", "OFF", "ON"), tilt = new Either("Head tilt", "OFF", "ON"),
-            turn = new Either("Turn speed", "ORIGINAL", "125%", "150%", "200%"), delay = new Either("Control delay", "ORIGINAL", "SHORT", "SHORTEST");
-        static readonly string[] Turns = { "100", "125", "150", "200" }, Delays = { "10", "5", "3" };
+            turn = new Either("Turn speed", "ORIGINAL", "110%", "125%", "150%"), delay = new Either("Control delay", "ORIGINAL", "SHORT", "SHORTEST");
+        static readonly string[] Turns = { "100", "110", "125", "150" }, Delays = { "10", "5", "3" };
         /// <summary>Hundredths of a second that the world is shown late. The game's makers chose 10.</summary>
         public const int UsualDelay = 5;
         public Func<string, string> Value = delegate { return ""; };

@@ -673,7 +673,7 @@ namespace RogueOneVr
                 player.Box.Text = Player.Name;
                 ProcessStartInfo how = Command(Places.Emulator, Path.Combine(Places.Game, "eboot.bin"), InVr, wide.Value, full.On, InVr ? rate.Value : screenRate.Value);
                 int turn;   // in percent
-                if (int.TryParse(Value("turn"), out turn) && turn > 100) how.EnvironmentVariables["SHADPS4_VR_TURN"] = turn.ToString();
+                if (int.TryParse(Value("turn"), out turn) && turn > 100) how.EnvironmentVariables["SHADPS4_VR_TURN"] = Math.Min(turn, 150).ToString();
                 p = Process.Start(how);
             }
             catch (Exception e)

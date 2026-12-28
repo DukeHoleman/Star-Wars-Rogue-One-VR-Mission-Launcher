@@ -5,7 +5,7 @@
 ### New: two more options
 
 - **CONTROL DELAY:** the game shows its world 0.1 seconds late, and your steering feels that much slower. It is 0.05 seconds now, and can be 0.03, or the original 0.1.
-- **TURN SPEED:** let the X-wing turn and roll faster than in the original, 125, 150 or 200 percent. It stays at the original speed unless you change it.
+- **TURN SPEED:** let the X-wing turn and roll faster than in the original, 110, 125 or 150 percent. It stays at the original speed unless you change it.
 - **ORIGINAL** sets both back as well, so the mission plays as on the PS4.
 
 ### New: everything in QtLauncher
