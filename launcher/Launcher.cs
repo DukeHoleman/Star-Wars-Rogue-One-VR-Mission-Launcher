@@ -261,10 +261,10 @@ namespace RogueOneVr
             flight.SetBounds(0, 0, 1000, 600);
             flight.Done = delegate { LeaveFlight(); };
             options.SetBounds(0, 0, 1000, 600);
-            options.Row(6, "Launcher window", "How large this window is. The launcher starts again to change it.", window, 220);
+            options.Row(7, "Launcher window", "How large this window is. The launcher starts again to change it.", window, 220);
             Push again = new Push("SET UP", Kind.Normal);
             again.Click += delegate { ShowPage(true); setupFromOptions = true; };
-            options.Row(7, "Set up", "The folders of your game, and BUILD. Only needed again if a new version asks for it.", again, 150);
+            options.Row(8, "Set up", "The folders of your game, and BUILD. Only needed again if a new version asks for it.", again, 150);
             options.Value = Value;
             options.Keep2 = delegate(string key, string value) { saved[key] = value; Write(); };
             options.Done = delegate { ShowPage(false); };
@@ -672,6 +672,8 @@ namespace RogueOneVr
                 Player.Name = player.Box.Text;
                 player.Box.Text = Player.Name;
                 ProcessStartInfo how = Command(Places.Emulator, Path.Combine(Places.Game, "eboot.bin"), InVr, wide.Value, full.On, InVr ? rate.Value : screenRate.Value);
+                int head;   // in percent too
+                if (InVr) how.EnvironmentVariables["SHADPS4_VR_HEAD_MOVES"] = (int.TryParse(Value("head"), out head) && head >= 0 && head <= 100 ? head : OptionsPage.UsualHead).ToString();
                 int turn;   // in percent
                 if (int.TryParse(Value("turn"), out turn) && turn > 100) how.EnvironmentVariables["SHADPS4_VR_TURN"] = Math.Min(turn, 125).ToString();
                 p = Process.Start(how);

@@ -2,11 +2,12 @@
 
 ## 1.3
 
-### New: two more options
+### New: three more options
 
 - **CONTROL DELAY:** the game shows its world 0.1 seconds late, and your steering feels that much slower. It is 0.05 seconds now, and can be 0.03, or the original 0.1.
 - **TURN SPEED:** let the X-wing turn and roll 10 or 25 percent faster than in the original. It stays at the original speed unless you change it.
-- **ORIGINAL** sets both back as well, so the mission plays as on the PS4.
+- **HEAD MOVEMENT**: in a headset, the ship pushes your head around in the cockpit, sometimes through the roof. It is half as much now. It can be the original amount, or off.
+- **ORIGINAL** sets all three back as well, so the mission plays as on the PS4.
 
 ### New: everything in QtLauncher
 
@@ -18,7 +19,6 @@
 - A flight stick or gamepad may be connected while the launcher or the game is already running, and the first player stays when his gamepad is unplugged.
 - Much less work on the desktop: the game drew the picture for both eyes and showed one. Now it draws one.
 - On the desktop, your head tips much less when you steer up or down, and small moves to the side hardly turn it.
-- In a headset, pulling up lifts your head only half as far, so it stays below the roof of the cockpit.
 - In a headset, the picture size 2400x2700 is no longer experimental.
 - Other keys at first: Free Look is Space, Boost is Left Shift, and Missile is the middle mouse button. Keys that you saved before stay as they are; **DEFAULT KEYS** under **CONTROLS** gives you the new ones.
 

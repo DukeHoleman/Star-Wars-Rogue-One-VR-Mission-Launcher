@@ -4,7 +4,6 @@
 #include <array>
 #include <chrono>
 #include <optional>
-#include <thread>
 #include <utility>
 #include <vector>
 
@@ -16,9 +15,6 @@
 #include <SDL3/SDL_timer.h>
 #include <SDL3/SDL_video.h>
 #include <cmrc/cmrc.hpp>
-#ifdef _WIN32
-extern "C" __declspec(dllimport) int __stdcall Beep(unsigned long tone, unsigned long time);
-#endif
 #include <stb_image.h>
 
 #include "common/assert.h"
@@ -413,24 +409,6 @@ void WindowSDL::WaitEvent() {
         vr_runtime.RequestRecenter();
         vr_runtime.ResetPadYaw();
     }
-#ifdef _WIN32
-    // Only to try out how far pulling up should lift the head: half, not at all, as made
-    if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat &&
-        event.key.scancode == SDL_SCANCODE_F7 && SDL_GetKeyboardFocus() == window) {
-        auto& rise = Core::BattlefrontFlight::head_rise;
-        const float now = rise.load();
-        const float next = now >= 1.0f ? 0.5f : now > 0.0f ? 0.0f : 1.0f;
-        rise = next;
-        LOG_INFO(Input, "F7: pulling up lifts the head {:.0f} %", next * 100.0f);
-        std::thread([beeps = next >= 1.0f ? 1 : next > 0.0f ? 2 : 3] {
-            for (int i = 0; i < beeps; ++i) {
-                Beep(880, 120);
-                std::this_thread::sleep_for(std::chrono::milliseconds(120));
-            }
-        }).detach();
-        return;
-    }
-#endif
     if (Libraries::Mouse::PushSDLEvent(event) || Libraries::Keyboard::PushSDLEvent(event)) {
         return;
     }

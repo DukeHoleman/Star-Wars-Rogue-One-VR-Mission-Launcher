@@ -1212,43 +1212,31 @@ inline bool DrawOneEye(u8* base) {
 }
 
 /// While the ship speeds up, brakes or turns, the title moves the player's head in the cockpit, the
-/// way the ship goes and further the longer it lasts (XWingVRCameraTransformerEntity). Pulling up
-/// lifts it, now and then through the roof. Here that offset is known in the ship's own axes, x to
+/// way the ship is pushed and further the longer it lasts (XWingVRCameraTransformerEntity). Pulling
+/// up lifts it, now and then through the roof. Here that offset is known in the ship's own axes, x to
 /// the side, y up and z along it, before the title turns it into the world's and limits how long it
 /// is: xmm7 = xmm0 * [r12+e0].
 constexpr u64 HeadOffsetAt = 0x5489b3;
 constexpr std::array<u8, 10> HeadOffsetCode{0xc4, 0xc1, 0x78, 0x59, 0xbc,
                                             0x24, 0xe0, 0x00, 0x00, 0x00};
-/// SHADPS4_VR_HEAD_RISE=<0 to 100>: how much of the way up is left, in percent
-inline std::atomic<float> head_rise{0.5f};
-/// For the log, in meters: the longest the title lets it be, how far up it wanted to go, and how
-/// far up it goes
-inline void (*head_rose)(float limit, float wanted, float now, float scale){};
+/// SHADPS4_VR_HEAD_MOVES=<0 to 100>: how much of it is left, in percent
+inline float head_moves = 1.0f;
 
-/// "stack" is the title's: its limit, and before that what it multiplies the ship's push with
-inline void BATTLEFRONT_ABI HeadOffset(float* offset, const float* stack) {
-    const float limit = stack[0];
-    const float size = std::hypot(offset[0], offset[1], offset[2]);
+/// "limit" is the title's, for how long it may be
+inline void BATTLEFRONT_ABI HeadOffset(float* offset, const float* limit) {
+    float share = head_moves;
     // The limit comes first: half of what is far beyond it would still be all of it.
-    if (limit >= 0.0f && size > limit) {
-        for (int i = 0; i < 3; ++i) {
-            offset[i] *= limit / size;
-        }
+    const float size = std::hypot(offset[0], offset[1], offset[2]);
+    if (*limit >= 0.0f && size > *limit) {
+        share *= *limit / size;
     }
-    const float wanted = offset[1];
-    if (!(wanted > 0.0f)) {
-        return;
-    }
-    offset[1] = wanted * head_rise.load();
-    static std::atomic<float> most{0.01f};
-    if (head_rose != nullptr && wanted > most.load() * 1.25f) {
-        most = wanted;
-        head_rose(limit, wanted, offset[1], stack[-3]);
+    for (int i = 0; i < 3; ++i) {
+        offset[i] *= share;
     }
 }
 
 /// Has HeadOffset change it. "room" is the same as for Install.
-inline bool LowerHead(u8* base, u8* room) {
+inline bool HoldHead(u8* base, u8* room) {
     u8* const from = base + HeadOffsetAt;
     if (std::memcmp(from, HeadOffsetCode.data(), HeadOffsetCode.size()) != 0) {
         return false;

@@ -618,10 +618,12 @@ namespace RogueOneVr
     {
         readonly Card card = new Card();
         readonly Either roll = new Either("Roll", "OFF", "ON"), middle = new Either("No dead zone", "OFF", "ON"), tilt = new Either("Head tilt", "OFF", "ON"),
-            turn = new Either("Turn speed", "ORIGINAL", "FASTER", "FASTEST"), delay = new Either("Control delay", "ORIGINAL", "SHORT", "SHORTEST");
-        static readonly string[] Turns = { "100", "110", "125" }, Delays = { "10", "5", "3" };
+            turn = new Either("Turn speed", "ORIGINAL", "FASTER", "FASTEST"), delay = new Either("Control delay", "ORIGINAL", "SHORT", "SHORTEST"), head = new Either("Head movement", "ORIGINAL", "LESS", "OFF");
+        static readonly string[] Turns = { "100", "110", "125" }, Delays = { "10", "5", "3" }, Heads = { "100", "50", "0" };
         /// <summary>Hundredths of a second that the world is shown late. The game's makers chose 10.</summary>
         public const int UsualDelay = 5;
+        /// <summary>How much the ship moves the head in the cockpit, in percent of the original.</summary>
+        public const int UsualHead = 50;
         public Func<string, string> Value = delegate { return ""; };
         public Action<string, string> Keep2 = delegate { };
         readonly Label tell;
@@ -642,9 +644,11 @@ namespace RogueOneVr
             Row(2, "Turn speed", "How fast the X-wing can turn and roll: 10% or 25% more. In VR it can make you feel sick.", turn, 330);
             Row(3, "Control delay", "The original shows the world 0.1 seconds late. If ships jump or stutter, go back a step.", delay, 330);
             Row(4, "No dead zone", "A gamepad's sticks work from the middle. Switch it off if the ship turns by itself.", middle, 150);
-            Row(5, "Head tilt", "On the desktop, your head turns and tips a little to where you steer.", tilt, 150);
+            Row(5, "Head movement", "In a headset, the ship pushes your head up, down and back. Off, it stays where it is.", head, 330);
+            Row(6, "Head tilt", "On the desktop, your head turns and tips a little to where you steer.", tilt, 150);
             roll.Changed = middle.Changed = tilt.Changed = Keep;
             turn.Changed = delegate { if (!opening) { Keep2("turn", Turns[turn.Index]); Tell(Usual, false); } };
+            head.Changed = delegate { if (!opening) { Keep2("head", Heads[head.Index]); Tell(Usual, false); } };
             delay.Changed = delegate { if (!opening) { Keep2("delay", Delays[delay.Index]); Tell(Usual, false); } };
             Push original = new Push("ORIGINAL", Kind.Normal);
             original.SetBounds(180, 534, 128, 44);
@@ -653,9 +657,9 @@ namespace RogueOneVr
                 opening = true;
                 roll.Index = middle.Index = tilt.Index = 0;
                 opening = false;
-                turn.Index = delay.Index = 0;
+                turn.Index = delay.Index = head.Index = 0;
                 Keep();
-                if (tell.Text == Usual) Tell("Now it plays as on the PS4: no rolling, the original turn speed and delay,\nthe dead zone, and no head tilt. The ship comes back to level by itself.", true);
+                if (tell.Text == Usual) Tell("Now it plays as on the PS4: no rolling, the original turn speed, delay and head\nmovement, the dead zone, and no head tilt. The ship comes back to level by itself.", true);
             };
             tell = Look.Label(Usual, 9.5f, FontStyle.Regular, Look.Dim);
             tell.SetBounds(322, 536, 520, 40);
@@ -671,12 +675,12 @@ namespace RogueOneVr
 
         public void Row(int i, string title, string words, Control what, int wide)
         {
-            int y = 7 + i * 52;
+            int y = 5 + i * 47;
             Label name = Look.Label(title, 12f, FontStyle.Bold, Look.Text), about = Look.Label(words, 9.5f, FontStyle.Regular, Look.Dim);
             name.SetBounds(18, y, 400, 26);
-            about.SetBounds(18, y + 25, 870 - wide, 22);
+            about.SetBounds(18, y + 23, 870 - wide, 22);
             what.Font = Look.Make(9.5f, FontStyle.Bold);
-            what.SetBounds(902 - wide, y + 6, wide, 38);
+            what.SetBounds(902 - wide, y + 5, wide, 36);
             card.Controls.AddRange(new Control[] { name, about, what });
         }
 
@@ -689,6 +693,7 @@ namespace RogueOneVr
             tilt.Index = set.HeadTilt ? 1 : 0;
             turn.Index = Nearest(Turns, Value("turn"), 100);
             delay.Index = Nearest(Delays, Value("delay"), UsualDelay);
+            head.Index = Nearest(Heads, Value("head"), UsualHead);
             opening = false;
             Tell(Usual, false);
         }
@@ -713,7 +718,7 @@ namespace RogueOneVr
         }
 
         /// <summary>Beside the button, what it does.</summary>
-        const string Usual = "Plays as on the PS4: Roll, No dead zone and Head tilt off, the original\nturn speed and delay. The ship levels itself again.";
+        const string Usual = "Plays as on the PS4: Roll, No dead zone and Head tilt off, the original\nturn speed, delay and head movement. The ship levels itself again.";
 
         void Tell(string words, bool news) { tell.Text = words; tell.ForeColor = news ? Look.Gold : Look.Dim; }
     }
