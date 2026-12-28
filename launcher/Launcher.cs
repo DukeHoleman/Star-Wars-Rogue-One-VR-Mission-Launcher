@@ -16,8 +16,8 @@ using System.Windows.Forms;
 
 [assembly: AssemblyTitle("Star Wars Rogue One VR Mission Launcher")]
 [assembly: AssemblyProduct("shadPS4 - Rogue One VR Mission")]
-[assembly: AssemblyVersion("1.2.0.0")]
-[assembly: AssemblyFileVersion("1.2.0.0")]
+[assembly: AssemblyVersion("1.3.0.0")]
+[assembly: AssemblyFileVersion("1.3.0.0")]
 
 namespace RogueOneVr
 {
@@ -31,13 +31,13 @@ namespace RogueOneVr
             new Item("1.5", "1440 x 1620", ""),
             new Item("1.7", "1632 x 1836", ""),
             new Item("2.0", "1920 x 2160", "sharp"),
-            new Item("2.5", "2400 x 2700", "experimental"),
+            new Item("2.5", "2400 x 2700", "very sharp"),
             new Item("3.0", "2880 x 3240", "experimental")
         };
 
         // How many pictures a second. The game's own clock does not depend on it.
         static readonly Item[] Rates = { new Item("", "60 FPS", ""), new Item("72", "72 FPS", ""), new Item("80", "80 FPS", ""), new Item("90", "90 FPS", "") };
-        static readonly Item[] ScreenRates = { new Item("", "60 FPS", ""), new Item("90", "90 FPS", "experimental"), new Item("120", "120 FPS", "experimental") };
+        static readonly Item[] ScreenRates = { new Item("", "60 FPS", ""), new Item("90", "90 FPS", ""), new Item("120", "120 FPS", "") };
 
         // The launcher's own window, by how much larger it is than 1000 x 600. Those that fit are shown.
         static Item[] Windows()
@@ -74,7 +74,7 @@ namespace RogueOneVr
         };
 
         const string Yours = "Music, sounds and artwork come from your own copy of the game. None of it is included in this launcher.";
-        const string Project = "https://github.com/DukeHoleman/shadPS4-Rogue_One_VR_Mission";
+        const string Project = "https://github.com/DukeHoleman/Star-Wars-Rogue-One-VR-Mission-Launcher";
         readonly Page setup = new Page(true), play = new Page(false), credits = new Page(true);
         readonly StickPage flight = new StickPage();
         readonly OptionsPage options = new OptionsPage();
@@ -178,12 +178,12 @@ namespace RogueOneVr
             size.SetBounds(40, 231, 360, 40);
             wide.SetBounds(40, 231, 360, 40);
             Label l4 = Look.Label("PLAYER NAME", 9f, FontStyle.Bold, Look.Text);
-            l4.SetBounds(41, 282, 165, 20);
-            player.SetBounds(40, 303, 166, 40);
+            l4.SetBounds(41, 282, 220, 20);
+            player.SetBounds(40, 303, 228, 40);
             Label l5 = Look.Label("FRAME RATE", 9f, FontStyle.Bold, Look.Text);
-            l5.SetBounds(217, 282, 182, 20);
-            rate.SetBounds(216, 303, 184, 40);
-            screenRate.SetBounds(216, 303, 184, 40);
+            l5.SetBounds(281, 282, 118, 20);
+            rate.SetBounds(280, 303, 120, 40);
+            screenRate.SetBounds(280, 303, 120, 40);
             rate.Chosen2 = ShowVr;
             player.Box.MaxLength = Player.Longest;
             playNote = Look.Label("", 9f, FontStyle.Regular, Look.Dim);
@@ -261,10 +261,12 @@ namespace RogueOneVr
             flight.SetBounds(0, 0, 1000, 600);
             flight.Done = delegate { LeaveFlight(); };
             options.SetBounds(0, 0, 1000, 600);
-            options.Row(4, "Launcher window", "How large this window is. The launcher starts again to change it.\nThe game itself is not affected.", window, 220);
+            options.Row(6, "Launcher window", "How large this window is. The launcher starts again to change it.", window, 220);
             Push again = new Push("SET UP", Kind.Normal);
             again.Click += delegate { ShowPage(true); setupFromOptions = true; };
-            options.Row(5, "Set up", "The folders of your game, and BUILD. You have done this already: it is only\nneeded again if a new version of the launcher asks for it.", again, 150);
+            options.Row(7, "Set up", "The folders of your game, and BUILD. Only needed again if a new version asks for it.", again, 150);
+            options.Value = Value;
+            options.Keep2 = delegate(string key, string value) { saved[key] = value; Write(); };
             options.Done = delegate { ShowPage(false); };
             options.Credits = delegate { ShowCredits(); };
             options.Controls2 = delegate { fromOptions = true; ShowFlight(false); };
@@ -663,14 +665,14 @@ namespace RogueOneVr
                 byte[] now = File.ReadAllBytes(Places.StartFile);
                 byte[] want = StartSettings.WithScale(now, InVr ? size.Value : "1.0");
                 want = StartSettings.WithStart(want, place.Value);
-                int late;   // tried out by hand for now, in launcher.ini
-                if (int.TryParse(Value("delay"), out late)) want = StartSettings.WithDelay(want, late);
+                int late;
+                want = StartSettings.WithDelay(want, int.TryParse(Value("delay"), out late) && late >= 0 && late <= 99 ? late : OptionsPage.UsualDelay);
+
                 if (StartSettings.Sha(now) != StartSettings.Sha(want)) File.WriteAllBytes(Places.StartFile, want);
                 Player.Name = player.Box.Text;
                 player.Box.Text = Player.Name;
                 ProcessStartInfo how = Command(Places.Emulator, Path.Combine(Places.Game, "eboot.bin"), InVr, wide.Value, full.On, InVr ? rate.Value : screenRate.Value);
-                if (!InVr && Value("one_eye") == "1") how.EnvironmentVariables["SHADPS4_VR_ONE_EYE"] = "1";
-                int turn;   // the same, in percent
+                int turn;   // in percent
                 if (int.TryParse(Value("turn"), out turn) && turn > 100) how.EnvironmentVariables["SHADPS4_VR_TURN"] = turn.ToString();
                 p = Process.Start(how);
             }

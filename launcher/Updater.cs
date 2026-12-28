@@ -23,7 +23,7 @@ namespace RogueOneVr
 
     public static class Updater
     {
-        public const string Project = "DukeHoleman/shadPS4-Rogue_One_VR_Mission";
+        public const string Project = "DukeHoleman/Star-Wars-Rogue-One-VR-Mission-Launcher";
         /// <summary>"Star Wars Rogue One VR Mission Launcher.zip". GitHub puts a dot where a space is. The other is what it was called at first.</summary>
         public static bool IsLauncher(string asset)
         {

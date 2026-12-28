@@ -14,7 +14,7 @@ Play **Rogue One: X-wing VR Mission**, the PlayStation VR mission of *Star Wars 
 - Up to 90 frames a second in a headset and 120 on the desktop. The original runs at 60.
 - Shows whether your headset is found, and which one it is.
 - Plays with a gamepad, a flight stick, or keyboard and mouse, and switches between them while you fly.
-- Optional: roll the X-wing, which the original mission never let you do. **ORIGINAL**, under **OPTIONS**, makes it play as on the PS4 again.
+- Optional: roll the X-wing, which the original mission never let you do, and turn faster than it allows. **ORIGINAL**, under **OPTIONS**, makes it play as on the PS4 again.
 
 What is new in each version: [CHANGELOG.md](CHANGELOG.md).
 
@@ -24,7 +24,7 @@ This is an unofficial fork. It is not connected to the shadPS4 team, Sony, EA, D
 
 ## State
 
-The whole mission has been played from start to finish in a headset on one PC: at a steady 60 fps, and at 90 fps, where the busiest battle dropped to between 70 and 90.
+The whole mission has been played from start to finish in a headset on one PC: at a steady 60 fps, and at 90 fps, which it now holds in the busiest battle too, apart from a short hitch now and then. On the desktop it held close to 120 fps at 2560x1440.
 
 | | |
 |---|---|
@@ -106,7 +106,7 @@ If you use SteamVR, start it before you press PLAY.
 | 1440x1620 | About a Samsung Odyssey+ panel |
 | 1632x1836 | |
 | 1920x2160 | Four times the work of the first. The whole mission was played at this size |
-| 2400x2700 | Experimental. Six times the work, and about 1.5 GB more memory |
+| 2400x2700 | Six times the work, and about 1.5 GB more memory |
 | 2880x3240 | Experimental. Nine times the work, and about 3 GB more memory |
 
 This is the size the game really draws, not a picture scaled up afterwards. If the game does not keep up, go down a step or two. If that changes nothing, your processor is the limit: choose a lower frame rate.
@@ -117,7 +117,9 @@ While you play in the headset, the monitor shows one ordinary 16:9 picture of wh
 
 ### On the desktop
 
-Choose **DESKTOP** instead of **VR HEADSET** to play without a headset. The game then draws one ordinary 16:9 picture, without the round edges a headset has, and the list offers the usual sizes from 1280x720 to 3840x2160. The two largest are experimental. Tick **FULLSCREEN** to start without a window; F11 switches while you play. The frame rate can be 60, or 90 and 120 as an experiment; your monitor has to refresh at least that often to show it all.
+Choose **DESKTOP** instead of **VR HEADSET** to play without a headset. The game then draws one ordinary 16:9 picture, without the round edges a headset has, and the list offers the usual sizes from 1280x720 to 3840x2160. The two largest are experimental. Tick **FULLSCREEN** to start without a window; F11 switches while you play. The frame rate can be 60, 90 or 120; your monitor has to refresh at least that often to show it all.
+
+If a headset is connected, close Mixed Reality Portal, or the software of your headset, before you play on the desktop. It runs beside the game otherwise and takes some of its time.
 
 In the hangar you choose things by looking at them: turn your head with either stick or the mouse. With a controller or a flight stick, left and right on the D-pad or the hat go from one to the next. R3, or F on the keyboard, faces the front again. Once you fly, the sticks only fly.
 
@@ -149,7 +151,11 @@ Rolling only works with **ROLL** switched on, see below. The sticks change place
 
 **Auto Level** works while **ROLL** is on. Hold its button for one second and the X-wing comes back to level and stays there. Press it once, or roll further than 45 degrees, and it is off again. The button is R3, or button 10 on the T.Flight Hotas 4, and can be changed under **OPTIONS**, **CONTROLS**.
 
-**ORIGINAL** (at the bottom of **OPTIONS**) sets the controls back to how the mission plays on the PS4, in one press: **ROLL**, **NO DEAD ZONE** and **HEAD TILT** are switched off, and the ship comes back to level by itself. Your buttons, frame rate and picture size stay as you chose them.
+**TURN SPEED** (under **OPTIONS**) is how fast the X-wing can turn and roll at most: as in the original, or 125, 150 or 200 percent of that. The other ships stay as they are. In a headset, turning faster can make you feel sick.
+
+**CONTROL DELAY** (under **OPTIONS**) is how late you see the world. The game shows everything 0.1 seconds after it happens, so that all movement is even, and your steering feels that much slower. **SHORT**, the usual here, makes it 0.05 seconds, and **SHORTEST** 0.03. If ships jump or stutter, go back a step.
+
+**ORIGINAL** (at the bottom of **OPTIONS**) sets the controls back to how the mission plays on the PS4, in one press: **ROLL**, **NO DEAD ZONE** and **HEAD TILT** are switched off, the turn speed and the delay are the original ones, and the ship comes back to level by itself. Your buttons, frame rate and picture size stay as you chose them.
 
 ### Keyboard and mouse
 
@@ -212,13 +218,15 @@ These apply only to CUSA00640. The launcher always uses these. If you start the 
 | `SHADPS4_VR_FLAT` | `1` | Without a headset: one ordinary picture on the monitor; `0` shows both eyes |
 | `SHADPS4_VR_FLAT_SIZE` | | Size of that picture, such as `1920x1080`. The launcher sets it |
 | `SHADPS4_VR_EARLY` | as needed, never without a headset | `1`: the game always begins a frame as soon as it has handed in the one before; `0`: never |
+| `SHADPS4_VR_ONE_EYE` | `1` | Without a headset only: the game draws one eye instead of two; `0` draws both |
+| `SHADPS4_VR_TURN` | `100` | How fast the X-wing can turn and roll, in percent, 100 to 300. The launcher sets it |
 | `SHADPS4_VR_FPS` | `60` | Frames a second, 60 to 120. A headset has to refresh as often. The launcher sets it |
 | Readbacks | Precise | Used if they are off in the emulator's settings |
 
 ## How the launcher works
 
 - `launcher/vr-pieces.txt` lists which parts of the game's large files the mission reads. **BUILD** checks your files, copies only those parts one after another, and keeps the list beside them. The emulator shows them to the game at their old places.
-- In its own copy it changes one settings file, `Patch/initfs_Gen4b`: the level the game starts with, the difficulty the mission's menu would set, the picture size, and no changing of the size while playing.
+- In its own copy it changes one settings file, `Patch/initfs_Gen4b`: the level the game starts with, the difficulty the mission's menu would set, the picture size, no changing of the size while playing, and how late the world is shown.
 - The music and the two menu sounds are made from your built copy the first time they are needed.
 
 The small copy works only with the emulator in this project.

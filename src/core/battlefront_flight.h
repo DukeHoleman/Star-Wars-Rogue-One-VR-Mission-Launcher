@@ -1197,7 +1197,7 @@ inline bool WatchView(u8* base, u8* room) {
 constexpr u64 ViewsMadeAt = 0x176d8ec;
 constexpr std::array<u8, 18> ViewsMadeCode{0xc7, 0x44, 0x24, 0x10, 0x00, 0x00, 0x00, 0x00, 0xe8,
                                            0x37, 0xeb, 0xff, 0xff, 0xb8, 0x02, 0x00, 0x00, 0x00};
-/// SHADPS4_VR_ONE_EYE=1, only without a headset
+/// SHADPS4_VR_ONE_EYE=0 draws both, as in a headset
 inline bool one_eye = false;
 inline bool DrawOneEye(u8* base) {
     u8* const at = base + ViewsMadeAt;

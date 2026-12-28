@@ -617,7 +617,13 @@ namespace RogueOneVr
     class OptionsPage : Page
     {
         readonly Card card = new Card();
-        readonly Either roll = new Either("Roll", "OFF", "ON"), middle = new Either("No dead zone", "OFF", "ON"), tilt = new Either("Head tilt", "OFF", "ON");
+        readonly Either roll = new Either("Roll", "OFF", "ON"), middle = new Either("No dead zone", "OFF", "ON"), tilt = new Either("Head tilt", "OFF", "ON"),
+            turn = new Either("Turn speed", "ORIGINAL", "125%", "150%", "200%"), delay = new Either("Control delay", "ORIGINAL", "SHORT", "SHORTEST");
+        static readonly string[] Turns = { "100", "125", "150", "200" }, Delays = { "10", "5", "3" };
+        /// <summary>Hundredths of a second that the world is shown late. The game's makers chose 10.</summary>
+        public const int UsualDelay = 5;
+        public Func<string, string> Value = delegate { return ""; };
+        public Action<string, string> Keep2 = delegate { };
         readonly Label tell;
         bool opening;
         public Action Done = delegate { }, Controls2 = delegate { }, Credits = delegate { };
@@ -628,31 +634,36 @@ namespace RogueOneVr
             big.SetBounds(38, 20, 400, 40);
             Label under = Look.Label("For the headset and the desktop alike.", 10f, FontStyle.Regular, Look.Dim);
             under.SetBounds(41, 60, 640, 22);
-            card.SetBounds(40, 92, 700, 424);
+            card.SetBounds(40, 92, 920, 430);
             Push controls = new Push("CONTROLS", Kind.Normal);
             controls.Click += delegate { Controls2(); };
-            Row(0, "Controls", "Choose what you play with: controller, flight stick, or keyboard and mouse.\nChange which button does what, reverse a stick, and save your own profiles.", controls, 150);
-            Row(1, "Roll", "Roll the X-wing with the left stick, by twisting a flight stick, or with A and D.\nHold Auto Level to level it again. Rolling in VR can make you feel sick.", roll, 150);
-            Row(2, "No dead zone", "On, a gamepad's sticks work from the middle. Off, the game ignores the first 22%.\nA flight stick never has a dead zone. Switch this off if the ship turns by itself.", middle, 150);
-            Row(3, "Head tilt", "On the desktop, your head turns and tips a little to where you steer. Off, it stays still.\nIn a headset it is always your own head.", tilt, 150);
+            Row(0, "Controls", "Controller, flight stick, or keyboard and mouse: change what each button does, and save profiles.", controls, 150);
+            Row(1, "Roll", "With the left stick, by twisting a flight stick, or with A and D. In VR it can make you feel sick.", roll, 150);
+            Row(2, "Turn speed", "How fast the X-wing can turn and roll. Faster in VR can make you feel sick.", turn, 360);
+            Row(3, "Control delay", "The original shows the world 0.1 seconds late. If ships jump or stutter, go back a step.", delay, 330);
+            Row(4, "No dead zone", "A gamepad's sticks work from the middle. Switch it off if the ship turns by itself.", middle, 150);
+            Row(5, "Head tilt", "On the desktop, your head turns and tips a little to where you steer.", tilt, 150);
             roll.Changed = middle.Changed = tilt.Changed = Keep;
+            turn.Changed = delegate { if (!opening) { Keep2("turn", Turns[turn.Index]); Tell(Usual, false); } };
+            delay.Changed = delegate { if (!opening) { Keep2("delay", Delays[delay.Index]); Tell(Usual, false); } };
             Push original = new Push("ORIGINAL", Kind.Normal);
-            original.SetBounds(180, 530, 128, 44);
+            original.SetBounds(180, 534, 128, 44);
             original.Click += delegate
             {
                 opening = true;
                 roll.Index = middle.Index = tilt.Index = 0;
                 opening = false;
+                turn.Index = delay.Index = 0;
                 Keep();
-                if (tell.Text == Usual) Tell("Roll, No dead zone and Head tilt are off now, as in the\noriginal. The ship comes back to level by itself.", true);
+                if (tell.Text == Usual) Tell("Now it plays as on the PS4: no rolling, the original turn speed and delay,\nthe dead zone, and no head tilt. The ship comes back to level by itself.", true);
             };
             tell = Look.Label(Usual, 9.5f, FontStyle.Regular, Look.Dim);
-            tell.SetBounds(322, 533, 360, 40);
+            tell.SetBounds(322, 536, 520, 40);
             Push back = new Push("BACK", Kind.Normal);
-            back.SetBounds(40, 530, 128, 44);
+            back.SetBounds(40, 534, 128, 44);
             back.Click += delegate { Done(); };
             Link thanks = new Link("Credits", 9f, FontStyle.Regular);
-            thanks.SetBounds(690, 543, 60, 20);
+            thanks.SetBounds(910, 547, 60, 20);
             thanks.Click += delegate { Credits(); };
             Controls.AddRange(new Control[] { big, under, card, back, original, tell, thanks });
             Visible = false;
@@ -660,12 +671,12 @@ namespace RogueOneVr
 
         public void Row(int i, string title, string words, Control what, int wide)
         {
-            int y = 9 + i * 69;
+            int y = 7 + i * 52;
             Label name = Look.Label(title, 12f, FontStyle.Bold, Look.Text), about = Look.Label(words, 9.5f, FontStyle.Regular, Look.Dim);
             name.SetBounds(18, y, 400, 26);
-            about.SetBounds(18, y + 24, 650 - wide, 42);
+            about.SetBounds(18, y + 25, 870 - wide, 22);
             what.Font = Look.Make(9.5f, FontStyle.Bold);
-            what.SetBounds(682 - wide, y + 13, wide, 38);
+            what.SetBounds(902 - wide, y + 6, wide, 38);
             card.Controls.AddRange(new Control[] { name, about, what });
         }
 
@@ -676,8 +687,18 @@ namespace RogueOneVr
             roll.Index = set.Roll ? 1 : 0;
             middle.Index = set.GamepadNoDeadZone ? 1 : 0;
             tilt.Index = set.HeadTilt ? 1 : 0;
+            turn.Index = Nearest(Turns, Value("turn"), 100);
+            delay.Index = Nearest(Delays, Value("delay"), UsualDelay);
             opening = false;
             Tell(Usual, false);
+        }
+
+        static int Nearest(string[] all, string value, int usual)
+        {
+            int v, best = 0;
+            if (!int.TryParse(value, out v)) v = usual;
+            for (int i = 1; i < all.Length; i++) if (Math.Abs(int.Parse(all[i]) - v) < Math.Abs(int.Parse(all[best]) - v)) best = i;
+            return best;
         }
 
         void Keep()
@@ -692,7 +713,7 @@ namespace RogueOneVr
         }
 
         /// <summary>Beside the button, what it does.</summary>
-        const string Usual = "Plays like the original on the PS4: Roll, No dead zone\nand Head tilt off. The ship levels itself again.";
+        const string Usual = "Plays as on the PS4: Roll, No dead zone and Head tilt off, the original\nturn speed and delay. The ship levels itself again.";
 
         void Tell(string words, bool news) { tell.Text = words; tell.ForeColor = news ? Look.Gold : Look.Dim; }
     }
