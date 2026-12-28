@@ -410,6 +410,21 @@ void Module::LoadModuleToMemory(u32& max_tls_index) {
                          BattlefrontFlight::WatchViews(base, room) ? "is watched" : "was not found",
                          BattlefrontFlight::WatchButtons(base, room) ? "too" : "were not found");
             }
+            if (!flat) {
+                if (const char* rise = std::getenv("SHADPS4_VR_HEAD_RISE"); rise != nullptr) {
+                    BattlefrontFlight::head_rise =
+                        std::clamp(static_cast<float>(std::atoi(rise)), 0.0f, 100.0f) / 100.0f;
+                }
+                BattlefrontFlight::head_rose = [](float limit, float wanted, float now,
+                                                  float scale) {
+                    LOG_INFO(Core,
+                             "Battlefront lifts the head {:.3f} m, not {:.3f} (limit {:.3f}, "
+                             "scale {:.5f})",
+                             now, wanted, limit, scale);
+                };
+                LOG_INFO(Core, "Battlefront's lifting of the head {}",
+                         BattlefrontFlight::LowerHead(base, room) ? "is less" : "was not found");
+            }
             if (const char* turn = std::getenv("SHADPS4_VR_TURN"); turn != nullptr) {
                 BattlefrontFlight::turn_faster =
                     std::clamp(static_cast<float>(std::atoi(turn)), 100.0f, 300.0f) / 100.0f;

@@ -219,6 +219,7 @@ These apply only to CUSA00640. The launcher always uses these. If you start the 
 | `SHADPS4_VR_FLAT_SIZE` | | Size of that picture, such as `1920x1080`. The launcher sets it |
 | `SHADPS4_VR_EARLY` | as needed, never without a headset | `1`: the game always begins a frame as soon as it has handed in the one before; `0`: never |
 | `SHADPS4_VR_ONE_EYE` | `1` | Without a headset only: the game draws one eye instead of two; `0` draws both |
+| `SHADPS4_VR_HEAD_RISE` | `50` | With a headset only: how far pulling up lifts your head in the cockpit, in percent of the original, 0 to 100 |
 | `SHADPS4_VR_TURN` | `100` | How fast the X-wing can turn and roll, in percent, 100 to 300. The launcher sets it |
 | `SHADPS4_VR_FPS` | `60` | Frames a second, 60 to 120. A headset has to refresh as often. The launcher sets it |
 | Readbacks | Precise | Used if they are off in the emulator's settings |

@@ -18,6 +18,7 @@
 - A flight stick or gamepad may be connected while the launcher or the game is already running, and the first player stays when his gamepad is unplugged.
 - Much less work on the desktop: the game drew the picture for both eyes and showed one. Now it draws one.
 - On the desktop, your head tips much less when you steer up or down, and small moves to the side hardly turn it.
+- In a headset, pulling up lifts your head only half as far, so it stays below the roof of the cockpit.
 - In a headset, the picture size 2400x2700 is no longer experimental.
 - Other keys at first: Free Look is Space, Boost is Left Shift, and Missile is the middle mouse button. Keys that you saved before stay as they are; **DEFAULT KEYS** under **CONTROLS** gives you the new ones.
 

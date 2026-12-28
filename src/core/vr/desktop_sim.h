@@ -63,8 +63,8 @@ inline void ease04(Clock04::time_point now) {
 }
 // In flight the head turns a little to the side the player steers to, and looks up a little when he
 // pulls the nose up. Small moves to the side hardly turn it; with the stick nearly all the way over
-// it goes furthest. It comes back when he lets go. What counts is where he has steered for a while: quick moves to one side and
-// the other, or up and down, are no reason to throw the head about.
+// it goes furthest. It comes back when he lets go. What counts is where he has steered for a while:
+// quick moves to one side and the other, or up and down, are no reason to throw the head about.
 constexpr float LeanYaw = .314f, LeanPitch = .186f;     // 18 and 11 degrees, if it went on evenly
 constexpr float LeanMore = 1.5f;                        // and all the way over: 27 and 16
 constexpr float LeanFrom = .75f, LeanTo = .95f;         // where it gets there
