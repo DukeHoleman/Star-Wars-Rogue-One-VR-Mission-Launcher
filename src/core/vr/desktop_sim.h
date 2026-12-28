@@ -62,18 +62,18 @@ inline void ease04(Clock04::time_point now) {
     if(t>=1.f) returning04=false;
 }
 // In flight the head turns a little to the side the player steers to, and looks up a little when he
-// steers up or down. With the stick nearly all the way over it goes about twice as far. It comes
-// back when he lets go. What counts is where he has steered for a while: quick moves to one side and
+// pulls the nose up. Small moves to the side hardly turn it; with the stick nearly all the way over
+// it goes furthest. It comes back when he lets go. What counts is where he has steered for a while: quick moves to one side and
 // the other, or up and down, are no reason to throw the head about.
-constexpr float LeanYaw = .314f, LeanPitch = .361f;     // 18 and 21 degrees, if it went on evenly
-constexpr float LeanMore = 1.5f;                        // and all the way over: 27 and 31
+constexpr float LeanYaw = .314f, LeanPitch = .186f;     // 18 and 11 degrees, if it went on evenly
+constexpr float LeanMore = 1.5f;                        // and all the way over: 27 and 16
 constexpr float LeanFrom = .75f, LeanTo = .95f;         // where it gets there
 constexpr float LeanSteady = .45f;                      // seconds, over which the stick is evened out
 constexpr float LeanTime = .3f;                         // seconds more: starts and ends softly
 constexpr float LeanFastest = .66f;                     // 38 degrees a second, whatever happens
-// The title tilts the view by itself, some 12 degrees against the way the nose goes: less of ours is
-// needed to look up as far when it goes down, or the cockpit is out of sight.
-constexpr float LeanNoseDown = .487f;
+constexpr float LeanSmall = .75f;                       // to the side, less than this turns it less
+// The title tilts the view by itself, some 12 degrees against the way the nose goes: that is enough
+// to look up when it goes down.
 inline std::atomic<float> lean_share{0.f};              // 1: as above, 0: not at all
 inline std::atomic_bool lean_wanted{true};              // the player can switch it off
 struct Lean { float yaw{}, pitch{}; };
@@ -103,8 +103,9 @@ inline Lean leanFor(Stick stick) {
     const float t = std::clamp((std::hypot(stick.x, stick.y) - LeanFrom) / (LeanTo - LeanFrom), 0.f, 1.f);
     const float more = 1.f + (LeanMore - 1.f) * t * t * (3.f - 2.f * t);
     const bool nose_down = stick.y * back_is_up < 0.f;
-    return {-stick.x * LeanYaw * more,
-            std::abs(stick.y) * LeanPitch * more * (nose_down ? LeanNoseDown : 1.f)};
+    const float side = std::min(std::abs(stick.x) / LeanSmall, 1.f);
+    return {-stick.x * LeanYaw * more * side * side,
+            nose_down ? 0.f : std::abs(stick.y) * LeanPitch * more};
 }
 inline void leanOn(Clock04::time_point now) {
     const float dt = std::clamp(std::chrono::duration<float>(now - lean_moved).count(), 0.f, .1f);

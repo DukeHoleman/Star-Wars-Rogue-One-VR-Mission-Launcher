@@ -151,7 +151,7 @@ Rolling only works with **ROLL** switched on, see below. The sticks change place
 
 **Auto Level** works while **ROLL** is on. Hold its button for one second and the X-wing comes back to level and stays there. Press it once, or roll further than 45 degrees, and it is off again. The button is R3, or button 10 on the T.Flight Hotas 4, and can be changed under **OPTIONS**, **CONTROLS**.
 
-**TURN SPEED** (under **OPTIONS**) is how fast the X-wing can turn and roll at most: as in the original, or 110, 125 or 150 percent of that. The other ships stay as they are. In a headset, turning faster can make you feel sick.
+**TURN SPEED** (under **OPTIONS**) is how fast the X-wing can turn and roll at most: as in the original, **FASTER** is 10 percent more, and **FASTEST** 25 percent. The other ships stay as they are. In a headset, turning faster can make you feel sick.
 
 **CONTROL DELAY** (under **OPTIONS**) is how late you see the world. The game shows everything 0.1 seconds after it happens, so that all movement is even, and your steering feels that much slower. **SHORT**, the usual here, makes it 0.05 seconds, and **SHORTEST** 0.03. If ships jump or stutter, go back a step.
 

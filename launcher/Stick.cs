@@ -618,8 +618,8 @@ namespace RogueOneVr
     {
         readonly Card card = new Card();
         readonly Either roll = new Either("Roll", "OFF", "ON"), middle = new Either("No dead zone", "OFF", "ON"), tilt = new Either("Head tilt", "OFF", "ON"),
-            turn = new Either("Turn speed", "ORIGINAL", "110%", "125%", "150%"), delay = new Either("Control delay", "ORIGINAL", "SHORT", "SHORTEST");
-        static readonly string[] Turns = { "100", "110", "125", "150" }, Delays = { "10", "5", "3" };
+            turn = new Either("Turn speed", "ORIGINAL", "FASTER", "FASTEST"), delay = new Either("Control delay", "ORIGINAL", "SHORT", "SHORTEST");
+        static readonly string[] Turns = { "100", "110", "125" }, Delays = { "10", "5", "3" };
         /// <summary>Hundredths of a second that the world is shown late. The game's makers chose 10.</summary>
         public const int UsualDelay = 5;
         public Func<string, string> Value = delegate { return ""; };
@@ -639,7 +639,7 @@ namespace RogueOneVr
             controls.Click += delegate { Controls2(); };
             Row(0, "Controls", "Controller, flight stick, or keyboard and mouse: change what each button does, and save profiles.", controls, 150);
             Row(1, "Roll", "With the left stick, by twisting a flight stick, or with A and D. In VR it can make you feel sick.", roll, 150);
-            Row(2, "Turn speed", "How fast the X-wing can turn and roll. Faster in VR can make you feel sick.", turn, 360);
+            Row(2, "Turn speed", "How fast the X-wing can turn and roll: 10% or 25% more. In VR it can make you feel sick.", turn, 330);
             Row(3, "Control delay", "The original shows the world 0.1 seconds late. If ships jump or stutter, go back a step.", delay, 330);
             Row(4, "No dead zone", "A gamepad's sticks work from the middle. Switch it off if the ship turns by itself.", middle, 150);
             Row(5, "Head tilt", "On the desktop, your head turns and tips a little to where you steer.", tilt, 150);
