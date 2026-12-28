@@ -618,12 +618,12 @@ namespace RogueOneVr
     {
         readonly Card card = new Card();
         readonly Either roll = new Either("Roll", "OFF", "ON"), middle = new Either("No dead zone", "OFF", "ON"), tilt = new Either("Head tilt", "OFF", "ON"),
-            turn = new Either("Turn speed", "ORIGINAL", "FASTER", "FASTEST"), delay = new Either("Control delay", "ORIGINAL", "SHORT", "SHORTEST"), head = new Either("Head movement", "ORIGINAL", "LESS", "OFF");
-        static readonly string[] Turns = { "100", "110", "125" }, Delays = { "10", "5", "3" }, Heads = { "100", "50", "0" };
+            turn = new Either("Turn speed", "ORIGINAL", "FASTER", "FASTEST"), delay = new Either("Control delay", "ORIGINAL", "SHORT", "SHORTEST"), head = new Either("Head movement", "ORIGINAL", "OFF");
+        static readonly string[] Turns = { "100", "110", "125" }, Delays = { "10", "5", "3" }, Heads = { "100", "0" };
         /// <summary>Hundredths of a second that the world is shown late. The game's makers chose 10.</summary>
         public const int UsualDelay = 5;
         /// <summary>How much the ship moves the head in the cockpit, in percent of the original.</summary>
-        public const int UsualHead = 50;
+        public const int UsualHead = 0;
         public Func<string, string> Value = delegate { return ""; };
         public Action<string, string> Keep2 = delegate { };
         readonly Label tell;
@@ -644,7 +644,7 @@ namespace RogueOneVr
             Row(2, "Turn speed", "How fast the X-wing can turn and roll: 10% or 25% more. In VR it can make you feel sick.", turn, 330);
             Row(3, "Control delay", "The original shows the world 0.1 seconds late. If ships jump or stutter, go back a step.", delay, 330);
             Row(4, "No dead zone", "A gamepad's sticks work from the middle. Switch it off if the ship turns by itself.", middle, 150);
-            Row(5, "Head movement", "In a headset, the ship pushes your head up, down and back. Off, it stays where it is.", head, 330);
+            Row(5, "Head movement", "In a headset, the original pushes your head around as the ship turns. Off, it stays where it is.", head, 219);
             Row(6, "Head tilt", "On the desktop, your head turns and tips a little to where you steer.", tilt, 150);
             roll.Changed = middle.Changed = tilt.Changed = Keep;
             turn.Changed = delegate { if (!opening) { Keep2("turn", Turns[turn.Index]); Tell(Usual, false); } };

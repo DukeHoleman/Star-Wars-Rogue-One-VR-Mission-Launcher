@@ -410,6 +410,10 @@ void Module::LoadModuleToMemory(u32& max_tls_index) {
                          BattlefrontFlight::WatchViews(base, room) ? "is watched" : "was not found",
                          BattlefrontFlight::WatchButtons(base, room) ? "too" : "were not found");
             }
+            if (const char* hint = std::getenv("SHADPS4_VR_RECENTER_HINT"); hint && hint[0] == '0') {
+                LOG_INFO(Core, "Battlefront's hint to recenter {}",
+                         BattlefrontFlight::HideRecenterHint(base) ? "is off" : "was not found");
+            }
             if (const char* moves = std::getenv("SHADPS4_VR_HEAD_MOVES"); !flat && moves != nullptr) {
                 BattlefrontFlight::head_moves =
                     std::clamp(static_cast<float>(std::atoi(moves)), 0.0f, 100.0f) / 100.0f;

@@ -1191,6 +1191,20 @@ inline bool WatchView(u8* base, u8* room) {
     return true;
 }
 
+/// When the player's head leaves the cockpit, or a corner of it that he looks at from close by, the
+/// title asks him to hold OPTIONS for a new middle (HeadOutOfBoundsDetectionEntity). Here it notes
+/// that he has: mov byte [rbp-81], 1. SHADPS4_VR_RECENTER_HINT=0 has it note that he has not.
+constexpr u64 OutsideAt = 0x1a7cc8b;
+constexpr std::array<u8, 7> OutsideCode{0xc6, 0x85, 0x7f, 0xff, 0xff, 0xff, 0x01};
+inline bool HideRecenterHint(u8* base) {
+    u8* const at = base + OutsideAt;
+    if (std::memcmp(at, OutsideCode.data(), OutsideCode.size()) != 0) {
+        return false;
+    }
+    at[6] = 0;
+    return true;
+}
+
 /// Without a headset only one picture is shown, but the title draws one for each eye. It makes its
 /// list of views here: the left one, the right one, and says that there are two. Everything after
 /// that goes by the number.
