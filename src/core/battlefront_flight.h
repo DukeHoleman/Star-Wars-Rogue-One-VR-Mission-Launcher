@@ -1220,7 +1220,7 @@ constexpr u64 HeadOffsetAt = 0x5489b3;
 constexpr std::array<u8, 10> HeadOffsetCode{0xc4, 0xc1, 0x78, 0x59, 0xbc,
                                             0x24, 0xe0, 0x00, 0x00, 0x00};
 /// SHADPS4_VR_HEAD_RISE=<0 to 100>: how much of the way up is left, in percent
-inline float head_rise = 0.5f;
+inline std::atomic<float> head_rise{0.5f};
 /// For the log, in meters: the longest the title lets it be, how far up it wanted to go, and how
 /// far up it goes
 inline void (*head_rose)(float limit, float wanted, float now, float scale){};
@@ -1239,7 +1239,7 @@ inline void BATTLEFRONT_ABI HeadOffset(float* offset, const float* stack) {
     if (!(wanted > 0.0f)) {
         return;
     }
-    offset[1] = wanted * head_rise;
+    offset[1] = wanted * head_rise.load();
     static std::atomic<float> most{0.01f};
     if (head_rose != nullptr && wanted > most.load() * 1.25f) {
         most = wanted;
