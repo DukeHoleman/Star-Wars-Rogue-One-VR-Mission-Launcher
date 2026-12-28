@@ -1273,19 +1273,30 @@ inline bool TipHead(u8* base, u8* room) {
 
 // The page of the pause menu that shows what each button of the gamepad does
 // (XP_VR/UI/Ingame/SpawnScreen/ControllerWidget_VR) knows neither the targeting computer nor
-// AutoLevel. It has a text, a line and a dot for the touch pad, which are never shown: those go to
-// the D-pad. What is below the right stick gets a second line.
+// rolling. It has a text, a line and a dot for the touch pad, and a line and a dot for the circle,
+// which are never shown: those go to the D-pad. There is no picture of a D-pad, so the last three
+// become a small one, with the arm that counts in black. What is below the sticks says what the
+// player has put there.
 namespace ButtonPage {
 // In the data of an element. Those of this page are known by their numbers for telemetry.
 constexpr u64 Size = 0xa4;
+constexpr u64 Alpha = 0xd8;
+constexpr u64 Part = 0xf0; // of a picture: from x and y, 0 to 1
+constexpr u64 RowPitch = 0x118;
 constexpr u64 Offset = 0xb0;
 constexpr u64 Number = 0xe0;
 constexpr u64 Translated = 0xf4; // 1: the text is not looked up any more
 constexpr u64 Side = 0x10c;      // 1: to the right
 constexpr u32 PadText = static_cast<u32>(-703149622);
 constexpr u32 PadLine = static_cast<u32>(-1949136175);
-constexpr u32 PadDot = 605424420;
-constexpr u32 StickText = static_cast<u32>(-668972772);
+constexpr u32 PadArm = 839751846;    // a line
+constexpr u32 PadBar = 1110963934;   // two dots
+constexpr u32 PadOther = 605424420;
+constexpr u32 LeftStickText = 2095342119;
+constexpr u32 RightStickText = static_cast<u32>(-668972772);
+constexpr u32 LeftCardText = static_cast<u32>(-1386141263);
+constexpr u32 RightCardText = static_cast<u32>(-1386140177);
+constexpr u32 R2Text = static_cast<u32>(-1386140180);
 
 constexpr std::array<u64, 2> VisibleAt{0xc75888, 0xc75a4c}; // call visibleOf(data)
 constexpr std::array<std::array<u8, 5>, 2> VisibleCode{
@@ -1299,24 +1310,58 @@ constexpr std::array<u8, 13> ChangedCode{0x55, 0x48, 0x89, 0xe5, 0x41, 0x56, 0x5
 constexpr u64 TextAt = 0x18eb9a6;
 constexpr std::array<u8, 6> TextCode{0x4c, 0x8b, 0x38, 0x4c, 0x89, 0xff};
 
-/// How the page calls the button for the targeting computer, if that is on the D-pad
-inline const char* Targeting() {
-    switch (Input::FlightStick::gamepad_targeting.load()) {
-    case 11:
-        return "Targeting (D-Pad Up)";
-    case 12:
-        return "Targeting (D-Pad Down)";
-    case 13:
-        return "Targeting (D-Pad Left)";
-    case 14:
-        return "Targeting (D-Pad Right)";
-    default:
-        return nullptr;
-    }
+/// Which arm of the D-pad is for the targeting computer: 0 up, 1 down, 2 left, 3 right. -1: none
+inline int TargetingArm() {
+    const int button = Input::FlightStick::gamepad_targeting;
+    return button >= 11 && button <= 14 ? button - 11 : -1;
 }
 
-/// Before the title looks whether an element is to be seen. One of the three for the D-pad is, at
-/// its new place: then this gives the address of a "yes".
+/// The title's: the words for an ID in the language of the console, at most 1024 bytes. There is a
+/// "yes" if it knows them.
+constexpr u64 WordsAt = 0x18945b0;
+constexpr std::array<u8, 13> WordsCode{0x55, 0x48, 0x89, 0xe5, 0x41, 0x56, 0x53,
+                                       0x48, 0x89, 0xfb, 0x49, 0x89, 0xf6};
+inline bool(BATTLEFRONT_ABI* words)(const char* id, char* to){};
+
+inline bool Says(const char* text, const char* id) {
+    std::array<char, 1024> known{};
+    return words != nullptr && words(id, known.data()) && std::string_view{known.data()} == text;
+}
+
+/// What the player does with one of his sticks. "text" is what the title says, which has an option
+/// that makes the sticks change places too.
+inline std::string StickDoes(bool right_stick, const char* text) {
+    namespace Fs = Input::FlightStick;
+    const bool energy = Says(text, "ID_CONCEPT_ENERGY_DISTRIBUTION");
+    if (!energy && !Says(text, "ID_CONCEPT_LOOK")) {
+        return text; // two things on one stick, in another way than here
+    }
+    const bool changed = energy == right_stick;
+    // By the title's axes: left stick sideways, up and down, right stick sideways, up and down
+    constexpr std::array<const char*, 4> Names{"Roll", "Energy Distribution", "Yaw", "Pitch"};
+    std::string all;
+    for (const int does : {1, 0, 2, 3}) {
+        if (does == 0 && !hooks.roll) {
+            continue;
+        }
+        for (int way = 0; way < 2; ++way) {
+            const int axis = Fs::gamepad_axes[(right_stick ? 2 : 0) + way] & 3;
+            if ((changed ? axis ^ 2 : axis) == does) {
+                all += all.empty() ? "" : "\n";
+                all += Names[does];
+                all += way == 0 ? " (Left / Right)" : " (Up / Down)";
+            }
+        }
+    }
+    if (hooks.roll && Fs::gamepad_level == (right_stick ? 8 : 7)) { // R3 or L3
+        all += all.empty() ? "" : "\n";
+        all += "Level X-Wing (Hold 1 sec, Press to switch off)";
+    }
+    return all;
+}
+
+/// Before the title looks whether an element is to be seen. One of those for the D-pad is, at its
+/// new place: then this gives the address of a "yes".
 inline const u8* BATTLEFRONT_ABI Shows(u8* data) {
     static constexpr u8 Yes = 1;
     u32 number;
@@ -1325,35 +1370,82 @@ inline const u8* BATTLEFRONT_ABI Shows(u8* data) {
         const std::array all{values...};
         std::memcpy(data + at, all.data(), sizeof(all));
     };
-    if ((number != PadText && number != PadLine && number != PadDot) || Targeting() == nullptr) {
+    if (number == LeftStickText || number == RightStickText) {
+        put(RowPitch, 36.0f);
         return nullptr;
     }
-    if (number == PadText) {
-        put(Offset, -418.0f, -308.0f); // from the middle and the bottom of the page
+    const int arm = TargetingArm();
+    if (arm < 0) {
+        return nullptr;
+    }
+    // The small D-pad has its middle at 255, 242, below the picture of L1. Its arms are 12 wide.
+    const bool upright = arm < 2;
+    const bool first = arm == 0 || arm == 2;
+    const auto place = [&](float along, float length, float opacity) {
+        if (upright) {
+            put(Offset, 249.0f, 242.0f + along);
+            put(Size, 12.0f, length);
+        } else {
+            put(Offset, 255.0f + along, 236.0f);
+            put(Size, length, 12.0f);
+        }
+        put(Alpha, opacity);
+    };
+    constexpr float Pale = 0.35f;
+    // The middle of a dot, where it is black all over
+    const auto fill = [&] { put(Part, 0.3f, 0.3f, 0.4f, 0.4f); };
+    switch (number) {
+    case PadText:
+        put(Offset, -458.0f, -308.0f); // from the middle and the bottom of the page
         put(Translated, 1u);
         put(Side, 1u);
-    } else if (number == PadLine) {
+        return &Yes;
+    case PadLine:
         put(Offset, 278.0f, 241.0f);
         put(Size, 77.0f, 2.0f);
-    } else {
-        put(Offset, 354.0f, 239.5f);
+        return &Yes;
+    case PadArm: // a little away from the others
+        place(first ? -18.0f : 7.0f, 11.0f, 1.0f);
+        return &Yes;
+    case PadOther:
+        place(first ? 6.0f : -17.0f, 11.0f, Pale);
+        fill();
+        return &Yes;
+    case PadBar: // across
+        put(Offset, upright ? 238.0f : 249.0f, upright ? 236.0f : 225.0f);
+        put(Size, upright ? 34.0f : 12.0f, upright ? 12.0f : 34.0f);
+        put(Alpha, Pale);
+        fill();
+        return &Yes;
+    default:
+        return nullptr;
     }
-    return &Yes;
 }
 
 /// The text of an element
 inline const char* BATTLEFRONT_ABI Text(const u8* data, const char* text) {
     u32 number;
     std::memcpy(&number, data + Number, sizeof(number));
-    if (number == PadText && Targeting() != nullptr) {
-        return Targeting();
+    if (number == PadText && TargetingArm() >= 0) {
+        return "Targeting Computer";
     }
-    constexpr u8 RightStick = 8;
-    if (number == StickText && text != nullptr && text[0] != 0 && hooks.roll &&
-        Input::FlightStick::gamepad_level == RightStick) {
-        static thread_local std::string longer;
-        longer = std::string(text) + "\n(Hold) Auto Level X-Wing";
-        return longer.c_str();
+    if (text == nullptr || text[0] == 0) {
+        return text;
+    }
+    if (number == LeftCardText) {
+        return "Shield";
+    }
+    if (number == RightCardText) {
+        return "Fire Missile";
+    }
+    // (R2 and L2 can change places in the title's options.)
+    if (number == R2Text && Says(text, "ID_CONCEPT_FIRE_WEAPON")) {
+        return "Fire Lasers";
+    }
+    if (number == LeftStickText || number == RightStickText) {
+        static thread_local std::string does;
+        does = StickDoes(number == RightStickText, text);
+        return does.c_str();
     }
     return text;
 }
@@ -1363,9 +1455,11 @@ inline bool Write(u8* base, u8* room) {
     if (std::memcmp(base + VisibleAt[0], VisibleCode[0].data(), VisibleCode[0].size()) != 0 ||
         std::memcmp(base + VisibleAt[1], VisibleCode[1].data(), VisibleCode[1].size()) != 0 ||
         std::memcmp(base + ChangedAt, ChangedCode.data(), ChangedCode.size()) != 0 ||
-        std::memcmp(base + TextAt, TextCode.data(), TextCode.size()) != 0) {
+        std::memcmp(base + TextAt, TextCode.data(), TextCode.size()) != 0 ||
+        std::memcmp(base + WordsAt, WordsCode.data(), WordsCode.size()) != 0) {
         return false;
     }
+    words = reinterpret_cast<decltype(words)>(base + WordsAt);
     u8* const visible = room + 0x780;
     Writer code{visible};
     code.Bytes(0x57, 0x56, 0x48, 0x83, 0xec, 0x08); // push rdi, rsi; sub rsp, 8
