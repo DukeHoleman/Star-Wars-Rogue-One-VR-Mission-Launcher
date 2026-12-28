@@ -9,6 +9,7 @@
 ### Changed
 
 - Smoother in busy scenes in a headset: where a frame needs the time, the game begins it as soon as it has handed in the one before, instead of waiting for the graphics card.
+- On the desktop, 90 and 120 frames a second are marked as experimental: they can feel less direct than 60.
 - Other keys at first: Free Look is Space, Boost is Left Shift, and Missile is the middle mouse button. Keys that you saved before stay as they are; **DEFAULT KEYS** under **CONTROLS** gives you the new ones.
 
 ## 1.2

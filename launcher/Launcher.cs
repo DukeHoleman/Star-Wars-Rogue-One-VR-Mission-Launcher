@@ -37,7 +37,7 @@ namespace RogueOneVr
 
         // How many pictures a second. The game's own clock does not depend on it.
         static readonly Item[] Rates = { new Item("", "60 FPS", ""), new Item("72", "72 FPS", ""), new Item("80", "80 FPS", ""), new Item("90", "90 FPS", "") };
-        static readonly Item[] ScreenRates = { new Item("", "60 FPS", ""), new Item("90", "90 FPS", ""), new Item("120", "120 FPS", "") };
+        static readonly Item[] ScreenRates = { new Item("", "60 FPS", ""), new Item("90", "90 FPS", "experimental"), new Item("120", "120 FPS", "experimental") };
 
         // The launcher's own window, by how much larger it is than 1000 x 600. Those that fit are shown.
         static Item[] Windows()
