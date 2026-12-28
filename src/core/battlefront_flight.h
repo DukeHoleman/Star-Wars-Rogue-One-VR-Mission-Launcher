@@ -25,6 +25,7 @@
 #include <cstring>
 #include <mutex>
 #include <numbers>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -1269,6 +1270,152 @@ inline bool TipHead(u8* base, u8* room) {
     std::memset(jump.at, 0x90, HeadTurnCode.size() - 5);
     return true;
 }
+
+// The page of the pause menu that shows what each button of the gamepad does
+// (XP_VR/UI/Ingame/SpawnScreen/ControllerWidget_VR) knows neither the targeting computer nor
+// AutoLevel. It has a text, a line and a dot for the touch pad, which are never shown: those go to
+// the D-pad. What is below the right stick gets a second line.
+namespace ButtonPage {
+// In the data of an element. Those of this page are known by their numbers for telemetry.
+constexpr u64 Size = 0xa4;
+constexpr u64 Offset = 0xb0;
+constexpr u64 Number = 0xe0;
+constexpr u64 Translated = 0xf4; // 1: the text is not looked up any more
+constexpr u64 Side = 0x10c;      // 1: to the right
+constexpr u32 PadText = static_cast<u32>(-703149622);
+constexpr u32 PadLine = static_cast<u32>(-1949136175);
+constexpr u32 PadDot = 605424420;
+constexpr u32 StickText = static_cast<u32>(-668972772);
+
+constexpr std::array<u64, 2> VisibleAt{0xc75888, 0xc75a4c}; // call visibleOf(data)
+constexpr std::array<std::array<u8, 5>, 2> VisibleCode{
+    {{0xe8, 0x03, 0xab, 0x28, 0x00}, {0xe8, 0x3f, 0xa9, 0x28, 0x00}}};
+constexpr u64 VisibleOf = 0xf00390;
+// The start of what is told when a property of an element changes: (element, &{which, &value})
+constexpr u64 ChangedAt = 0xc75bd0;
+constexpr std::array<u8, 13> ChangedCode{0x55, 0x48, 0x89, 0xe5, 0x41, 0x56, 0x53,
+                                         0x48, 0x89, 0xf3, 0x49, 0x89, 0xfe};
+// Where a text element takes its text: mov r15, [rax]; mov rdi, r15
+constexpr u64 TextAt = 0x18eb9a6;
+constexpr std::array<u8, 6> TextCode{0x4c, 0x8b, 0x38, 0x4c, 0x89, 0xff};
+
+/// How the page calls the button for the targeting computer, if that is on the D-pad
+inline const char* Targeting() {
+    switch (Input::FlightStick::gamepad_targeting.load()) {
+    case 11:
+        return "Targeting (D-Pad Up)";
+    case 12:
+        return "Targeting (D-Pad Down)";
+    case 13:
+        return "Targeting (D-Pad Left)";
+    case 14:
+        return "Targeting (D-Pad Right)";
+    default:
+        return nullptr;
+    }
+}
+
+/// Before the title looks whether an element is to be seen. One of the three for the D-pad is, at
+/// its new place: then this gives the address of a "yes".
+inline const u8* BATTLEFRONT_ABI Shows(u8* data) {
+    static constexpr u8 Yes = 1;
+    u32 number;
+    std::memcpy(&number, data + Number, sizeof(number));
+    const auto put = [data](u64 at, auto... values) {
+        const std::array all{values...};
+        std::memcpy(data + at, all.data(), sizeof(all));
+    };
+    if ((number != PadText && number != PadLine && number != PadDot) || Targeting() == nullptr) {
+        return nullptr;
+    }
+    if (number == PadText) {
+        put(Offset, -418.0f, -308.0f); // from the middle and the bottom of the page
+        put(Translated, 1u);
+        put(Side, 1u);
+    } else if (number == PadLine) {
+        put(Offset, 278.0f, 241.0f);
+        put(Size, 77.0f, 2.0f);
+    } else {
+        put(Offset, 354.0f, 239.5f);
+    }
+    return &Yes;
+}
+
+/// The text of an element
+inline const char* BATTLEFRONT_ABI Text(const u8* data, const char* text) {
+    u32 number;
+    std::memcpy(&number, data + Number, sizeof(number));
+    if (number == PadText && Targeting() != nullptr) {
+        return Targeting();
+    }
+    constexpr u8 RightStick = 8;
+    if (number == StickText && text != nullptr && text[0] != 0 && hooks.roll &&
+        Input::FlightStick::gamepad_level == RightStick) {
+        static thread_local std::string longer;
+        longer = std::string(text) + "\n(Hold) Auto Level X-Wing";
+        return longer.c_str();
+    }
+    return text;
+}
+
+/// Puts them into the title. "room" is the same as for Install.
+inline bool Write(u8* base, u8* room) {
+    if (std::memcmp(base + VisibleAt[0], VisibleCode[0].data(), VisibleCode[0].size()) != 0 ||
+        std::memcmp(base + VisibleAt[1], VisibleCode[1].data(), VisibleCode[1].size()) != 0 ||
+        std::memcmp(base + ChangedAt, ChangedCode.data(), ChangedCode.size()) != 0 ||
+        std::memcmp(base + TextAt, TextCode.data(), TextCode.size()) != 0) {
+        return false;
+    }
+    u8* const visible = room + 0x780;
+    Writer code{visible};
+    code.Bytes(0x57, 0x56, 0x48, 0x83, 0xec, 0x08); // push rdi, rsi; sub rsp, 8
+    code.Bytes(0x48, 0xb8);                         // mov rax, Shows
+    code.Address(reinterpret_cast<u64>(&Shows));
+    code.Bytes(0xff, 0xd0);                         // call rax
+    code.Bytes(0x48, 0x83, 0xc4, 0x08, 0x5e, 0x5f); // add rsp, 8; pop rsi, rdi
+    code.Bytes(0x48, 0x85, 0xc0, 0x75, 0x05);       // test rax, rax; jne +5
+    code.Jump(base + VisibleOf);
+    code.Bytes(0x48, 0x89, 0xc2, 0x31, 0xc0, 0xc3); // mov rdx, rax; xor eax, eax; ret
+
+    u8* const changed = room + 0x7c0;
+    code.at = changed;
+    code.Bytes(0x81, 0x3e, 0xab, 0x69, 0xbc, 0x35, 0x75, 0x22); // cmp [rsi], visible; jne +22
+    code.Bytes(0x57, 0x56, 0x48, 0x83, 0xec, 0x08);             // push rdi, rsi; sub rsp, 8
+    code.Bytes(0x48, 0x8b, 0x7f, 0x28);                         // mov rdi, [rdi+28]
+    code.Bytes(0x48, 0xb8);                                     // mov rax, Shows
+    code.Address(reinterpret_cast<u64>(&Shows));
+    code.Bytes(0xff, 0xd0);                         // call rax
+    code.Bytes(0x48, 0x83, 0xc4, 0x08, 0x5e, 0x5f); // add rsp, 8; pop rsi, rdi
+    code.Bytes(0x48, 0x85, 0xc0, 0x74, 0x01, 0xc3); // test rax, rax; je +1; ret
+    code.Copy(base + ChangedAt, ChangedCode.size());
+    code.Jump(base + ChangedAt + ChangedCode.size());
+
+    u8* const text = room + 0x820;
+    code.at = text;
+    code.Bytes(0x48, 0x83, 0xec, 0x08); // sub rsp, 8
+    code.Bytes(0x48, 0x8b, 0x7b, 0x28); // mov rdi, [rbx+28]
+    code.Bytes(0x48, 0x8b, 0x30);       // mov rsi, [rax]
+    code.Bytes(0x48, 0xb8);             // mov rax, Text
+    code.Address(reinterpret_cast<u64>(&Text));
+    code.Bytes(0xff, 0xd0);                                                 // call rax
+    code.Bytes(0x48, 0x83, 0xc4, 0x08, 0x49, 0x89, 0xc7, 0x48, 0x89, 0xc7); // add rsp, 8;
+    code.Bytes(0xc3);                                                       // r15, rdi = rax
+
+    for (const u64 from : VisibleAt) {
+        Writer call{base + from};
+        call.Jump(visible);
+        base[from] = 0xe8; // a call as before
+    }
+    Writer jump{base + ChangedAt};
+    jump.Jump(changed);
+    std::memset(jump.at, 0x90, ChangedCode.size() - 5);
+    Writer call{base + TextAt};
+    call.Jump(text);
+    base[TextAt] = 0xe8;
+    *call.at = 0x90;
+    return true;
+}
+} // namespace ButtonPage
 
 /// When the player's head leaves the cockpit, or a corner of it that he looks at from close by, the
 /// title asks him to hold OPTIONS for a new middle (HeadOutOfBoundsDetectionEntity). Here it notes
