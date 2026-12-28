@@ -178,12 +178,12 @@ namespace RogueOneVr
             size.SetBounds(40, 231, 360, 40);
             wide.SetBounds(40, 231, 360, 40);
             Label l4 = Look.Label("PLAYER NAME", 9f, FontStyle.Bold, Look.Text);
-            l4.SetBounds(41, 282, 220, 20);
-            player.SetBounds(40, 303, 228, 40);
+            l4.SetBounds(41, 282, 165, 20);
+            player.SetBounds(40, 303, 166, 40);
             Label l5 = Look.Label("FRAME RATE", 9f, FontStyle.Bold, Look.Text);
-            l5.SetBounds(281, 282, 118, 20);
-            rate.SetBounds(280, 303, 120, 40);
-            screenRate.SetBounds(280, 303, 120, 40);
+            l5.SetBounds(217, 282, 182, 20);
+            rate.SetBounds(216, 303, 184, 40);
+            screenRate.SetBounds(216, 303, 184, 40);
             rate.Chosen2 = ShowVr;
             player.Box.MaxLength = Player.Longest;
             playNote = Look.Label("", 9f, FontStyle.Regular, Look.Dim);

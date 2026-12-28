@@ -117,7 +117,7 @@ While you play in the headset, the monitor shows one ordinary 16:9 picture of wh
 
 ### On the desktop
 
-Choose **DESKTOP** instead of **VR HEADSET** to play without a headset. The game then draws one ordinary 16:9 picture, without the round edges a headset has, and the list offers the usual sizes from 1280x720 to 3840x2160. The two largest are experimental. Tick **FULLSCREEN** to start without a window; F11 switches while you play. The frame rate can be 60, 90 or 120; your monitor has to refresh at least that often to show it all.
+Choose **DESKTOP** instead of **VR HEADSET** to play without a headset. The game then draws one ordinary 16:9 picture, without the round edges a headset has, and the list offers the usual sizes from 1280x720 to 3840x2160. The two largest are experimental. Tick **FULLSCREEN** to start without a window; F11 switches while you play. The frame rate can be 60, or 90 and 120 as an experiment; your monitor has to refresh at least that often to show it all.
 
 In the hangar you choose things by looking at them: turn your head with either stick or the mouse. With a controller or a flight stick, left and right on the D-pad or the hat go from one to the next. R3, or F on the keyboard, faces the front again. Once you fly, the sticks only fly.
 
