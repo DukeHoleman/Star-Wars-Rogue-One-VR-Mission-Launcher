@@ -1374,6 +1374,10 @@ inline const u8* BATTLEFRONT_ABI Shows(u8* data) {
         put(RowPitch, 36.0f);
         return nullptr;
     }
+    if (number == R2Text) {
+        put(Translated, 1u); // what comes from Text is
+        return nullptr;
+    }
     const int arm = TargetingArm();
     if (arm < 0) {
         return nullptr;
@@ -1396,7 +1400,7 @@ inline const u8* BATTLEFRONT_ABI Shows(u8* data) {
     const auto fill = [&] { put(Part, 0.3f, 0.3f, 0.4f, 0.4f); };
     switch (number) {
     case PadText:
-        put(Offset, -458.0f, -308.0f); // from the middle and the bottom of the page
+        put(Offset, -412.0f, -308.0f); // from near the middle and from the bottom of the page
         put(Translated, 1u);
         put(Side, 1u);
         return &Yes;
@@ -1436,11 +1440,16 @@ inline const char* BATTLEFRONT_ABI Text(const u8* data, const char* text) {
         return "Shield";
     }
     if (number == RightCardText) {
-        return "Fire Missile";
+        return "Fire Proton Missile";
     }
-    // (R2 and L2 can change places in the title's options.)
-    if (number == R2Text && Says(text, "ID_CONCEPT_FIRE_WEAPON")) {
-        return "Fire Lasers";
+    if (number == R2Text) {
+        // This one is given an ID, which it would look up itself, but see Shows. (R2 and L2 can
+        // change places in the title's options: then it is another one.)
+        if (std::string_view{text} == "ID_CONCEPT_FIRE_WEAPON") {
+            return "Fire Laser Cannons";
+        }
+        static thread_local std::array<char, 1024> known;
+        return words != nullptr && words(text, known.data()) ? known.data() : text;
     }
     if (number == LeftStickText || number == RightStickText) {
         static thread_local std::string does;
