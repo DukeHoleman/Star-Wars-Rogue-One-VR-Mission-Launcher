@@ -421,6 +421,13 @@ void Module::LoadModuleToMemory(u32& max_tls_index) {
                          BattlefrontFlight::HoldHead(base, room) ? "is held" : "was not found",
                          BattlefrontFlight::head_moves * 100.0f);
             }
+            if (const char* tips = std::getenv("SHADPS4_VR_HEAD_TIPS"); !flat && tips != nullptr) {
+                const float times =
+                    std::clamp(static_cast<float>(std::atoi(tips)), 100.0f, 200.0f) / 100.0f;
+                BattlefrontFlight::HeadTips(times);
+                LOG_INFO(Core, "Battlefront's view tips {:.2f} times as far up and down: {}", times,
+                         BattlefrontFlight::TipHead(base, room) ? "ready" : "not found");
+            }
             if (const char* turn = std::getenv("SHADPS4_VR_TURN"); turn != nullptr) {
                 BattlefrontFlight::turn_faster =
                     std::clamp(static_cast<float>(std::atoi(turn)), 100.0f, 300.0f) / 100.0f;

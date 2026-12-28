@@ -6,7 +6,7 @@
 
 - **CONTROL DELAY:** the game shows its world 0.1 seconds late, and your steering feels that much slower. It is 0.05 seconds now, and can be 0.03, or the original 0.1.
 - **TURN SPEED:** let the X-wing turn and roll 10 or 25 percent faster than in the original. It stays at the original speed unless you change it.
-- **HEAD MOVEMENT**: in a headset, the ship pushes your head around in the cockpit, sometimes through the roof. That is off now, unless you want the original.
+- **HEAD MOVEMENT**: in a headset, the ship pushes your head around in the cockpit, sometimes through the roof. That is off now, unless you want the original. Instead, the cockpit tips a little further around you when you pull up or push down.
 - **ORIGINAL** sets all three back as well, so the mission plays as on the PS4.
 
 ### New: everything in QtLauncher

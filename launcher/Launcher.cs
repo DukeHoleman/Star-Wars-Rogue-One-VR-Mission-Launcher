@@ -673,7 +673,10 @@ namespace RogueOneVr
                 player.Box.Text = Player.Name;
                 ProcessStartInfo how = Command(Places.Emulator, Path.Combine(Places.Game, "eboot.bin"), InVr, wide.Value, full.On, InVr ? rate.Value : screenRate.Value);
                 int head;   // in percent too
-                if (InVr) how.EnvironmentVariables["SHADPS4_VR_HEAD_MOVES"] = (int.TryParse(Value("head"), out head) && head >= 0 && head <= 100 ? head : OptionsPage.UsualHead).ToString();
+                if (!int.TryParse(Value("head"), out head) || head < 0 || head > 100) head = OptionsPage.UsualHead;
+                if (InVr) how.EnvironmentVariables["SHADPS4_VR_HEAD_MOVES"] = head.ToString();
+                // The cockpit tips a little further instead when the ship goes up or down.
+                if (InVr && head < 100) how.EnvironmentVariables["SHADPS4_VR_HEAD_TIPS"] = "125";
                 how.EnvironmentVariables["SHADPS4_VR_RECENTER_HINT"] = "0";
                 int turn;   // in percent
                 if (int.TryParse(Value("turn"), out turn) && turn > 100) how.EnvironmentVariables["SHADPS4_VR_TURN"] = Math.Min(turn, 125).ToString();

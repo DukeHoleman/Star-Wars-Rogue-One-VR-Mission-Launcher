@@ -1191,6 +1191,85 @@ inline bool WatchView(u8* base, u8* room) {
     return true;
 }
 
+/// The title also turns the view in the cockpit later than the ship: each time, a tenth of the way.
+/// So the cockpit tips up around the player while he pulls up, and down while he pushes. Here the
+/// view has just been turned that tenth, and is about to be noted for the next time:
+/// xmm0 = xmm0 + xmm1; xmm2 = xmm0 * xmm0. [rbp-2a0] is how the ship is turned.
+constexpr u64 HeadTurnAt = 0x5499e6;
+constexpr std::array<u8, 8> HeadTurnCode{0xc5, 0xf8, 0x58, 0xc1, 0xc5, 0xf8, 0x59, 0xd0};
+/// SHADPS4_VR_HEAD_TIPS=<100 to 200>: how far it stays behind up and down, in percent of the
+/// original. This is what that takes of each step.
+inline float head_tips = 1.0f;
+inline void HeadTips(float times) {
+    constexpr float Kept = 0.9f; // the title's own
+    const float behind = times * Kept / (1.0f - Kept);
+    head_tips = behind / (1.0f + behind) / Kept;
+}
+
+inline void BATTLEFRONT_ABI HeadTurn(float* view, const float* ship) {
+    // x, y, z, w. How the view is turned as seen from the ship: back(ship) * view
+    const float sx = -ship[0], sy = -ship[1], sz = -ship[2], sw = ship[3];
+    float x = sw * view[0] + sx * view[3] + sy * view[2] - sz * view[1];
+    float y = sw * view[1] - sx * view[2] + sy * view[3] + sz * view[0];
+    float z = sw * view[2] + sx * view[1] - sy * view[0] + sz * view[3];
+    float w = sw * view[3] - sx * view[0] - sy * view[1] - sz * view[2];
+    if (w < 0.0f) {
+        x = -x, y = -y, z = -z, w = -w;
+    }
+    const float sine = std::hypot(x, y, z);
+    if (!(sine > 1.0e-5f) || !std::isfinite(sine + w)) {
+        return;
+    }
+    // As an angle around each of the ship's axes: the first is the one to its side.
+    const float half = std::atan2(sine, w) / sine;
+    x *= half * head_tips, y *= half, z *= half;
+    const float angle = std::hypot(x, y, z);
+    const float share = std::sin(angle) / angle;
+    x *= share, y *= share, z *= share, w = std::cos(angle);
+    view[0] = ship[3] * x + ship[0] * w + ship[1] * z - ship[2] * y;
+    view[1] = ship[3] * y - ship[0] * z + ship[1] * w + ship[2] * x;
+    view[2] = ship[3] * z + ship[0] * y - ship[1] * x + ship[2] * w;
+    view[3] = ship[3] * w - ship[0] * x - ship[1] * y - ship[2] * z;
+}
+
+/// Has HeadTurn change it. "room" is the same as for Install.
+inline bool TipHead(u8* base, u8* room) {
+    u8* const from = base + HeadTurnAt;
+    if (std::memcmp(from, HeadTurnCode.data(), HeadTurnCode.size()) != 0) {
+        return false;
+    }
+    Writer code{room + 0x600};
+    const auto keep = [&](u8 what) {
+        for (u8 i = 1; i < 16; ++i) { // vmovups [rsp+i*10], xmm or back
+            code.Bytes(0xc5, i < 8 ? 0xf8 : 0x78, what, 0x84 | (i & 7) << 3, 0x24, i * 0x10, 0x00,
+                       0x00, 0x00);
+        }
+    };
+    code.Copy(from, 4);
+    code.Bytes(0x50, 0x51, 0x52, 0x56, 0x57);                   // push rax, rcx, rdx, rsi, rdi
+    code.Bytes(0x41, 0x50, 0x41, 0x51, 0x41, 0x52, 0x41, 0x53); // push r8, r9, r10, r11
+    code.Bytes(0x48, 0x81, 0xec, 0x18, 0x01, 0x00, 0x00);       // sub rsp, 118
+    keep(0x11);
+    code.Bytes(0xc5, 0xf8, 0x11, 0x04, 0x24);             // vmovups [rsp], xmm0
+    code.Bytes(0x48, 0x89, 0xe7);                         // mov rdi, rsp
+    code.Bytes(0x48, 0x8d, 0xb5, 0x60, 0xfd, 0xff, 0xff); // lea rsi, [rbp-2a0]
+    code.Bytes(0x48, 0xb8);                               // mov rax, HeadTurn
+    code.Address(reinterpret_cast<u64>(&HeadTurn));
+    code.Bytes(0xff, 0xd0);                   // call rax
+    code.Bytes(0xc5, 0xf8, 0x10, 0x04, 0x24); // vmovups xmm0, [rsp]
+    keep(0x10);
+    code.Bytes(0x48, 0x81, 0xc4, 0x18, 0x01, 0x00, 0x00);       // add rsp, 118
+    code.Bytes(0x41, 0x5b, 0x41, 0x5a, 0x41, 0x59, 0x41, 0x58); // pop r11, r10, r9, r8
+    code.Bytes(0x5f, 0x5e, 0x5a, 0x59, 0x58);                   // pop rdi, rsi, rdx, rcx, rax
+    code.Copy(from + 4, 4);
+    code.Jump(from + HeadTurnCode.size());
+
+    Writer jump{from};
+    jump.Jump(room + 0x600);
+    std::memset(jump.at, 0x90, HeadTurnCode.size() - 5);
+    return true;
+}
+
 /// When the player's head leaves the cockpit, or a corner of it that he looks at from close by, the
 /// title asks him to hold OPTIONS for a new middle (HeadOutOfBoundsDetectionEntity). Here it notes
 /// that he has: mov byte [rbp-81], 1. SHADPS4_VR_RECENTER_HINT=0 has it note that he has not.

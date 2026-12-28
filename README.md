@@ -155,7 +155,7 @@ Rolling only works with **ROLL** switched on, see below. The sticks change place
 
 **CONTROL DELAY** (under **OPTIONS**) is how late you see the world. The game shows everything 0.1 seconds after it happens, so that all movement is even, and your steering feels that much slower. **SHORT**, the usual here, makes it 0.05 seconds, and **SHORTEST** 0.03. If ships jump or stutter, go back a step.
 
-**HEAD MOVEMENT** (under **OPTIONS**) is for a headset. When the ship speeds up, brakes or turns, the game pushes your head up, down, back or to the side in the cockpit, up to 15 centimeters. Pulling up can lift it through the roof. **OFF**, the usual here, keeps your head where it is, and **ORIGINAL** is as on the PS4. You can always move it yourself.
+**HEAD MOVEMENT** (under **OPTIONS**) is for a headset. When the ship speeds up, brakes or turns, the game pushes your head up, down, back or to the side in the cockpit, up to 15 centimeters. Pulling up can lift it through the roof. **OFF**, the usual here, keeps your head where it is, and **ORIGINAL** is as on the PS4. With **OFF**, the cockpit tips a little further around you when you pull up or push down. You can always move it yourself.
 
 **ORIGINAL** (at the bottom of **OPTIONS**) sets the controls back to how the mission plays on the PS4, in one press: **ROLL**, **NO DEAD ZONE** and **HEAD TILT** are switched off, the turn speed, the delay and the head movement are the original ones, and the ship comes back to level by itself. Your buttons, frame rate and picture size stay as you chose them.
 
@@ -222,6 +222,7 @@ These apply only to CUSA00640. The launcher always uses these. If you start the 
 | `SHADPS4_VR_EARLY` | as needed, never without a headset | `1`: the game always begins a frame as soon as it has handed in the one before; `0`: never |
 | `SHADPS4_VR_ONE_EYE` | `1` | Without a headset only: the game draws one eye instead of two; `0` draws both |
 | `SHADPS4_VR_HEAD_MOVES` | `100` | With a headset only: how much the ship moves your head in the cockpit, in percent of the original, 0 to 100. The launcher sets it |
+| `SHADPS4_VR_HEAD_TIPS` | `100` | With a headset only: how far the cockpit tips around you when you pull up or push down, in percent of the original, 100 to 200. The launcher sets it to 125, unless **HEAD MOVEMENT** is **ORIGINAL** |
 | `SHADPS4_VR_RECENTER_HINT` | `1` | `0`: the game no longer shows its message to hold OPTIONS when your head leaves the middle of the cockpit. The launcher sets that |
 | `SHADPS4_VR_TURN` | `100` | How fast the X-wing can turn and roll, in percent, 100 to 300. The launcher sets it |
 | `SHADPS4_VR_FPS` | `60` | Frames a second, 60 to 120. A headset has to refresh as often. The launcher sets it |
