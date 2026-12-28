@@ -1179,6 +1179,26 @@ inline bool WatchView(u8* base, u8* room) {
     return true;
 }
 
+/// Without a headset only one picture is shown, but the title draws one for each eye. It makes its
+/// list of views here: the left one, the right one, and says that there are two. Everything after
+/// that goes by the number.
+constexpr u64 ViewsMadeAt = 0x176d8ec;
+constexpr std::array<u8, 18> ViewsMadeCode{0xc7, 0x44, 0x24, 0x10, 0x00, 0x00, 0x00, 0x00, 0xe8,
+                                           0x37, 0xeb, 0xff, 0xff, 0xb8, 0x02, 0x00, 0x00, 0x00};
+/// SHADPS4_VR_ONE_EYE=1, only without a headset
+inline bool one_eye = false;
+inline bool DrawOneEye(u8* base) {
+    u8* const at = base + ViewsMadeAt;
+    if (std::memcmp(at, ViewsMadeCode.data(), ViewsMadeCode.size()) != 0) {
+        return false;
+    }
+    constexpr std::array<u8, 5> Nothing{0x0f, 0x1f, 0x44, 0x00, 0x00}; // instead of the call
+    std::memcpy(at + 8, Nothing.data(), Nothing.size());
+    at[14] = 1;
+    one_eye = true;
+    return true;
+}
+
 /// Puts both detours into the loaded title, if it is the version that is known. "room" has to be
 /// executable and within reach of a near jump.
 inline bool Install(u8* base, u8* room) {

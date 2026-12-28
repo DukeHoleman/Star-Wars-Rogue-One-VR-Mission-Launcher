@@ -135,6 +135,9 @@ namespace RogueOneVr
         const string Points = "Game\\.StartPoint +(?:FrontEndFlow|HangarScene|LevelStart|Asteroids|ChaseScene|BattleScene|Epilogue)\\r\\n";
         const string Sizes = "Render\\.ResolutionScale \\d\\.\\d\\r\\n\\tRender\\.ResolutionScaleMax 1\\.4\\r\\n\\tRender\\.ResolutionScaleDynamicEnabled (?:true |false)\\r\\n";
         const string Line = "Render.ResolutionScale 1.0\r\n\tRender.ResolutionScaleMax 1.4\r\n";
+        // How far behind the game's own clock the mission shows its world, in seconds.
+        const string Behind = "# Interpolation Networking Fix\r\n\tNetwork.SinglePlayerTimeNudge 0.1\r\n";
+        const string AnyBehind = "# Interpolation Networking Fix?\r\n\tNetwork\\.SinglePlayerTimeNudge 0\\.\\d{1,2}\\r\\n";
         static readonly Encoding Latin = Encoding.GetEncoding(28591);
 
         // Where, what is there, and what it becomes.
@@ -191,6 +194,7 @@ namespace RogueOneVr
                 string text = Latin.GetString(now);
                 text = Regex.Replace(text, Points, "Game.StartPoint FrontEndFlow\r\n");
                 text = Regex.Replace(text, Sizes, Line + "\tRender.ResolutionScaleDynamicEnabled false\r\n");
+                text = Regex.Replace(text, AnyBehind, Behind);
                 done = Latin.GetBytes(text);
             }
             return Sha(done) == Ready ? done : null;
@@ -206,6 +210,17 @@ namespace RogueOneVr
             int at = text.IndexOf(Line, StringComparison.Ordinal);
             if (at < 0 || text.IndexOf(Line, at + 1, StringComparison.Ordinal) >= 0) throw new UserError("The picture setting was not found in the game files.");
             return Latin.GetBytes(text.Remove(at + 23, 3).Insert(at + 23, scale));
+        }
+
+        /// <summary>The same, with the world shown this many hundredths of a second late (10 as made). A letter of the note above makes room.</summary>
+        public static byte[] WithDelay(byte[] now, int hundredths)
+        {
+            if (hundredths == 10) return now;
+            if (hundredths < 0 || hundredths > 99) throw new ArgumentException("delay");
+            string text = Latin.GetString(now), line = Behind.Replace("Fix\r", "Fi\r").Replace("0.1\r", "0." + hundredths.ToString("00") + "\r");
+            int at = text.IndexOf(Behind, StringComparison.Ordinal);
+            if (at < 0 || line.Length != Behind.Length) throw new UserError("The delay setting was not found in the game files.");
+            return Latin.GetBytes(text.Remove(at, Behind.Length).Insert(at, line));
         }
 
         /// <summary>The same, starting at another place of the mission. The name takes the same room, so nothing else moves.</summary>

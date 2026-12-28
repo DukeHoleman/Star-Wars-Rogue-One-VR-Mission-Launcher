@@ -400,6 +400,10 @@ void Module::LoadModuleToMemory(u32& max_tls_index) {
                          BattlefrontFlight::RemoveLensMask(base) ? "is off" : "was not found",
                          BattlefrontFlight::WatchView(base, room) ? "is watched" : "was not found",
                          BattlefrontFlight::WatchButtons(base, room) ? "too" : "were not found");
+                if (const char* one = std::getenv("SHADPS4_VR_ONE_EYE"); one && one[0] == '1') {
+                    LOG_INFO(Core, "Battlefront draws {}",
+                             BattlefrontFlight::DrawOneEye(base) ? "one eye" : "both eyes");
+                }
             } else if (keyboard) {
                 // In a headset the pause menu is used by looking at it as well.
                 LOG_INFO(Core, "Battlefront's camera {}, its buttons {}",

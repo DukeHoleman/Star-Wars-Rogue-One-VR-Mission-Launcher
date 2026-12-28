@@ -663,10 +663,14 @@ namespace RogueOneVr
                 byte[] now = File.ReadAllBytes(Places.StartFile);
                 byte[] want = StartSettings.WithScale(now, InVr ? size.Value : "1.0");
                 want = StartSettings.WithStart(want, place.Value);
+                int late;   // tried out by hand for now, in launcher.ini
+                if (int.TryParse(Value("delay"), out late)) want = StartSettings.WithDelay(want, late);
                 if (StartSettings.Sha(now) != StartSettings.Sha(want)) File.WriteAllBytes(Places.StartFile, want);
                 Player.Name = player.Box.Text;
                 player.Box.Text = Player.Name;
-                p = Process.Start(Command(Places.Emulator, Path.Combine(Places.Game, "eboot.bin"), InVr, wide.Value, full.On, InVr ? rate.Value : screenRate.Value));
+                ProcessStartInfo how = Command(Places.Emulator, Path.Combine(Places.Game, "eboot.bin"), InVr, wide.Value, full.On, InVr ? rate.Value : screenRate.Value);
+                if (!InVr && Value("one_eye") == "1") how.EnvironmentVariables["SHADPS4_VR_ONE_EYE"] = "1";
+                p = Process.Start(how);
             }
             catch (Exception e)
             {

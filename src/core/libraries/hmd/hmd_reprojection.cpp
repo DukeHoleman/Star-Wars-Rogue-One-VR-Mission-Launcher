@@ -12,6 +12,7 @@
 
 #include "common/elf_info.h"
 #include "common/logging/log.h"
+#include "core/battlefront_flight.h"
 #include "core/guest_cpu/guest_watchdog.h"
 #include "core/libraries/error_codes.h"
 #include "core/libraries/hmd/hmd.h"
@@ -194,8 +195,9 @@ s32 PS4_SYSV_ABI sceHmdReprojectionStartMultilayer(
             *label = 0;
         }
     };
+    const bool one_eye = Core::BattlefrontFlight::one_eye;
     if (layers == nullptr || num_layers == 0 || layers[0].texture[0] == nullptr ||
-        layers[0].texture[1] == nullptr) {
+        (layers[0].texture[1] == nullptr && !one_eye)) {
         release();
         return ORBIS_HMD_ERROR_PARAMETER_NULL;
     }
@@ -203,7 +205,7 @@ s32 PS4_SYSV_ABI sceHmdReprojectionStartMultilayer(
 
     Libraries::VideoOut::HmdFrame frame{};
     std::memcpy(&frame.eye_textures[0], layer.texture[0], sizeof(AmdGpu::Image));
-    std::memcpy(&frame.eye_textures[1], layer.texture[1], sizeof(AmdGpu::Image));
+    std::memcpy(&frame.eye_textures[1], layer.texture[one_eye ? 0 : 1], sizeof(AmdGpu::Image));
     if (frame.eye_textures[0].Address() == 0 || frame.eye_textures[1].Address() == 0) {
         static std::atomic<u32> skipped{};
         if (skipped.fetch_add(1) < 8) {
