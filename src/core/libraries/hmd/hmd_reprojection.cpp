@@ -83,8 +83,15 @@ EarlyStart& Early() {
                                     Common::ElfInfo::Instance().GameSerial() != "CUSA00640") {
                                     return EarlyStart::Mode::Never;
                                 }
-                                return first == '1' ? EarlyStart::Mode::Always
-                                                    : EarlyStart::Mode::AsNeeded;
+                                if (first == '1') {
+                                    return EarlyStart::Mode::Always;
+                                }
+                                // A headset turns each picture to where the head is by the time
+                                // it is shown. On a monitor nothing makes up for an early start,
+                                // and frames could queue up: the controls would lag.
+                                return DisplayGrid::Get() && DisplayGrid::own
+                                           ? EarlyStart::Mode::Never
+                                           : EarlyStart::Mode::AsNeeded;
                             }()};
     return early;
 }

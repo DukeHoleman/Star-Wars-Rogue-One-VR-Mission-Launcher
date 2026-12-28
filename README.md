@@ -211,7 +211,7 @@ These apply only to CUSA00640. The launcher always uses these. If you start the 
 | `SHADPS4_VR_FOLLOW_DISPLAY` | `0` | The simulated headset keeps its own time |
 | `SHADPS4_VR_FLAT` | `1` | Without a headset: one ordinary picture on the monitor; `0` shows both eyes |
 | `SHADPS4_VR_FLAT_SIZE` | | Size of that picture, such as `1920x1080`. The launcher sets it |
-| `SHADPS4_VR_EARLY` | as needed | `1`: the game always begins a frame as soon as it has handed in the one before; `0`: never |
+| `SHADPS4_VR_EARLY` | as needed, never without a headset | `1`: the game always begins a frame as soon as it has handed in the one before; `0`: never |
 | `SHADPS4_VR_FPS` | `60` | Frames a second, 60 to 120. A headset has to refresh as often. The launcher sets it |
 | Readbacks | Precise | Used if they are off in the emulator's settings |
 
