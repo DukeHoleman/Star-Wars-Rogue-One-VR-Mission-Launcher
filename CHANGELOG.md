@@ -8,6 +8,7 @@
 
 ### Changed
 
+- Smoother in busy scenes: where a frame needs the time, the game begins it as soon as it has handed in the one before, instead of waiting for the graphics card.
 - Other keys at first: Free Look is Space, Boost is Left Shift, and Missile is the middle mouse button. Keys that you saved before stay as they are; **DEFAULT KEYS** under **CONTROLS** gives you the new ones.
 
 ## 1.2

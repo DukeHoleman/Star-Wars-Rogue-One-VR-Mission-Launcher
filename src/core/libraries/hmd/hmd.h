@@ -369,6 +369,9 @@ s32 PS4_SYSV_ABI Func_FF2E0E53015FE231();
 /// Called by the video output once per display refresh; the headset reprojects at that rate.
 void OnVblank();
 
+/// Called when the pictures of a headset frame may be drawn into again, their label cleared.
+void OnPicturesReleased();
+
 void RegisterDistortion(Core::Loader::SymbolsResolver* sym);
 void RegisterReprojection(Core::Loader::SymbolsResolver* sym);
 void RegisterLib(Core::Loader::SymbolsResolver* sym);

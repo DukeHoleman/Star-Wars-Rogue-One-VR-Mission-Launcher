@@ -19,6 +19,7 @@
 #include "core/libraries/libs.h"
 #include "core/libraries/videoout/video_out.h"
 #include "core/vr/desktop_sim.h"
+#include "core/vr/early_start.h"
 #include "core/vr/frame_pace60.h"
 #include "core/vr/vr_runtime.h"
 #include "core/vr/htl_pose_telemetry.h"
@@ -70,6 +71,24 @@ Core::Vr::Fov FovFromUv(const OrbisHmdReprojectionEyeUv& left_eye) {
     };
 }
 
+std::mutex g_early_mutex;
+
+/// SHADPS4_VR_EARLY=0 never tells the title early that its pictures are free, =1 always.
+EarlyStart& Early() {
+    static EarlyStart early{DisplayGrid::FramePeriod(), [] {
+                                const char* value = std::getenv("SHADPS4_VR_EARLY");
+                                const char first = value != nullptr ? value[0] : 0;
+                                // Only looked into for this title.
+                                if (first == '0' ||
+                                    Common::ElfInfo::Instance().GameSerial() != "CUSA00640") {
+                                    return EarlyStart::Mode::Never;
+                                }
+                                return first == '1' ? EarlyStart::Mode::Always
+                                                    : EarlyStart::Mode::AsNeeded;
+                            }()};
+    return early;
+}
+
 /// How fast the title delivers frames, now and then.
 void ReportFrameRate(u32 frame_number) {
     using Clock = std::chrono::steady_clock;
@@ -85,11 +104,19 @@ void ReportFrameRate(u32 frame_number) {
     }
     const float seconds = std::chrono::duration<float>(now - report_time).count();
     const auto work = FramePace60::TakeWork();
+    int early;
+    double needed;
+    {
+        std::scoped_lock lock{g_early_mutex};
+        early = Early().TakeCount();
+        needed = Early().Needed();
+    }
     LOG_INFO(Lib_Hmd,
              "{} headset frames so far, {:.1f} per second of {}. The title takes {:.1f} ms for one, "
-             "at most {:.1f}; {} of {} took too long",
+             "at most {:.1f}; {} of {} took too long. {} were begun early, they need {:.1f} ms",
              frame_number, static_cast<float>(frame_number - report_frame) / seconds,
-             DisplayGrid::FrameRate(), work.usual, work.longest, work.late, work.frames);
+             DisplayGrid::FrameRate(), work.usual, work.longest, work.late, work.frames,
+             early, needed);
     report_time = now;
     report_frame = frame_number;
 }
@@ -123,8 +150,30 @@ void OnVblank() {
         start_event = g_reprojection.start_event;
         end_event = g_reprojection.end_event;
     }
+    {
+        std::scoped_lock lock{g_early_mutex};
+        Early().Refreshed(std::chrono::steady_clock::now());
+    }
     start_event.Trigger();
     end_event.Trigger();
+}
+
+void OnPicturesReleased() {
+    {
+        std::scoped_lock lock{g_early_mutex};
+        if (!Early().Released(std::chrono::steady_clock::now())) {
+            return;
+        }
+    }
+    UserEvent start_event;
+    {
+        std::scoped_lock lock{g_reprojection.mutex};
+        if (!g_reprojection.initialized) {
+            return;
+        }
+        start_event = g_reprojection.start_event;
+    }
+    start_event.Trigger();
 }
 
 s32 PS4_SYSV_ABI sceHmdReprojectionStartMultilayer(
@@ -254,6 +303,10 @@ s32 PS4_SYSV_ABI sceHmdReprojectionStartMultilayer(
     }
 
     Core::GuestCpu::NoteGuestProgress();
+    {
+        std::scoped_lock lock{g_early_mutex};
+        Early().Arrived(std::chrono::steady_clock::now());
+    }
     FramePace60::pace();
     ReportFrameRate(frame_number);
 

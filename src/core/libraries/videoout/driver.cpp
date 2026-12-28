@@ -393,6 +393,7 @@ void VideoOutDriver::SubmitHmdFrameInternal(VideoOutPort* port, const HmdFrame& 
     // from now on is submitted after them: it may have its pictures back.
     if (frame.release_label != nullptr) {
         *frame.release_label = 0;
+        Libraries::Hmd::OnPicturesReleased();
     }
     std::scoped_lock lock{mutex};
     DisplayGrid::NoteArrival(DisplayGrid::Clock::now(),
