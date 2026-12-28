@@ -410,6 +410,10 @@ void Module::LoadModuleToMemory(u32& max_tls_index) {
                          BattlefrontFlight::WatchViews(base, room) ? "is watched" : "was not found",
                          BattlefrontFlight::WatchButtons(base, room) ? "too" : "were not found");
             }
+            if (const char* turn = std::getenv("SHADPS4_VR_TURN"); turn != nullptr) {
+                BattlefrontFlight::turn_faster =
+                    std::clamp(static_cast<float>(std::atoi(turn)), 100.0f, 300.0f) / 100.0f;
+            }
             if (BattlefrontFlight::hooks.copy != nullptr) {
                 if (BattlefrontFlight::hooks.flight || flat || keyboard) {
                     const bool done = BattlefrontFlight::Install(base, room);
