@@ -274,81 +274,116 @@ constexpr u64 EntityData = 0x28;
 constexpr u64 ScreenBlueprint = 0xa0; // in the data of what shows a screen
 constexpr u64 BlueprintName = 0x10;
 
-/// Which of the title's pages it is: 0 to 2 as our tabs, or -1
+/// Which of the title's pages it is: 0 to 2 as our tabs, 3 the one with their plates, or -1. It is
+/// told by the end of its name.
 inline int PageOf(u64 blueprint) {
-    u64 name;
-    if (!Read(blueprint + BlueprintName, name)) {
+    constexpr std::array<std::string_view, 4> Ends{
+        "options/screens/optionscontrolsscreen_vr", "options/screens/optionsgameplayscreen_vr",
+        "options/screens/optionsvideoscreen_vr", "options/screens/optionsrootscreen_vr"};
+    u64 at;
+    std::array<char, 96> text{};
+    if (!Read(blueprint + BlueprintName, at) || !Read(at, text)) {
         return -1;
     }
-    return Is(name, "XP_VR/UI/Options/Screens/OptionsControlsScreen_VR")   ? 0
-           : Is(name, "XP_VR/UI/Options/Screens/OptionsGameplayScreen_VR") ? 1
-           : Is(name, "XP_VR/UI/Options/Screens/OptionsVideoScreen_VR")    ? 2
-                                                                           : -1;
+    text.back() = 0;
+    for (char& one : text) {
+        one = one >= 'A' && one <= 'Z' ? static_cast<char>(one + 32) : one;
+    }
+    const auto end = std::ranges::find_if(
+        Ends, [&](std::string_view one) { return std::string_view{text.data()}.ends_with(one); });
+    return end != Ends.end() ? static_cast<int>(end - Ends.begin()) : -1;
+}
+
+/// The blueprint that the title itself has there, also while ours is in its place
+inline u64 OwnBlueprint(u64 data) {
+    const auto known = std::ranges::find(changed, data + ScreenBlueprint, &Changed::at);
+    u64 blueprint{};
+    return known != changed.end()                     ? known->was
+           : Read(data + ScreenBlueprint, blueprint) ? blueprint
+                                                      : 0;
 }
 
 /// The title's page for GAMEPLAY
 inline u64 gameplay = 0;
-struct Shown {
-    u64 data;
-    int page;
-};
-inline std::vector<Shown> shown; // what shows our pages, and which
+/// What shows a page that was made as ours. The title keeps a page for the next time.
+inline std::vector<const u8*> ours_there;
 
 // All that shows a screen gets ready once, when a scene is loaded: init(entity)
 constexpr u64 ReadyAt = 0xc79700;
 constexpr std::array<u8, 11> ReadyCode{0x55, 0x48, 0x89, 0xe5, 0x41, 0x57,
                                        0x41, 0x56, 0x41, 0x54, 0x53};
 inline u64 BATTLEFRONT_ABI NoteReady(const u8* entity) {
+    std::scoped_lock lock{guard};
     u64 data;
-    u64 blueprint;
-    if (Read(reinterpret_cast<u64>(entity) + EntityData, data) &&
-        Read(data + ScreenBlueprint, blueprint) && PageOf(blueprint) == 1) {
-        std::scoped_lock lock{guard};
-        gameplay = blueprint;
+    if (Read(reinterpret_cast<u64>(entity) + EntityData, data)) {
+        if (const u64 blueprint = OwnBlueprint(data); PageOf(blueprint) == 1) {
+            gameplay = blueprint;
+            Tell("PC OPTIONS: the title's page for GAMEPLAY", blueprint);
+        }
     }
     return 0;
 }
 
-// Each time a screen is made: make(entity)
-constexpr u64 MakeAt = 0xc79ff0;
-constexpr std::array<u8, 13> MakeCode{0x55, 0x48, 0x89, 0xe5, 0x41, 0x57, 0x41,
+// What shows a screen is told something, among it to open: event(entity, what). It then makes the
+// page, now or a moment later, but only if there is none yet or if it was told that it is out of
+// date (as for another language).
+constexpr u64 OpenAt = 0xc79aa0;
+constexpr std::array<u8, 13> OpenCode{0x55, 0x48, 0x89, 0xe5, 0x41, 0x57, 0x41,
                                       0x56, 0x41, 0x55, 0x41, 0x54, 0x53};
-inline u64 BATTLEFRONT_ABI NoteMake(const u8* entity) {
+constexpr u32 Open = 0x8ba423e4;
+constexpr u64 ScreenThere = 0x68;
+constexpr u64 ScreenOutOfDate = 0x72;
+inline u64 BATTLEFRONT_ABI NoteOpen(u8* entity, const u8* event) {
+    u32 which;
+    std::memcpy(&which, event + 8, sizeof(which));
+    if (which != Open) {
+        return 0;
+    }
     std::scoped_lock lock{guard};
     u64 data;
-    u64 blueprint;
+    u64 there;
     if (!Read(reinterpret_cast<u64>(entity) + EntityData, data) ||
-        !Read(data + ScreenBlueprint, blueprint)) {
+        !Read(reinterpret_cast<u64>(entity) + ScreenThere, there)) {
         return 0;
     }
-    if (inside == 0) {
-        if (PageOf(blueprint) == 1) {
-            gameplay = blueprint;
-        }
-        return 0;
-    }
-    const auto known = std::ranges::find(shown, data, &Shown::data);
-    const int page = known != shown.end() ? known->page : PageOf(blueprint);
+    const u64 blueprint = OwnBlueprint(data);
+    const int page = PageOf(blueprint);
     if (page < 0) {
         return 0;
     }
-    if (known == shown.end()) {
-        shown.push_back({data, page});
+    if (page == 1) {
+        gameplay = blueprint;
     }
-    tab = static_cast<size_t>(page);
-    if (gameplay != 0) {
-        Put(data + ScreenBlueprint, gameplay);
+    const auto known = std::ranges::find(ours_there, entity);
+    const bool was_ours = known != ours_there.end();
+    const bool ours = inside != 0;
+    if (ours && page < 3) {
+        tab = static_cast<size_t>(page);
+        if (gameplay != 0) {
+            Put(data + ScreenBlueprint, gameplay);
+        }
     }
-    char text[64];
-    std::snprintf(text, sizeof(text), "PC OPTIONS: page %d%s", page,
-                  gameplay != 0 ? "" : ", but the page for it was not found");
+    if (ours != was_ours) {
+        entity[ScreenOutOfDate] = there != 0 ? 1 : entity[ScreenOutOfDate];
+        if (ours) {
+            ours_there.push_back(entity);
+        } else {
+            ours_there.erase(known);
+        }
+    }
+    char text[96];
+    std::snprintf(text, sizeof(text), "%s: page %d, %s%s", ours ? "PC OPTIONS" : "SETTINGS", page,
+                  there == 0         ? "new"
+                  : ours != was_ours ? "made again"
+                                     : "kept",
+                  gameplay != 0 ? "" : ", GAMEPLAY is not known");
     Tell(text, data);
     return 0;
 }
 
 // The list of a page looks through its lines: lines(entity)
 constexpr u64 LinesAt = 0x18ccfb0;
-constexpr std::array<u8, 13> LinesCode = MakeCode;
+constexpr std::array<u8, 13> LinesCode = OpenCode;
 constexpr u64 ElementNumber = 0xe0;
 constexpr u64 ListLines = 0x100; // in the data of a list. How many there are is before the first
 constexpr u32 FirstList = 9335408;     // "Camera" of the title: one with Off and On, one to choose
@@ -399,15 +434,20 @@ inline bool MakeLine(size_t which, u64 like) {
         const u64 number = reinterpret_cast<u64>(address);
         std::memcpy(where.data() + at, &number, sizeof(number));
     };
-    // (The title counts who holds one. Nobody is the last with these.)
-    constexpr u32 Held = 0x10000000;
+    // The title counts who holds one, in 16 bits, and frees it after the last. That must never
+    // happen with these: they are not from its memory. After the count are flags, one of which
+    // says that there is an ID before it, which these do not have.
+    constexpr u16 Held = 0x4000;
+    constexpr u8 HasId = 0x01;
     std::ranges::copy(line_like, to.line.begin());
     std::memcpy(to.line.data() + 8, &Held, sizeof(Held));
+    to.line[11] &= static_cast<u8>(~HasId);
     put(to.line, LineName, line.name);
     put(to.line, LineAbout, line.about);
     put(to.line, LineValue, to.value.data());
     std::ranges::copy(value_like, to.value.begin());
     std::memcpy(to.value.data() + 8, &Held, sizeof(Held));
+    to.value[11] &= static_cast<u8>(~HasId);
     put(to.value, ValueName, line.id);
     put(to.value, ValueId, line.id);
     if (line.list) {
@@ -541,7 +581,7 @@ inline u64 BATTLEFRONT_ABI OwnWords(const char* id, char* to) {
 // There is no page of ours for AUDIO: its plate is not shown. A plate is a screen in a screen, and
 // both get ready one after the other: init(plate) and init(what is on it)
 constexpr u64 PlateAt = 0xc75df0;
-constexpr std::array<u8, 13> PlateCode = MakeCode;
+constexpr std::array<u8, 13> PlateCode = OpenCode;
 constexpr u64 OnPlateAt = 0xc784e0;
 constexpr std::array<u8, 7> OnPlateCode{0x55, 0x48, 0x89, 0xe5, 0x41, 0x56, 0x53};
 constexpr u64 OnPlateParent = 0xf8;
@@ -581,7 +621,7 @@ inline u64 BATTLEFRONT_ABI NoteRead(const u8* reader) {
         // A new scene: what was known of the last one may be gone.
         std::scoped_lock lock{guard};
         Leave();
-        shown.clear();
+        ours_there.clear();
     }
     u32 size;
     u8* data;
@@ -597,13 +637,12 @@ inline u64 BATTLEFRONT_ABI NoteRead(const u8* reader) {
 /// knows the title's words by how they begin, and before Install.
 inline bool Install(u8* base, u8* room) {
     using namespace BattlefrontFlight;
-    using Before = u64(BATTLEFRONT_ABI*)(const u8*);
     using After = void(BATTLEFRONT_ABI*)(u8*);
     const auto is = [base](u64 at, const auto& code) {
         return std::memcmp(base + at, code.data(), code.size()) == 0;
     };
     if (hooks.copy == nullptr || !is(ReadAt, ReadCode) || !is(RememberAt, RememberCode) ||
-        !is(ReadyAt, ReadyCode) || !is(MakeAt, MakeCode) || !is(LinesAt, LinesCode) ||
+        !is(ReadyAt, ReadyCode) || !is(OpenAt, OpenCode) || !is(LinesAt, LinesCode) ||
         !is(FindAt, FindCode) || !is(ResetAt, ResetCode) || !is(PlateAt, PlateCode) ||
         !is(OnPlateAt, OnPlateCode) || !is(ButtonPage::WordsAt, ButtonPage::WordsCode)) {
         return false;
@@ -652,7 +691,7 @@ inline bool Install(u8* base, u8* room) {
     };
     before(RememberAt, RememberCode.size(), &NoteChoice);
     before(ReadyAt, ReadyCode.size(), &NoteReady);
-    before(MakeAt, MakeCode.size(), &NoteMake);
+    before(OpenAt, OpenCode.size(), &NoteOpen);
     before(LinesAt, LinesCode.size(), &NoteLines);
     before(FindAt, FindCode.size(), &Find);
     before(ButtonPage::WordsAt, ButtonPage::WordsCode.size(), &OwnWords);
