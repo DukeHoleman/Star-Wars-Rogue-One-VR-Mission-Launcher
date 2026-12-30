@@ -16,6 +16,10 @@ inline std::atomic_bool both_eyes{false};
 /// F9 and F10, in percent
 inline std::atomic_int closer{100};
 
+/// Whether the window fills the monitor now, and what changes that (see sdl_window.cpp). F11 too.
+inline std::atomic_bool fullscreen{false};
+inline void (*choose_fullscreen)(bool wanted){};
+
 /// How far its corners may be from straight ahead, as a tangent: the round edge that the title draws
 /// for the lenses begins at 1.27. In 16:9 that is 95 by 63 degrees.
 constexpr float Corner = 1.26f;

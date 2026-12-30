@@ -7,11 +7,13 @@
 #include "common/assert.h"
 #include "common/logging/log.h"
 #include "common/memory_patcher.h"
+#include "common/path_util.h"
 #include "common/sha1.h"
 #include "common/string_util.h"
 #include "core/aerolib/aerolib.h"
 #include "core/battlefront_flight.h"
 #include "core/battlefront_menu.h"
+#include "core/battlefront_options.h"
 #include "core/cpu_patches.h"
 #include "core/libraries/error_codes.h"
 #include "core/loader/dwarf.h"
@@ -414,22 +416,43 @@ void Module::LoadModuleToMemory(u32& max_tls_index) {
             LOG_INFO(Core, "Battlefront's page of the gamepad's buttons {}",
                      BattlefrontFlight::ButtonPage::Write(base, room) ? "is longer"
                                                                       : "was not found");
+            const bool own_options = BattlefrontMenu::Install(base, room);
             LOG_INFO(Core, "Options of our own in Battlefront's pause menu: {}",
-                     BattlefrontMenu::Install(base, room) ? "ready" : "not in this version");
+                     own_options ? "ready" : "not in this version");
+            if (own_options) {
+                BattlefrontOptions::desktop = flat;
+                const auto user = std::filesystem::absolute(
+                    Common::FS::GetUserPath(Common::FS::PathType::UserDir));
+                BattlefrontOptions::controls_file = user / "flightstick.ini";
+                // Our own launcher says that it has started this, and is beside the user folder.
+                if (const char* ours = std::getenv("SHADPS4_VR_LAUNCHER"); ours != nullptr) {
+                    if (auto file = user.parent_path() / "launcher.ini";
+                        std::filesystem::exists(file)) {
+                        BattlefrontOptions::launcher_file = std::move(file);
+                    }
+                }
+                BattlefrontOptions::Begin();
+            }
             if (const char* hint = std::getenv("SHADPS4_VR_RECENTER_HINT"); hint && hint[0] == '0') {
                 LOG_INFO(Core, "Battlefront's hint to recenter {}",
                          BattlefrontFlight::HideRecenterHint(base) ? "is off" : "was not found");
             }
-            if (const char* moves = std::getenv("SHADPS4_VR_HEAD_MOVES"); !flat && moves != nullptr) {
-                BattlefrontFlight::head_moves =
-                    std::clamp(static_cast<float>(std::atoi(moves)), 0.0f, 100.0f) / 100.0f;
+            if (const char* moves = std::getenv("SHADPS4_VR_HEAD_MOVES");
+                !flat && (moves != nullptr || own_options)) {
+                if (moves != nullptr) {
+                    BattlefrontFlight::head_moves =
+                        std::clamp(static_cast<float>(std::atoi(moves)), 0.0f, 100.0f) / 100.0f;
+                }
                 LOG_INFO(Core, "Battlefront's moving of the head {}, {:.0f} % of it is left",
                          BattlefrontFlight::HoldHead(base, room) ? "is held" : "was not found",
                          BattlefrontFlight::head_moves * 100.0f);
             }
-            if (const char* tips = std::getenv("SHADPS4_VR_HEAD_TIPS"); !flat && tips != nullptr) {
+            if (const char* tips = std::getenv("SHADPS4_VR_HEAD_TIPS");
+                !flat && (tips != nullptr || own_options)) {
                 const float times =
-                    std::clamp(static_cast<float>(std::atoi(tips)), 100.0f, 200.0f) / 100.0f;
+                    tips == nullptr
+                        ? 1.0f
+                        : std::clamp(static_cast<float>(std::atoi(tips)), 100.0f, 200.0f) / 100.0f;
                 BattlefrontFlight::HeadTips(times);
                 LOG_INFO(Core, "Battlefront's view tips {:.2f} times as far up and down: {}", times,
                          BattlefrontFlight::TipHead(base, room) ? "ready" : "not found");

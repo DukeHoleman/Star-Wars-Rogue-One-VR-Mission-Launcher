@@ -128,7 +128,7 @@ inline void Run(Settings settings) {
         if (shared.turn.GamepadUsed()) {
             // What the stick held is let go of, and the engine is the gamepad's.
             energy = -1.0f;
-            SetPlayer(shared.settings, false);
+            SetPlayer(false);
             auto_level.Button(AutoLevel::Source::FlightStick, false, 0.0);
             Send(*(*Common::Singleton<GameControllers>::Instance())[0], AtRest(), shared.sent,
                  false);
@@ -165,7 +165,7 @@ inline void Run(Settings settings) {
                 present = false;
                 std::scoped_lock lock{mutex};
                 energy = -1.0f;
-                SetPlayer(settings, false);
+                SetPlayer(false);
                 auto_level.Button(AutoLevel::Source::FlightStick, false, 0.0);
                 Send(*controller, AtRest(), sent, false);
                 sent = AtRest();
@@ -212,7 +212,7 @@ inline void Run(Settings settings) {
             // (The headset's own controllers take turns with both, see PadSource.)
             const bool plays = turn.StickPlays() && !FirstPadSource().HeadsetPlays();
             energy = plays ? EnergyOf(settings, reading) : -1.0f;
-            SetPlayer(settings, plays);
+            SetPlayer(plays);
         }
         std::this_thread::sleep_for(8ms);
     }
@@ -264,7 +264,7 @@ inline void Start(std::string_view title) {
             settings.roll,
             settings.gamepad_no_dead_zone || settings.roll ||
                 (stick && (settings.no_dead_zone || settings.direct_throttle))};
-        SetPlayer(settings, false);
+        ChooseGamepadExact(settings.gamepad_no_dead_zone);
     }
     keyboard_begins = keyboard_chosen = settings.keyboard && !settings.on;
     if (stick) {

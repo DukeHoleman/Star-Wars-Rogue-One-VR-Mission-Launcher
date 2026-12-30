@@ -44,6 +44,7 @@
 #include "input/input_mouse.h"
 #include "sdl_window.h"
 #include "video_core/renderdoc.h"
+#include "video_core/renderer_vulkan/monitor_view.h"
 
 #ifdef __APPLE__
 #include <SDL3/SDL_metal.h>
@@ -349,6 +350,15 @@ WindowSDL::WindowSDL(s32 width_, s32 height_, Input::GameControllers* controller
     // The window geometry is only final once the fullscreen transition has settled; refresh
     // the cached size so the first swapchain and the splashscreen use the real drawable size.
     SDL_GetWindowSizeInPixels(window, &width, &height);
+    Vulkan::MonitorView::fullscreen = (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) != 0;
+    // (A window belongs to the thread that made it, so that one is asked to do it.)
+    Vulkan::MonitorView::choose_fullscreen = [](bool wanted) {
+        if (Vulkan::MonitorView::fullscreen != wanted) {
+            SDL_Event event{};
+            event.type = SDL_EVENT_TOGGLE_FULLSCREEN;
+            SDL_PushEvent(&event);
+        }
+    };
 
     SDL_InitSubSystem(SDL_INIT_GAMEPAD);
 
@@ -676,6 +686,7 @@ void WindowSDL::ReleaseKeyboard() {
 }
 
 void WindowSDL::OnResize() {
+    Vulkan::MonitorView::fullscreen = (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) != 0;
     SDL_GetWindowSizeInPixels(window, &width, &height);
     ImGui::Core::OnResize();
 }

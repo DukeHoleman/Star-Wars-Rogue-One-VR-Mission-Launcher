@@ -364,11 +364,19 @@ inline Settings ParseSettings(std::istream& in) {
 
 /// Whether the flight stick plays, and not a gamepad.
 inline std::atomic_bool stick_plays{false};
+/// A gamepad's sticks work from the middle.
+inline std::atomic_bool gamepad_exact{false};
 
 /// Each time it may have changed who plays.
-inline void SetPlayer(const Settings& settings, bool stick) {
+inline void SetPlayer(bool stick) {
     stick_plays = stick;
-    dead_zone[2] = settings.gamepad_no_dead_zone && !stick ? GamepadDeadZone : 1.0f;
+    dead_zone[2] = gamepad_exact && !stick ? GamepadDeadZone : 1.0f;
+}
+
+/// The player may change it while he plays, see BattlefrontOptions.
+inline void ChooseGamepadExact(bool exact) {
+    gamepad_exact = exact;
+    SetPlayer(stick_plays);
 }
 
 /// Nothing happens close to the middle, and what is beyond begins at nothing.

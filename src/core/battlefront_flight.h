@@ -1364,7 +1364,7 @@ inline std::string StickDoes(bool right_stick, const char* text) {
 
 /// What BattlefrontMenu wants of an element, by its number: the address of a "yes" or "no", and the
 /// ID of its text. Nothing if it is none of its.
-inline const u8* (*own_shows)(u32 number){};
+inline const u8* (*own_shows)(u32 number, u8* data){};
 inline const char* (*own_text)(u32 number){};
 
 /// Before the title looks whether an element is to be seen. One of those for the D-pad is, at its
@@ -1374,7 +1374,7 @@ inline const u8* BATTLEFRONT_ABI Shows(u8* data) {
     u32 number;
     std::memcpy(&number, data + Number, sizeof(number));
     if (own_shows != nullptr) {
-        if (const u8* own = own_shows(number); own != nullptr) {
+        if (const u8* own = own_shows(number, data); own != nullptr) {
             return own;
         }
     }

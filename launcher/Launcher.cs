@@ -275,14 +275,9 @@ namespace RogueOneVr
 
             Read();
             foreach (FolderRow r in new[] { game, update, dlc, modules }) if (saved.ContainsKey(r.Key)) r.Folder = saved[r.Key];
-            size.Value = Value("resolution");
             window.Value = Value("window");
             wide.Value = "1920x1080";
-            full.On = Value("fullscreen") == "on";
-            wide.Value = Value("resolution_monitor");
-            rate.Value = Value("fps");
-            screenRate.Value = Value("fps_monitor");
-            screen.Index = Value("play_on") == "monitor" ? 1 : 0;
+            ShowSaved();
             player.Box.Text = Player.Name;
             screen.Changed = ShowVr;
             ShowVr();
@@ -467,6 +462,16 @@ namespace RogueOneVr
                 }
             }
             catch (IOException) { }
+        }
+
+        void ShowSaved()
+        {
+            size.Value = Value("resolution");
+            full.On = Value("fullscreen") == "on";
+            wide.Value = Value("resolution_monitor");
+            rate.Value = Value("fps");
+            screenRate.Value = Value("fps_monitor");
+            screen.Index = Value("play_on") == "monitor" ? 1 : 0;
         }
 
         void Write()
@@ -678,6 +683,7 @@ namespace RogueOneVr
                 // The cockpit tips a little further instead when the ship goes up or down.
                 if (InVr && head < 100) how.EnvironmentVariables["SHADPS4_VR_HEAD_TIPS"] = "125";
                 how.EnvironmentVariables["SHADPS4_VR_RECENTER_HINT"] = "0";
+                how.EnvironmentVariables["SHADPS4_VR_LAUNCHER"] = "1";
                 int fast;   // in percent
                 if (int.TryParse(Value("roll_speed"), out fast) && fast > 100) how.EnvironmentVariables["SHADPS4_VR_ROLL_SPEED"] = Math.Min(fast, 125).ToString();
                 p = Process.Start(how);
@@ -698,6 +704,9 @@ namespace RogueOneVr
                 Later(delegate
                 {
                     running = false;
+                    // The game's own menu has the same options, and keeps them in the same file.
+                    Read();
+                    ShowSaved();
                     ShowVr();
                     place.Index = 0;
                     ShowSound();
@@ -780,7 +789,7 @@ namespace RogueOneVr
             }
             else
             {
-                Write();
+                if (!running) Write();   // else the game may have changed it since
                 try { if (Builder.State() != 0 && !running) Player.Name = player.Box.Text; } catch (Exception) { }
             }
         }

@@ -3,6 +3,7 @@
 ## 1.3.2
 
 - 144 and 165 frames a second on the desktop, in the launcher and in the patch file for QtLauncher. That takes a very fast processor and graphics card: if it does not keep up, a steady 120 looks better.
+- **PC OPTIONS** in the pause menu: the launcher's options in the game itself, on pages of their own for controls, gameplay, video and VR. Roll, roll speed, dead zone, head tilt, head movement, the mouse and the window change at once; resolution, frame rate and control delay the next time you start the game. What you choose there is kept for the launcher too.
 
 ## 1.3.1
 

@@ -189,6 +189,11 @@ public:
         settings = wanted;
     }
 
+    Settings Chosen() {
+        std::scoped_lock lock{mutex};
+        return settings;
+    }
+
     void Press(Do what, bool down) {
         std::scoped_lock lock{mutex};
         held[static_cast<size_t>(what)] = down;

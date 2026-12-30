@@ -5,16 +5,18 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cstdio>
 #include <cstring>
-#include <iterator>
 #include <mutex>
 #include <span>
+#include <string>
 #include <string_view>
 #include <vector>
 
 #include "common/types.h"
 #include "core/battlefront_flight.h"
+#include "core/battlefront_options.h"
 
 /// Star Wars Battlefront (CUSA00640, 01.12): options of this emulator in the pause menu of its X-wing
 /// VR mission.
@@ -99,73 +101,87 @@ inline bool AddButton(std::span<u8> data) {
 
 // ---- What is on the pages ---------------------------------------------------------------------
 
-/// A value as the title keeps those of its settings
+/// A value as the title keeps those of its settings: which of a line's choices it is
 struct Value {
     u32 kind{2}; // a whole number
     u32 pad{};
     s64 number{};
     std::array<u64, 4> rest{};
 };
-
-/// One line of a page. Its words are IDs of our own, see Words.
-struct Line {
-    const char* id{};     // the value's name in the title
-    const char* name{};   // an ID, as for the others
-    const char* about{};  // what is said beside the page
-    bool list{};          // several things to choose from, and not Off and On
-};
-enum : size_t { TestSwitch1, TestList1, TestSwitch2, Roll, TestList2, TestSwitch3, TestList3,
-                TestSwitch4, LineCount };
-inline constexpr std::array<Line, LineCount> Lines{{
-    {"PC_TEST_SWITCH_1", "ID_PC_TEST_SWITCH_1", "ID_PC_TEST_ABOUT", false},
-    {"PC_TEST_LIST_1", "ID_PC_TEST_LIST_1", "ID_PC_TEST_ABOUT", true},
-    {"PC_TEST_SWITCH_2", "ID_PC_TEST_SWITCH_2", "ID_PC_TEST_ABOUT", false},
-    {"PC_ROLL", "ID_PC_ROLL", "ID_PC_ROLL_ABOUT", false},
-    {"PC_TEST_LIST_2", "ID_PC_TEST_LIST_2", "ID_PC_TEST_ABOUT", true},
-    {"PC_TEST_SWITCH_3", "ID_PC_TEST_SWITCH_3", "ID_PC_TEST_ABOUT", false},
-    {"PC_TEST_LIST_3", "ID_PC_TEST_LIST_3", "ID_PC_TEST_ABOUT", true},
-    {"PC_TEST_SWITCH_4", "ID_PC_TEST_SWITCH_4", "ID_PC_TEST_ABOUT", false},
-}};
+namespace Options = BattlefrontOptions;
+constexpr size_t LineCount = Options::Count;
+constexpr size_t MostChoices = 8;
 inline std::array<Value, LineCount> values;
+/// What it was when it was last looked at
+inline std::array<s64, LineCount> known_values;
 
-/// Three pages. All are made from the title's page for GAMEPLAY, which has two blocks of lines.
-struct Tab {
-    const char* title;
-    std::array<const char*, 2> headings;
-    std::array<std::array<size_t, 2>, 2> lines; // LineCount: none
+/// The title asks for words by an ID, and for a value by its name. Of those here, "?" is which line
+/// it is, from "a", and "#" which of its choices.
+struct Names {
+    char value[8] = "PC_?";
+    char name[12] = "ID_PC_N?";
+    char about[12] = "ID_PC_A?";
+    char choices[MostChoices][12]{};
 };
-inline constexpr std::array<Tab, 3> Tabs{{
+inline const std::array<Names, LineCount> names = [] {
+    std::array<Names, LineCount> all;
+    for (size_t i = 0; i < all.size(); ++i) {
+        const char which = static_cast<char>('a' + i);
+        all[i].value[3] = all[i].name[7] = all[i].about[7] = which;
+        for (size_t k = 0; k < MostChoices; ++k) {
+            std::memcpy(all[i].choices[k], "ID_PC_C?#", 10);
+            all[i].choices[k][7] = which;
+            all[i].choices[k][8] = static_cast<char>('0' + k);
+        }
+    }
+    return all;
+}();
+
+/// Four pages. All are made from the title's page for GAMEPLAY, which has two blocks of lines. There
+/// is room for five in each.
+struct Block {
+    std::string_view heading;
+    std::array<size_t, 5> lines;
+};
+struct Tab {
+    std::string_view title;
+    std::array<Block, 2> blocks;
+};
+constexpr size_t None = LineCount;
+inline constexpr std::array<Tab, 4> Tabs{{
     {"PC OPTIONS / CONTROLS",
-     {"TEST CONTROLS", "MORE TEST CONTROLS"},
-     {{{TestSwitch1, TestList1}, {TestSwitch2, LineCount}}}},
+     {{{"CONTROLLER", {Options::NoDeadZone, None, None, None, None}},
+       {"MOUSE", {Options::MouseSpeed, Options::MouseReversed, None, None, None}}}}},
     {"PC OPTIONS / GAMEPLAY",
-     {"FLYING", "TEST GAMEPLAY"},
-     {{{Roll, TestList2}, {TestSwitch3, LineCount}}}},
+     {{{"FLYING", {Options::Roll, Options::RollSpeed, Options::ControlDelay, None, None}},
+       {"DESKTOP", {Options::HeadTilt, None, None, None, None}}}}},
     {"PC OPTIONS / VIDEO",
-     {"TEST VIDEO", "MORE TEST VIDEO"},
-     {{{TestList3, LineCount}, {TestSwitch4, LineCount}}}},
+     {{{"START THE GAME", {Options::PlayOn, Options::EyeRate, None, None, None}},
+       {"DESKTOP",
+        {Options::ScreenSize, Options::ScreenRate, Options::Fullscreen, None, None}}}}},
+    {"VR OPTIONS",
+     {{{"HEADSET", {Options::HeadMoves, Options::EyeSize, None, None, None}},
+       {"DESKTOP WINDOW", {Options::BothEyes, Options::HeadsetWindow, None, None, None}}}}},
 }};
+/// Over a block that has nothing to choose from, because another launcher decides it at every start
+constexpr std::string_view Elsewhere = "SET THIS IN YOUR LAUNCHER";
+inline bool Empty(const Block& block) {
+    return std::ranges::none_of(block.lines,
+                                [](size_t one) { return one != None && Options::There(one); });
+}
 
 struct Word {
     std::string_view id;
     std::string_view text;
 };
-inline constexpr std::array<Word, 14> Words{{
+/// On the page with the plates. The last one is the title's for its sound.
+inline constexpr std::array<Word, 6> Plates{{
+    {"ID_M_OPTIONS_CONTROLS_HINT", "Controller and mouse"},
+    {"ID_M_OPTIONS_GAMEPLAY_HINT", "Roll, control delay and head tilt"},
+    {"ID_M_OPTIONS_VIDEO_HINT", "Desktop resolution and frame rate"},
+    {"ID_M_OPTIONS_AUDIO", "VR OPTIONS"},
+    {"ID_M_OPTIONS_AUDIO_HINT", "Head movement, resolution and the desktop window"},
     {ButtonId, "PC OPTIONS"},
-    {"ID_PC_ROLL", "Roll"},
-    {"ID_PC_ROLL_ABOUT", "Roll the X-wing with the left stick, by twisting a flight stick, or with "
-                         "A and D. In VR it can make you feel sick."},
-    {"ID_PC_TEST_SWITCH_1", "Test Switch 1"},
-    {"ID_PC_TEST_SWITCH_2", "Test Switch 2"},
-    {"ID_PC_TEST_SWITCH_3", "Test Switch 3"},
-    {"ID_PC_TEST_SWITCH_4", "Test Switch 4"},
-    {"ID_PC_TEST_LIST_1", "Test List 1"},
-    {"ID_PC_TEST_LIST_2", "Test List 2"},
-    {"ID_PC_TEST_LIST_3", "Test List 3"},
-    {"ID_PC_TEST_ABOUT", "Only a test: this does nothing yet."},
-    {"ID_PC_LOW", "Low"},
-    {"ID_PC_MEDIUM", "Medium"},
-    {"ID_PC_HIGH", "High"},
 }};
 constexpr size_t MostWords = 1023;
 
@@ -218,10 +234,20 @@ inline void Put(u64 at, u64 becomes) {
 
 /// The player may have changed something.
 inline void Take() {
-    const bool roll = values[Roll].number != 0;
-    if (roll != hooks.roll) {
-        hooks.roll = roll;
-        Tell(roll ? "PC OPTIONS: roll is on" : "PC OPTIONS: roll is off");
+    for (size_t i = 0; i < LineCount; ++i) {
+        const s64 number = values[i].number;
+        const Options::Option& option = Options::All[i];
+        if (number == known_values[i] || number < 0 ||
+            number >= static_cast<s64>(option.Count())) {
+            continue;
+        }
+        known_values[i] = number;
+        const auto index = static_cast<size_t>(number);
+        const bool kept = Options::Choose(i, index);
+        const std::string text = "PC OPTIONS: " + std::string{option.key} + " = " +
+                                 std::string{option.choices[index].words} +
+                                 (kept ? "" : ", but it could not be saved");
+        Tell(text.c_str());
     }
 }
 
@@ -244,7 +270,9 @@ inline void Leave() {
 
 inline void Enter() {
     std::scoped_lock lock{guard};
-    values[Roll].number = hooks.roll ? 1 : 0;
+    for (size_t i = 0; i < LineCount; ++i) {
+        values[i].number = known_values[i] = static_cast<s64>(Options::Now(i));
+    }
     inside = 1;
     Tell("PC OPTIONS: opened");
 }
@@ -272,26 +300,43 @@ inline u64 BATTLEFRONT_ABI NoteChoice(const u8* entity, const u8* event) {
 
 constexpr u64 EntityData = 0x28;
 constexpr u64 ScreenBlueprint = 0xa0; // in the data of what shows a screen
-constexpr u64 BlueprintName = 0x10;
 
-/// Which of the title's pages it is: 0 to 2 as our tabs, 3 the one with their plates, or -1. It is
-/// told by the end of its name.
-inline int PageOf(u64 blueprint) {
-    constexpr std::array<std::string_view, 4> Ends{
-        "options/screens/optionscontrolsscreen_vr", "options/screens/optionsgameplayscreen_vr",
-        "options/screens/optionsvideoscreen_vr", "options/screens/optionsrootscreen_vr"};
-    u64 at;
-    std::array<char, 96> text{};
-    if (!Read(blueprint + BlueprintName, at) || !Read(at, text)) {
+/// The file that has what shows the pages (XP_VR/UI/InGame/PF_OptionsScreens_VR). Each is told apart
+/// by a mark: the scale of all is 0.001, and the last bits of it are changed there, before anything
+/// is made of it.
+constexpr std::array<u8, 16> ScreensId{0x76, 0xf2, 0x3e, 0xd1, 0x24, 0x48, 0x36, 0x4b,
+                                       0x93, 0xd3, 0x3b, 0x99, 0xea, 0x15, 0x07, 0x0b};
+constexpr u32 ScreensSize = 6112;
+constexpr u32 Scale = 0x3a83126f;
+/// As our tabs, and last the one with their plates
+constexpr std::array<u32, 5> ScaleOf{2180, 1604, 1796, 1412, 1988};
+constexpr int Root = 4;
+
+inline bool MarkScreens(std::span<u8> data) {
+    if (data.size() != ScreensSize || std::ranges::any_of(ScaleOf, [&](u32 at) {
+            return std::memcmp(data.data() + at, &Scale, sizeof(Scale)) != 0;
+        })) {
+        return false;
+    }
+    for (size_t i = 0; i < ScaleOf.size(); ++i) {
+        const u32 marked = Scale + 1 + static_cast<u32>(i);
+        std::memcpy(data.data() + ScaleOf[i], &marked, sizeof(marked));
+    }
+    return true;
+}
+
+/// Which page it shows, by its data: as in ScaleOf, or -1
+inline int PageOf(u64 data) {
+    std::array<u32, 0x30> there;
+    if (!Read(data + ScreenBlueprint + 8, there)) {
         return -1;
     }
-    text.back() = 0;
-    for (char& one : text) {
-        one = one >= 'A' && one <= 'Z' ? static_cast<char>(one + 32) : one;
+    for (const u32 one : there) {
+        if (one > Scale && one <= Scale + ScaleOf.size()) {
+            return static_cast<int>(one - Scale - 1);
+        }
     }
-    const auto end = std::ranges::find_if(
-        Ends, [&](std::string_view one) { return std::string_view{text.data()}.ends_with(one); });
-    return end != Ends.end() ? static_cast<int>(end - Ends.begin()) : -1;
+    return -1;
 }
 
 /// The blueprint that the title itself has there, also while ours is in its place
@@ -315,11 +360,9 @@ constexpr std::array<u8, 11> ReadyCode{0x55, 0x48, 0x89, 0xe5, 0x41, 0x57,
 inline u64 BATTLEFRONT_ABI NoteReady(const u8* entity) {
     std::scoped_lock lock{guard};
     u64 data;
-    if (Read(reinterpret_cast<u64>(entity) + EntityData, data)) {
-        if (const u64 blueprint = OwnBlueprint(data); PageOf(blueprint) == 1) {
-            gameplay = blueprint;
-            Tell("PC OPTIONS: the title's page for GAMEPLAY", blueprint);
-        }
+    if (Read(reinterpret_cast<u64>(entity) + EntityData, data) && PageOf(data) == 1) {
+        gameplay = OwnBlueprint(data);
+        Tell("PC OPTIONS: the title's page for GAMEPLAY", gameplay);
     }
     return 0;
 }
@@ -346,25 +389,31 @@ inline u64 BATTLEFRONT_ABI NoteOpen(u8* entity, const u8* event) {
         !Read(reinterpret_cast<u64>(entity) + ScreenThere, there)) {
         return 0;
     }
-    const u64 blueprint = OwnBlueprint(data);
-    const int page = PageOf(blueprint);
+    const int page = PageOf(data);
     if (page < 0) {
+        if (inside != 0) {
+            Tell("PC OPTIONS: a page that is not known", data);
+        }
         return 0;
     }
     if (page == 1) {
-        gameplay = blueprint;
+        gameplay = OwnBlueprint(data);
     }
     const auto known = std::ranges::find(ours_there, entity);
     const bool was_ours = known != ours_there.end();
     const bool ours = inside != 0;
-    if (ours && page < 3) {
+    if (ours && page != Root) {
         tab = static_cast<size_t>(page);
         if (gameplay != 0) {
             Put(data + ScreenBlueprint, gameplay);
         }
     }
+    // (Ours are all made of the same page, so none of them is kept.)
+    const bool again = ours != was_ours || (ours && page != Root);
+    if (again && there != 0) {
+        entity[ScreenOutOfDate] = 1;
+    }
     if (ours != was_ours) {
-        entity[ScreenOutOfDate] = there != 0 ? 1 : entity[ScreenOutOfDate];
         if (ours) {
             ours_there.push_back(entity);
         } else {
@@ -374,8 +423,8 @@ inline u64 BATTLEFRONT_ABI NoteOpen(u8* entity, const u8* event) {
     char text[96];
     std::snprintf(text, sizeof(text), "%s: page %d, %s%s", ours ? "PC OPTIONS" : "SETTINGS", page,
                   there == 0         ? "new"
-                  : ours != was_ours ? "made again"
-                                     : "kept",
+                  : again ? "made again"
+                          : "kept",
                   gameplay != 0 ? "" : ", GAMEPLAY is not known");
     Tell(text, data);
     return 0;
@@ -411,18 +460,21 @@ struct alignas(16) Listed {
     u32 count{};
     std::array<T, N> all{};
 };
-inline Listed<Item, 3> items{0, 0, 3, {{{"ID_PC_LOW", 0}, {"ID_PC_MEDIUM", 1}, {"ID_PC_HIGH", 0}}}};
+inline std::array<Listed<Item, MostChoices>, LineCount> items;
 
 struct alignas(16) Made {
     std::array<u8, 0x80> line{};
     std::array<u8, 0x80> value{};
 };
 inline std::array<Made, LineCount> made;
-inline std::array<std::array<Listed<u64, 2>, 2>, 3> lists;
+inline std::array<std::array<Listed<u64, 5>, 2>, Tabs.size()> lists;
+/// The title's line that has several to choose from. Only the first block has one.
+inline u64 like_choice = 0;
 
 /// Makes a line of ours like one of the title's.
 inline bool MakeLine(size_t which, u64 like) {
-    const Line& line = Lines[which];
+    const Options::Option& option = Options::All[which];
+    const Names& own = names[which];
     Made& to = made[which];
     u64 value;
     std::array<u8, LineSize> line_like;
@@ -442,16 +494,21 @@ inline bool MakeLine(size_t which, u64 like) {
     std::ranges::copy(line_like, to.line.begin());
     std::memcpy(to.line.data() + 8, &Held, sizeof(Held));
     to.line[11] &= static_cast<u8>(~HasId);
-    put(to.line, LineName, line.name);
-    put(to.line, LineAbout, line.about);
+    put(to.line, LineName, own.name);
+    put(to.line, LineAbout, own.about);
     put(to.line, LineValue, to.value.data());
     std::ranges::copy(value_like, to.value.begin());
     std::memcpy(to.value.data() + 8, &Held, sizeof(Held));
     to.value[11] &= static_cast<u8>(~HasId);
-    put(to.value, ValueName, line.id);
-    put(to.value, ValueId, line.id);
-    if (line.list) {
-        put(to.value, ValueItems, items.all.data());
+    put(to.value, ValueName, own.value);
+    put(to.value, ValueId, own.value);
+    if (!option.Switch()) {
+        auto& all = items[which];
+        all.count = static_cast<u32>(option.Count());
+        for (size_t i = 0; i < all.count; ++i) {
+            all.all[i] = {own.choices[i], i == option.usual ? u64{1} : u64{0}};
+        }
+        put(to.value, ValueItems, all.all.data());
     }
     return true;
 }
@@ -486,17 +543,21 @@ inline u64 BATTLEFRONT_ABI NoteLines(const u8* entity) {
         Tell("PC OPTIONS: the lines are others than known", own);
         return 0;
     }
+    if (block == 0) {
+        like_choice = like[1];
+    }
     u32 count = 0;
-    for (const size_t which : Tabs[tab].lines[block]) {
-        if (which < LineCount && (block == 0 || !Lines[which].list) &&
-            MakeLine(which, like[Lines[which].list ? 1 : 0])) {
+    for (const size_t which : Tabs[tab].blocks[block].lines) {
+        if (which == None || !Options::There(which)) {
+            continue;
+        }
+        const u64 like_this = Options::All[which].Switch() ? like[0] : like_choice;
+        if (like_this != 0 && MakeLine(which, like_this)) {
             list.all[count++] = reinterpret_cast<u64>(made[which].line.data());
         }
     }
     list.count = count;
-    if (count != 0) {
-        Put(data + ListLines, ours);
-    }
+    Put(data + ListLines, ours);
     char text[64];
     std::snprintf(text, sizeof(text), "PC OPTIONS: page %zu, block %zu: %u lines", tab, block, count);
     Tell(text, data);
@@ -510,13 +571,13 @@ inline u64 BATTLEFRONT_ABI Find(void* settings, const char* name) {
     if (name == nullptr || name[0] != 'P' || name[1] != 'C' || name[2] != '_') {
         return 0;
     }
-    const auto line = std::ranges::find(Lines, std::string_view{name},
-                                        [](const Line& one) { return std::string_view{one.id}; });
-    if (line == Lines.end()) {
+    const size_t which = static_cast<size_t>(name[3] - 'a');
+    if (name[3] < 'a' || which >= LineCount || name[4] != 0) {
         return 0;
     }
+    std::scoped_lock lock{guard};
     Take();
-    return reinterpret_cast<u64>(&values[static_cast<size_t>(line - Lines.begin())]);
+    return reinterpret_cast<u64>(&values[which]);
 }
 
 // "Reset to default" of a page looks up what is usual, and does nothing where there is nothing. The
@@ -550,27 +611,77 @@ inline const char* TextOf(u32 number) {
         return nullptr;
     }
 }
-inline const u8* ShowsOf(u32 number) {
+/// The fourth plate has the title's picture for sound. There is one of an eye beside it.
+inline bool EyeForSpeaker(u64 data) {
+    constexpr u64 IconSize = 0xa4;
+    constexpr u64 IconAt = 0xb0;
+    const std::array<float, 2> size{140.0f, 140.0f};
+    const std::array<float, 2> at{2228.0f, 575.0f};
+    std::array<float, 2> size_there;
+    std::array<float, 2> at_there;
+    if (!Read(data + IconSize, size_there) || !Read(data + IconAt, at_there)) {
+        return false;
+    }
+    if (std::ranges::find(changed, data + IconSize, &Changed::at) != changed.end()) {
+        return true;
+    }
+    if (size_there != size || at_there != at) {
+        return false;
+    }
+    // Which picture is one of the addresses that follow, of its name.
+    static constexpr char Eye[] = "settings_icon_eye_normal";
+    for (u64 i = ElementNumber + 8; i < ElementNumber + 0x80; i += 8) {
+        u64 name;
+        if (Read(data + i, name) && name > 0x10000 && Is(name, "settings_tile_audio")) {
+            Put(data + i, reinterpret_cast<u64>(Eye));
+            Put(data + IconSize, std::bit_cast<u64>(std::array<float, 2>{140.0f, 84.0f}));
+            Put(data + IconAt, std::bit_cast<u64>(std::array<float, 2>{2228.0f, 603.0f}));
+            Tell("PC OPTIONS: an eye for the fourth plate", data + i);
+            return true;
+        }
+    }
+    return false;
+}
+
+inline const u8* ShowsOf(u32 number, u8* data) {
     static constexpr u8 No = 0;
-    return inside != 0 && number == AudioIcon ? &No : nullptr;
+    if (inside == 0 || number != AudioIcon) {
+        return nullptr;
+    }
+    std::scoped_lock lock{guard};
+    return EyeForSpeaker(reinterpret_cast<u64>(data)) ? nullptr : &No;
 }
 
 /// Before the title looks up the words for an ID, for which it has room of 1024 bytes. A "yes" if
 /// they are ours.
 inline u64 BATTLEFRONT_ABI OwnWords(const char* id, char* to) {
-    if (id == nullptr || std::strncmp(id, "ID_PC_", 6) != 0) {
+    if (id == nullptr || id[0] != 'I' || id[1] != 'D' || id[2] != '_') {
         return 0;
     }
     const std::string_view asked{id};
     std::string_view text;
-    if (asked == "ID_PC_TITLE") {
+    if (const auto word = std::ranges::find(Plates, asked, &Word::id);
+        word != Plates.end() && (inside != 0 || asked == ButtonId)) {
+        text = word->text;
+    } else if (!asked.starts_with("ID_PC_")) {
+        return 0;
+    } else if (asked == "ID_PC_TITLE") {
         text = Tabs[tab].title;
     } else if (asked == "ID_PC_HEADING_1" || asked == "ID_PC_HEADING_2") {
-        text = Tabs[tab].headings[asked.back() - '1'];
-    } else if (const auto word = std::ranges::find(Words, asked, &Word::id); word != Words.end()) {
-        text = word->text;
+        const Block& block = Tabs[tab].blocks[asked.back() - '1'];
+        text = Empty(block) ? Elsewhere : block.heading;
     } else {
-        return 0;
+        // One of Names
+        const size_t which = asked.size() >= 8 ? static_cast<size_t>(asked[7] - 'a') : LineCount;
+        if (which >= LineCount) {
+            return 0;
+        }
+        const Options::Option& option = Options::All[which];
+        const size_t choice = asked.size() == 9 ? static_cast<size_t>(asked[8] - '0') : 0;
+        text = asked[6] == 'N'                              ? option.name
+               : asked[6] == 'A'                            ? option.about
+               : asked[6] == 'C' && choice < option.Count() ? option.choices[choice].words
+                                                            : std::string_view{};
     }
     text = text.substr(0, MostWords);
     std::memcpy(to, text.data(), text.size());
@@ -578,43 +689,27 @@ inline u64 BATTLEFRONT_ABI OwnWords(const char* id, char* to) {
     return 1;
 }
 
-// There is no page of ours for AUDIO: its plate is not shown. A plate is a screen in a screen, and
-// both get ready one after the other: init(plate) and init(what is on it)
-constexpr u64 PlateAt = 0xc75df0;
-constexpr std::array<u8, 13> PlateCode = OpenCode;
-constexpr u64 OnPlateAt = 0xc784e0;
-constexpr std::array<u8, 7> OnPlateCode{0x55, 0x48, 0x89, 0xe5, 0x41, 0x56, 0x53};
-constexpr u64 OnPlateParent = 0xf8;
-constexpr u64 EntityShown = 0x4c;
-inline void BATTLEFRONT_ABI NotePlate(u8* entity) {
-    u64 data;
-    if (inside == 0 || !Read(reinterpret_cast<u64>(entity) + EntityData, data)) {
-        return;
-    }
-    // Its name is one of the addresses in its data.
-    std::array<u64, 0x24> there;
-    if (!Read(data + 0x18, there)) {
-        return;
-    }
-    if (std::ranges::any_of(there, [](u64 one) {
-            return one > 0x10000 && one < 0x800000000000 && Is(one, "AudioPlate");
-        })) {
-        entity[EntityShown] = 0;
-    }
-}
-inline void BATTLEFRONT_ABI NoteOnPlate(u8* entity) {
-    u64 parent;
-    if (inside != 0 && Read(reinterpret_cast<u64>(entity) + OnPlateParent, parent) && parent != 0) {
-        NotePlate(reinterpret_cast<u8*>(parent));
-    }
-}
-
 // ---- Putting it into the title ----------------------------------------------------------------
 
 /// Each time the title has read a file of data
 inline u64 BATTLEFRONT_ABI NoteRead(const u8* reader) {
-    if (std::memcmp(reader + ReaderId, PauseMenuId.data(), PauseMenuId.size()) != 0 ||
-        reader[ReaderSwapped] != 0) {
+    const auto is = [reader](const std::array<u8, 16>& id) {
+        return reader[ReaderSwapped] == 0 &&
+               std::memcmp(reader + ReaderId, id.data(), id.size()) == 0;
+    };
+    const bool pause_menu = is(PauseMenuId);
+    if (!pause_menu && !is(ScreensId)) {
+        return 0;
+    }
+    u32 size;
+    u8* data;
+    std::memcpy(&size, reader + ReaderSize, sizeof(size));
+    std::memcpy(&data, reader + ReaderData, sizeof(data));
+    if (!pause_menu) {
+        const bool marked = data != nullptr && MarkScreens({data, size});
+        Tell(marked ? "PC OPTIONS: the settings' pages are marked"
+                    : "The settings' pages are others than known",
+             reinterpret_cast<u64>(data));
         return 0;
     }
     {
@@ -623,10 +718,6 @@ inline u64 BATTLEFRONT_ABI NoteRead(const u8* reader) {
         Leave();
         ours_there.clear();
     }
-    u32 size;
-    u8* data;
-    std::memcpy(&size, reader + ReaderSize, sizeof(size));
-    std::memcpy(&data, reader + ReaderData, sizeof(data));
     const bool added = data != nullptr && AddButton({data, size});
     Tell(added ? "PC OPTIONS is in the pause menu" : "The pause menu is another than known",
          reinterpret_cast<u64>(data));
@@ -637,14 +728,13 @@ inline u64 BATTLEFRONT_ABI NoteRead(const u8* reader) {
 /// knows the title's words by how they begin, and before Install.
 inline bool Install(u8* base, u8* room) {
     using namespace BattlefrontFlight;
-    using After = void(BATTLEFRONT_ABI*)(u8*);
     const auto is = [base](u64 at, const auto& code) {
         return std::memcmp(base + at, code.data(), code.size()) == 0;
     };
     if (hooks.copy == nullptr || !is(ReadAt, ReadCode) || !is(RememberAt, RememberCode) ||
         !is(ReadyAt, ReadyCode) || !is(OpenAt, OpenCode) || !is(LinesAt, LinesCode) ||
-        !is(FindAt, FindCode) || !is(ResetAt, ResetCode) || !is(PlateAt, PlateCode) ||
-        !is(OnPlateAt, OnPlateCode) || !is(ButtonPage::WordsAt, ButtonPage::WordsCode)) {
+        !is(FindAt, FindCode) || !is(ResetAt, ResetCode) ||
+        !is(ButtonPage::WordsAt, ButtonPage::WordsCode)) {
         return false;
     }
     const auto detour = [](u8* from, const u8* to, size_t moved) {
@@ -695,24 +785,6 @@ inline bool Install(u8* base, u8* room) {
     before(LinesAt, LinesCode.size(), &NoteLines);
     before(FindAt, FindCode.size(), &Find);
     before(ButtonPage::WordsAt, ButtonPage::WordsCode.size(), &OwnWords);
-
-    // After one of them has done its work
-    const auto after = [&](u64 at, size_t moved, After function) {
-        const u8* const whole = next();
-        code.Copy(base + at, moved);
-        code.Jump(base + at + moved);
-        const u8* const stub = next();
-        code.Bytes(0x53, 0x48, 0x89, 0xfb); // push rbx; mov rbx, rdi
-        code.Jump(whole);
-        code.at[-5] = 0xe8;                 // call whole
-        code.Bytes(0x48, 0x89, 0xdf);       // mov rdi, rbx
-        code.Bytes(0x48, 0xb8);             // mov rax, function
-        code.Address(reinterpret_cast<u64>(function));
-        code.Bytes(0xff, 0xd0, 0x5b, 0xc3); // call rax; pop rbx; ret
-        detour(base + at, stub, moved);
-    };
-    after(PlateAt, PlateCode.size(), &NotePlate);
-    after(OnPlateAt, OnPlateCode.size(), &NoteOnPlate);
 
     const u8* const reset = next();
     code.Bytes(0x48, 0xb8); // mov rax, &inside
