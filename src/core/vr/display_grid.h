@@ -19,14 +19,14 @@ using Ns = std::chrono::nanoseconds;
 /// Frames are handed over this long before the headset asks for one, and half a period earlier.
 constexpr Ns HandOverLead{3'500'000};
 
-/// SHADPS4_VR_FPS=<60 to 144>: frames that the title may make in a second. On the console it was
+/// SHADPS4_VR_FPS=<60 to 165>: frames that the title may make in a second. On the console it was
 /// 60. (Battlefront's game goes by a clock of its own, 30 times a second, whatever is drawn.) A real
 /// headset has to refresh as often.
 inline int FrameRate() {
     static const int rate = [] {
         const char* value = std::getenv("SHADPS4_VR_FPS");
         const int wanted = value != nullptr ? std::atoi(value) : 60;
-        return wanted >= 60 && wanted <= 144 ? wanted : 60;
+        return wanted >= 60 && wanted <= 165 ? wanted : 60;
     }();
     return rate;
 }

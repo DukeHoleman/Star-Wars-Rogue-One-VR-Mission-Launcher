@@ -251,6 +251,30 @@
         </PatchList>
     </Metadata>
     <Metadata Title="STAR WARS Battlefront"
+              Name="Frame Rate 144"
+              Note="For the desktop, with a monitor of at least 144 Hz. Takes a very fast processor and graphics card. Tick one frame rate only. With none it is 60, as in the original. Needs shadPS4-Rogue_One_VR_Mission.exe 1.3.2 or newer."
+              Author="Battlefront VR"
+              PatchVer="2.0"
+              AppVer="01.12"
+              AppElf="eboot.bin"
+              isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x01536335" Value="0000803f"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="STAR WARS Battlefront"
+              Name="Frame Rate 165"
+              Note="For the desktop, with a monitor of at least 165 Hz. Takes a very fast processor and graphics card. Tick one frame rate only. With none it is 60, as in the original. Needs shadPS4-Rogue_One_VR_Mission.exe 1.3.2 or newer."
+              Author="Battlefront VR"
+              PatchVer="2.0"
+              AppVer="01.12"
+              AppElf="eboot.bin"
+              isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x01536335" Value="0000803f"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="STAR WARS Battlefront"
               Name="Roll"
               Note="Roll the X-wing with the left stick sideways. The ship then no longer levels itself: hold R3 for one second to level it. Rolling in VR can make you feel sick. Needs shadPS4-Rogue_One_VR_Mission.exe 1.3.1 or newer."
               Author="Battlefront VR"

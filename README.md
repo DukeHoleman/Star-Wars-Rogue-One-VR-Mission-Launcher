@@ -11,7 +11,7 @@ Play **Rogue One: X-wing VR Mission**, the PlayStation VR mission of *Star Wars 
 - Makes a small copy with only what the mission needs, about 9 GB instead of more than 40.
 - Opens directly at the VR mission's menu. Leaving the mission closes the game.
 - Eight picture sizes for a headset, up to 2880x3240 for each eye, and 1280x720 to 3840x2160 on the desktop.
-- Up to 90 frames a second in a headset and 120 on the desktop. The original runs at 60.
+- Up to 90 frames a second in a headset and 165 on the desktop. The original runs at 60.
 - Shows whether your headset is found, and which one it is.
 - Plays with a gamepad, a flight stick, or keyboard and mouse, and switches between them while you fly.
 - Optional: roll the X-wing, which the original mission never let you do, and turn faster than it allows. **ORIGINAL**, under **OPTIONS**, makes it play as on the PS4 again.
@@ -117,7 +117,7 @@ While you play in the headset, the monitor shows one ordinary 16:9 picture of wh
 
 ### On the desktop
 
-Choose **DESKTOP** instead of **VR HEADSET** to play without a headset. The game then draws one ordinary 16:9 picture, without the round edges a headset has, and the list offers the usual sizes from 1280x720 to 3840x2160. The two largest are experimental. Tick **FULLSCREEN** to start without a window; F11 switches while you play. The frame rate can be 60, 90 or 120; your monitor has to refresh at least that often to show it all.
+Choose **DESKTOP** instead of **VR HEADSET** to play without a headset. The game then draws one ordinary 16:9 picture, without the round edges a headset has, and the list offers the usual sizes from 1280x720 to 3840x2160. The two largest are experimental. Tick **FULLSCREEN** to start without a window; F11 switches while you play. The frame rate can be 60, 90, 120, 144 or 165; your monitor has to refresh at least that often to show it all.
 
 If a headset is connected, close Mixed Reality Portal, or the software of your headset, before you play on the desktop. It runs beside the game otherwise and takes some of its time.
 
@@ -225,7 +225,7 @@ These apply only to CUSA00640. The launcher always uses these. If you start the 
 | `SHADPS4_VR_HEAD_TIPS` | `100` | With a headset only: how far the cockpit tips around you when you pull up or push down, in percent of the original, 100 to 200. The launcher sets it to 125, unless **HEAD MOVEMENT** is **ORIGINAL** |
 | `SHADPS4_VR_RECENTER_HINT` | `1` | `0`: the game no longer shows its message to hold OPTIONS when your head leaves the middle of the cockpit. The launcher sets that |
 | `SHADPS4_VR_TURN` | `100` | How fast the X-wing can turn and roll, in percent, 100 to 300. The launcher sets it |
-| `SHADPS4_VR_FPS` | `60` | Frames a second, 60 to 120. A headset has to refresh as often. The launcher sets it |
+| `SHADPS4_VR_FPS` | `60` | Frames a second, 60 to 165. A headset has to refresh as often. The launcher sets it |
 | Readbacks | Precise | Used if they are off in the emulator's settings |
 
 ## How the launcher works
@@ -272,7 +272,7 @@ For a new version, replace both files and tick your boxes again.
 | Start at the Mission Menu | Starts right at the VR mission's menu. The game's files stay as they are |
 | VR Resolution | The picture for each eye in a headset, 960x1080 to 2880x3240 |
 | Desktop Resolution | On the monitor, without a headset, 1280x720 to 3840x2160 |
-| Frame Rate 72, 80, 90, 120 | Set the headset or monitor to the same number of Hz |
+| Frame Rate 72, 80, 90, 120, 144, 165 | Set the headset or monitor to the same number of Hz. Above 90 is for the desktop |
 | Roll | See **ROLL** above |
 | Roll Speed 105 to 125 | Rolls 5 to 25 percent faster, with **Roll** ticked too |
 | No Dead Zone | For gamepads |

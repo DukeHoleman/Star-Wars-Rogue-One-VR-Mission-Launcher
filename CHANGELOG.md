@@ -1,5 +1,9 @@
 # What is new
 
+## 1.3.2
+
+- 144 and 165 frames a second on the desktop, in the launcher and in the patch file for QtLauncher. That takes a very fast processor and graphics card: if it does not keep up, a steady 120 looks better.
+
 ## 1.3.1
 
 - **ROLL SPEED** replaces **TURN SPEED**: a slider, from normal to 25 percent faster. It only makes the X-wing roll faster. How it turns when you aim is as in the original again.
