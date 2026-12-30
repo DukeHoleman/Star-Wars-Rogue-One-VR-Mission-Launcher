@@ -4,6 +4,8 @@
 
 - 144 and 165 frames a second on the desktop, in the launcher and in the patch file for QtLauncher. That takes a very fast processor and graphics card: if it does not keep up, a steady 120 looks better.
 - **PC OPTIONS** in the pause menu: the launcher's options in the game itself, on pages of their own for controls, gameplay, video and VR. Almost everything changes at once, also the frame rate and the size of the window on the desktop. The resolution in a headset and the control delay change the next time you start the game. What you choose there is kept for the launcher too.
+- **AIM SPEED**: a slider that lets the X-wing turn up to 25 percent faster to where you aim. Rolling has its own. Also in PC OPTIONS under GAMEPLAY, and as **Aim Speed** 105 to 125 in the patch file for QtLauncher.
+- **ROLL STICK**: choose whether the left or the right thumbstick rolls, in the launcher or in PC OPTIONS under GAMEPLAY. The picture of the controller in the pause menu changes with it.
 - In a headset the frame rate can be **AUTO**: as many frames as your headset shows. New installs start with it.
 
 ## 1.3.1

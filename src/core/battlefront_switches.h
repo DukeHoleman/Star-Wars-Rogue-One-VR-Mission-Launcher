@@ -36,6 +36,8 @@ struct Switches {
     bool head_tilt{};
     /// How fast the X-wing rolls, in percent of what is usual here, or 0
     int roll_speed{};
+    /// And how fast it turns to where the player aims, in percent of the original
+    int aim_speed{};
     /// How late the world is shown, in hundredths of a second, or 0 for the original
     int control_delay{};
     /// In a headset: the ship does not push the head around in the cockpit
@@ -70,6 +72,8 @@ struct Switches {
             frame_rate = std::max(frame_rate, static_cast<int>(number));
         } else if (std::sscanf(name.c_str(), "Roll Speed %u", &number) == 1) {
             roll_speed = std::max(roll_speed, static_cast<int>(std::clamp(number, 100u, 125u)));
+        } else if (std::sscanf(name.c_str(), "Aim Speed %u", &number) == 1) {
+            aim_speed = std::max(aim_speed, static_cast<int>(std::clamp(number, 100u, 125u)));
         } else if (std::sscanf(name.c_str(), "Control Delay 0.%2u", &number) == 1) {
             // (The shortest counts.)
             const int late = static_cast<int>(std::clamp(number, 1u, 10u));
@@ -119,6 +123,9 @@ struct Switches {
         }
         if (roll_speed != 0) {
             add("roll speed " + std::to_string(roll_speed) + " %");
+        }
+        if (aim_speed != 0) {
+            add("aim speed " + std::to_string(aim_speed) + " %");
         }
         if (control_delay != 0) {
             add("control delay of " + std::to_string(control_delay) + " hundredths of a second");

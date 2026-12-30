@@ -24,9 +24,9 @@
 #include "input/keyboard_mouse.h"
 #include "video_core/renderer_vulkan/monitor_view.h"
 
-/// The launcher's options, as they are on the pages of BattlefrontMenu. They are the same ones: what
-/// is chosen here is written where the launcher keeps it. Some take effect at once, the others the
-/// next time the title is started.
+/// The launcher's options, as they are on the pages of BattlefrontMenu. They are the same ones:
+/// what is chosen here is written where the launcher keeps it. Some take effect at once, the others
+/// the next time the title is started.
 namespace Core::BattlefrontOptions {
 namespace MonitorView = Vulkan::MonitorView;
 
@@ -64,7 +64,9 @@ enum : size_t {
     MouseSpeed,
     MouseReversed,
     Roll,
+    RollStick,
     RollSpeed,
+    AimSpeed,
     ControlDelay,
     HeadTilt,
     ScreenRate,
@@ -82,7 +84,8 @@ inline constexpr std::array<Choice, 8> OffOn{{{"Off", "0"}, {"On", "1"}}};
 // (The same as in launcher/Launcher.cs and launcher/Stick.cs.)
 inline constexpr std::array<Option, Count> All{{
     {"No Dead Zone",
-     "The controller's sticks work right from the middle. Turn this off if the ship turns by itself.",
+     "The controller's sticks work right from the middle. Turn this off if the ship turns by "
+     "itself.",
      File::Controls, "gamepad_no_dead_zone", OffOn, 0, true, true},
     {"Mouse Speed",
      "How far the ship turns when you move the mouse.",
@@ -105,6 +108,15 @@ inline constexpr std::array<Option, Count> All{{
      "Roll the X-wing with the left stick, by twisting a flight stick, or with A and D. In VR it "
      "can make you feel sick.",
      File::Controls, "roll", OffOn, 0, true, true},
+    {"Roll Stick",
+     "Which stick of the controller rolls when you move it left and right. The other one aims left "
+     "and right.",
+     File::Controls,
+     "pad_left_x",
+     {{{"Left", "LX+"}, {"Right", "RX+"}}},
+     0,
+     true,
+     false},
     {"Roll Speed",
      "How fast the X-wing rolls when Roll is on. How you aim stays the same.",
      File::Launcher,
@@ -118,8 +130,24 @@ inline constexpr std::array<Option, Count> All{{
      0,
      true,
      true},
+    {"Aim Speed",
+     "How fast the X-wing turns to where you aim. How it rolls stays the same. In a headset, "
+     "turning "
+     "faster can make you feel sick.",
+     File::Launcher,
+     "aim_speed",
+     {{{"Normal", "100"},
+       {"+5%", "105"},
+       {"+10%", "110"},
+       {"+15%", "115"},
+       {"+20%", "120"},
+       {"+25%", "125"}}},
+     0,
+     true,
+     true},
     {"Control Delay",
-     "The original shows the world 0.1 seconds late. If ships jump or stutter, go back a step. Used "
+     "The original shows the world 0.1 seconds late. If ships jump or stutter, go back a step. "
+     "Used "
      "the next time you start the game.",
      File::Launcher,
      "delay",
@@ -136,12 +164,17 @@ inline constexpr std::array<Option, Count> All{{
      "does not keep up, a lower one looks better.",
      File::Launcher,
      "fps_monitor",
-     {{{"60 FPS", ""}, {"90 FPS", "90"}, {"120 FPS", "120"}, {"144 FPS", "144"}, {"165 FPS", "165"}}},
+     {{{"60 FPS", ""},
+       {"90 FPS", "90"},
+       {"120 FPS", "120"},
+       {"144 FPS", "144"},
+       {"165 FPS", "165"}}},
      0,
      true,
      true},
     {"Window Size",
-     "How large the window is when you play on the desktop without fullscreen. One that is too large "
+     "How large the window is when you play on the desktop without fullscreen. One that is too "
+     "large "
      "for your monitor is made to fit. The resolution of the game itself is set in the launcher.",
      File::Launcher,
      "window_size",
@@ -163,7 +196,8 @@ inline constexpr std::array<Option, Count> All{{
      true,
      false},
     {"Head Movement",
-     "The original pushes your head around in the cockpit as the ship turns. Turn this off and your "
+     "The original pushes your head around in the cockpit as the ship turns. Turn this off and "
+     "your "
      "head stays where it is.",
      File::Launcher,
      "head",
@@ -172,7 +206,8 @@ inline constexpr std::array<Option, Count> All{{
      true,
      true},
     {"VR Resolution",
-     "The size of the picture for each eye. 960x1080 is as on the PS4. Used the next time you start "
+     "The size of the picture for each eye. 960x1080 is as on the PS4. Used the next time you "
+     "start "
      "the game.",
      File::Launcher,
      "resolution",
@@ -188,7 +223,8 @@ inline constexpr std::array<Option, Count> All{{
      false,
      true},
     {"Desktop Window Render",
-     "What the window on your desktop shows while you play in the headset: one ordinary picture, or "
+     "What the window on your desktop shows while you play in the headset: one ordinary picture, "
+     "or "
      "both eyes. The same as F8.",
      File::Launcher,
      "vr_window_eyes",
@@ -221,9 +257,9 @@ inline bool desktop{};
 
 /// Whether it does something now: some are for the headset, or for the monitor.
 inline bool Live(size_t which) {
-    return which == HeadMoves || which == BothEyes || which == HeadsetWindow ? !desktop
+    return which == HeadMoves || which == BothEyes || which == HeadsetWindow   ? !desktop
            : which == Fullscreen || which == WindowSize || which == ScreenRate ? desktop
-                                                                             : All[which].now;
+                                                                               : All[which].now;
 }
 
 /// Whether there is something to choose: not if it only counts at the next start and nobody would
@@ -335,6 +371,34 @@ inline size_t Kept(size_t which) {
                                         : IndexOf(which, std::string_view{text}.substr(at, size));
 }
 
+/// Which of the gamepad's stick axes does something for the title: both by SDL's number
+inline size_t AxisFor(u8 does) {
+    const auto& axes = Input::FlightStick::gamepad_axes;
+    for (size_t i = 0; i < axes.size(); ++i) {
+        if ((axes[i] & 3) == does) {
+            return i;
+        }
+    }
+    return does;
+}
+constexpr u8 LeftX = 0;
+constexpr u8 RightX = 2;
+
+/// They only count in the file if all four are there.
+inline bool SaveAxes() {
+    constexpr std::array<std::string_view, 4> keys{"pad_left_x", "pad_left_y", "pad_right_x",
+                                                   "pad_right_y"};
+    constexpr std::array<std::string_view, 4> names{"LX", "LY", "RX", "RY"};
+    bool kept = !controls_file.empty();
+    for (u8 does = 0; kept && does < keys.size(); ++does) {
+        const size_t axis = AxisFor(does);
+        const bool turned =
+            (Input::FlightStick::gamepad_axes[axis] & Input::FlightStick::TurnedAround) != 0;
+        kept = Save(controls_file, keys[does], std::string{names[axis]} + (turned ? "-" : "+"));
+    }
+    return kept;
+}
+
 /// What there is now
 inline size_t Now(size_t which) {
     using namespace BattlefrontFlight;
@@ -350,8 +414,12 @@ inline size_t Now(size_t which) {
         return Input::KeyboardMouse::player.Chosen().reversed ? 1 : 0;
     case Roll:
         return hooks.roll ? 1 : 0;
+    case RollStick:
+        return AxisFor(LeftX) == RightX ? 1 : 0;
     case RollSpeed:
         return Nearest(which, roll_faster * 100.0f);
+    case AimSpeed:
+        return Nearest(which, aim_faster * 100.0f);
     case HeadTilt:
         return DesktopSim01::lean_wanted ? 1 : 0;
     case HeadMoves:
@@ -394,8 +462,21 @@ inline void Apply(size_t which, size_t index) {
     case Roll:
         hooks.roll = index != 0;
         break;
+    case RollStick: {
+        // What the other stick did sideways changes places with it, turned around or not as it was.
+        auto& axes = Input::FlightStick::gamepad_axes;
+        const size_t from = AxisFor(LeftX);
+        const size_t to = index != 0 ? RightX : LeftX;
+        const u8 rolls = axes[from];
+        axes[from] = axes[to].load();
+        axes[to] = rolls;
+        break;
+    }
     case RollSpeed:
         roll_faster = number / 100.0f;
+        break;
+    case AimSpeed:
+        aim_faster = number / 100.0f;
         break;
     case HeadTilt:
         DesktopSim01::lean_wanted = index != 0;
@@ -432,6 +513,9 @@ inline void Apply(size_t which, size_t index) {
 inline bool Choose(size_t which, size_t index) {
     const Option& option = All[which];
     Apply(which, index);
+    if (which == RollStick) {
+        return SaveAxes();
+    }
     return !Keeps(which) || Save(PathOf(option.file), option.key, option.choices[index].saved);
 }
 

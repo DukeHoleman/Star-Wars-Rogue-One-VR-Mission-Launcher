@@ -347,6 +347,66 @@
         </PatchList>
     </Metadata>
     <Metadata Title="STAR WARS Battlefront"
+              Name="Aim Speed 105"
+              Note="Turns 5% faster to where you aim. Rolling stays as it is. Tick one aim speed only. In VR it can make you feel sick. Needs shadPS4-Rogue_One_VR_Mission.exe 1.3.2 or newer."
+              Author="Battlefront VR"
+              PatchVer="2.0"
+              AppVer="01.12"
+              AppElf="eboot.bin"
+              isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x01536335" Value="0000803f"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="STAR WARS Battlefront"
+              Name="Aim Speed 110"
+              Note="Turns 10% faster to where you aim. Rolling stays as it is. Tick one aim speed only. In VR it can make you feel sick. Needs shadPS4-Rogue_One_VR_Mission.exe 1.3.2 or newer."
+              Author="Battlefront VR"
+              PatchVer="2.0"
+              AppVer="01.12"
+              AppElf="eboot.bin"
+              isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x01536335" Value="0000803f"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="STAR WARS Battlefront"
+              Name="Aim Speed 115"
+              Note="Turns 15% faster to where you aim. Rolling stays as it is. Tick one aim speed only. In VR it can make you feel sick. Needs shadPS4-Rogue_One_VR_Mission.exe 1.3.2 or newer."
+              Author="Battlefront VR"
+              PatchVer="2.0"
+              AppVer="01.12"
+              AppElf="eboot.bin"
+              isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x01536335" Value="0000803f"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="STAR WARS Battlefront"
+              Name="Aim Speed 120"
+              Note="Turns 20% faster to where you aim. Rolling stays as it is. Tick one aim speed only. In VR it can make you feel sick. Needs shadPS4-Rogue_One_VR_Mission.exe 1.3.2 or newer."
+              Author="Battlefront VR"
+              PatchVer="2.0"
+              AppVer="01.12"
+              AppElf="eboot.bin"
+              isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x01536335" Value="0000803f"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="STAR WARS Battlefront"
+              Name="Aim Speed 125"
+              Note="Turns 25% faster to where you aim. Rolling stays as it is. Tick one aim speed only. In VR it can make you feel sick. Needs shadPS4-Rogue_One_VR_Mission.exe 1.3.2 or newer."
+              Author="Battlefront VR"
+              PatchVer="2.0"
+              AppVer="01.12"
+              AppElf="eboot.bin"
+              isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x01536335" Value="0000803f"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="STAR WARS Battlefront"
               Name="No Dead Zone"
               Note="A gamepad's sticks work from the middle. The original ignores the first 22%. Untick it if the ship turns by itself. Needs shadPS4-Rogue_One_VR_Mission.exe 1.3.1 or newer."
               Author="Battlefront VR"

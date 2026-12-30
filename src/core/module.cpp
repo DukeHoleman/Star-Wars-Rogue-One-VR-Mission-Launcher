@@ -461,9 +461,13 @@ void Module::LoadModuleToMemory(u32& max_tls_index) {
                 BattlefrontFlight::roll_faster =
                     std::clamp(static_cast<float>(std::atoi(roll)), 100.0f, 300.0f) / 100.0f;
             }
+            if (const char* aim = std::getenv("SHADPS4_VR_AIM_SPEED"); aim != nullptr) {
+                BattlefrontFlight::aim_faster =
+                    std::clamp(static_cast<float>(std::atoi(aim)), 100.0f, 300.0f) / 100.0f;
+            }
             if (BattlefrontFlight::hooks.copy != nullptr) {
                 if (BattlefrontFlight::hooks.flight || flat || keyboard ||
-                    BattlefrontFlight::hooks.may_roll) {
+                    BattlefrontFlight::hooks.may_roll || BattlefrontFlight::aim_faster > 1.0f) {
                     const bool done = BattlefrontFlight::Install(base, room);
                     LOG_INFO(Core, "Battlefront's flight controls {}",
                              done ? "are ready" : "are of an unknown version");

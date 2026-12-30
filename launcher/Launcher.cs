@@ -687,6 +687,7 @@ namespace RogueOneVr
                 how.EnvironmentVariables["SHADPS4_VR_LAUNCHER"] = "1";
                 int fast;   // in percent
                 if (int.TryParse(Value("roll_speed"), out fast) && fast > 100) how.EnvironmentVariables["SHADPS4_VR_ROLL_SPEED"] = Math.Min(fast, 125).ToString();
+                if (int.TryParse(Value("aim_speed"), out fast) && fast > 100) how.EnvironmentVariables["SHADPS4_VR_AIM_SPEED"] = Math.Min(fast, 125).ToString();
                 p = Process.Start(how);
             }
             catch (Exception e)

@@ -21,8 +21,8 @@
 #include "core/battlefront_flight.h"
 #include "core/battlefront_options.h"
 
-/// Star Wars Battlefront (CUSA00640, 01.12): options of this emulator in the pause menu of its X-wing
-/// VR mission.
+/// Star Wars Battlefront (CUSA00640, 01.12): options of this emulator in the pause menu of its
+/// X-wing VR mission.
 ///
 /// The title's menus are all data: what is on them, where, and what happens when it is pressed. Of
 /// the buttons of the pause menu (XP_VR/UI/InGame/InGameMenu/InGameMenuChallengesScreen_VR) one is
@@ -73,7 +73,8 @@ constexpr std::array<Change, 10> Changes{{
     {Events + 30 * Entry + 12, 714915618, ChoseOptions},
     {Events + 31 * Entry + 4, 73, 37},
     {Events + 31 * Entry + 12, 263676844, OpenSettings},
-    // ... but does not ask whether the player is sure. "Settings" tells that it was pressed instead.
+    // ... but does not ask whether the player is sure. "Settings" tells that it was pressed
+    // instead.
     {Events + 32 * Entry, 12, 11},
     {Events + 32 * Entry + 4, 2, 31},
     {Events + 32 * Entry + 12, 3735685596, ChoseSettings},
@@ -140,8 +141,8 @@ inline const std::array<Names, LineCount> names = [] {
     return all;
 }();
 
-/// Four pages. All are made from the title's page for GAMEPLAY, which has two blocks of lines. There
-/// is room for five in each.
+/// Four pages. All are made from the title's page for GAMEPLAY, which has two blocks of lines.
+/// There is room for five in each.
 struct Block {
     std::string_view heading;
     std::array<size_t, 5> lines;
@@ -156,7 +157,9 @@ inline constexpr std::array<Tab, 4> Tabs{{
      {{{"CONTROLLER", {Options::NoDeadZone, None, None, None, None}},
        {"MOUSE", {Options::MouseSpeed, Options::MouseReversed, None, None, None}}}}},
     {"PC OPTIONS / GAMEPLAY",
-     {{{"FLYING", {Options::Roll, Options::RollSpeed, Options::ControlDelay, None, None}},
+     {{{"FLYING",
+        {Options::Roll, Options::RollStick, Options::RollSpeed, Options::AimSpeed,
+         Options::ControlDelay}},
        {"DESKTOP", {Options::HeadTilt, None, None, None, None}}}}},
     {"PC OPTIONS / VIDEO",
      {{{"PICTURE", {Options::ScreenRate, None, None, None, None}},
@@ -179,7 +182,7 @@ struct Word {
 /// On the page with the plates. The last one is the title's for its sound.
 inline constexpr std::array<Word, 6> Plates{{
     {"ID_M_OPTIONS_CONTROLS_HINT", "Controller and mouse"},
-    {"ID_M_OPTIONS_GAMEPLAY_HINT", "Roll, control delay and head tilt"},
+    {"ID_M_OPTIONS_GAMEPLAY_HINT", "Roll, aim speed, control delay and head tilt"},
     {"ID_M_OPTIONS_VIDEO_HINT", "Desktop frame rate and window"},
     {"ID_M_OPTIONS_AUDIO", "VR OPTIONS"},
     {"ID_M_OPTIONS_AUDIO_HINT", "Head movement, resolution and the desktop window"},
@@ -234,16 +237,22 @@ inline void Put(u64 at, u64 becomes) {
     std::memcpy(reinterpret_cast<void*>(at), &becomes, sizeof(becomes));
 }
 
+/// The pause menu's picture of the gamepad says what its sticks do, see ButtonPage. Those words are
+/// only looked up when it is made.
+inline bool picture_is_old = false;
+
 /// The player may have changed something.
 inline void Take() {
     for (size_t i = 0; i < LineCount; ++i) {
         const s64 number = values[i].number;
         const Options::Option& option = Options::All[i];
-        if (number == known_values[i] || number < 0 ||
-            number >= static_cast<s64>(option.Count())) {
+        if (number == known_values[i] || number < 0 || number >= static_cast<s64>(option.Count())) {
             continue;
         }
         known_values[i] = number;
+        if (i == Options::Roll || i == Options::RollStick) {
+            picture_is_old = true;
+        }
         const auto index = static_cast<size_t>(number);
         const bool kept = Options::Choose(i, index);
         const std::string text = "PC OPTIONS: " + std::string{option.key} + " = " +
@@ -324,9 +333,9 @@ constexpr u64 EntityData = 0x28;
 constexpr u64 ScreenBlueprint = 0x10;
 constexpr u64 ScreenMarks = 0xa8;
 
-/// The file that has what shows the pages (XP_VR/UI/InGame/PF_OptionsScreens_VR). Each is told apart
-/// by a mark: the scale of all is 0.001, and the last bits of it are changed there, before anything
-/// is made of it.
+/// The file that has what shows the pages (XP_VR/UI/InGame/PF_OptionsScreens_VR). Each is told
+/// apart by a mark: the scale of all is 0.001, and the last bits of it are changed there, before
+/// anything is made of it.
 constexpr std::array<u8, 16> ScreensId{0x76, 0xf2, 0x3e, 0xd1, 0x24, 0x48, 0x36, 0x4b,
                                        0x93, 0xd3, 0x3b, 0x99, 0xea, 0x15, 0x07, 0x0b};
 constexpr u32 ScreensSize = 6112;
@@ -366,9 +375,9 @@ inline int PageOf(u64 data) {
 inline u64 OwnBlueprint(u64 data) {
     const auto known = std::ranges::find(changed, data + ScreenBlueprint, &Changed::at);
     u64 blueprint{};
-    return known != changed.end()                     ? known->was
+    return known != changed.end()                    ? known->was
            : Read(data + ScreenBlueprint, blueprint) ? blueprint
-                                                      : 0;
+                                                     : 0;
 }
 
 /// The title's page for GAMEPLAY
@@ -380,8 +389,23 @@ inline std::vector<const u8*> ours_there;
 constexpr u64 ReadyAt = 0xc79700;
 constexpr std::array<u8, 11> ReadyCode{0x55, 0x48, 0x89, 0xe5, 0x41, 0x57,
                                        0x41, 0x56, 0x41, 0x54, 0x53};
-inline u64 BATTLEFRONT_ABI NoteReady(const u8* entity) {
+/// What shows that picture (in XP_VR/Levels/Space/Space_VR/VRSafeSpace), by the number of its data
+constexpr u32 PictureNumber = 18753707;
+inline u8* picture = nullptr;
+inline bool IsPicture(const u8* entity) {
+    u64 data;
+    u32 number;
+    return Read(reinterpret_cast<u64>(entity) + EntityData, data) && Read(data + 0xc, number) &&
+           (number & BattlefrontFlight::NumberBits) == PictureNumber;
+}
+
+inline u64 BATTLEFRONT_ABI NoteReady(u8* entity) {
     std::scoped_lock lock{guard};
+    if (IsPicture(entity)) {
+        picture = entity;
+        Tell("PC OPTIONS: what shows the picture of the gamepad", reinterpret_cast<u64>(entity));
+        return 0;
+    }
     u64 data;
     if (Read(reinterpret_cast<u64>(entity) + EntityData, data) && PageOf(data) == 1) {
         gameplay = OwnBlueprint(data);
@@ -399,6 +423,44 @@ constexpr std::array<u8, 13> OpenCode{0x55, 0x48, 0x89, 0xe5, 0x41, 0x57, 0x41,
 constexpr u32 Open = 0x8ba423e4;
 constexpr u64 ScreenThere = 0x68;
 constexpr u64 ScreenOutOfDate = 0x72;
+constexpr u64 ScreenIsOpen = 0x70;
+/// Has the picture of the gamepad made anew if the player changed what it says: as for another
+/// language, it is told that it is out of date and to open once more. On the title's own thread.
+inline void MakePictureAnew() {
+    if (!picture_is_old || picture == nullptr) {
+        return;
+    }
+    u8* const entity = std::exchange(picture, nullptr);
+    if (!IsPicture(entity)) {
+        return; // it is gone
+    }
+    picture = entity;
+    picture_is_old = false;
+    u64 there;
+    std::memcpy(&there, entity + ScreenThere, sizeof(there));
+    if (there == 0) {
+        Tell("PC OPTIONS: the picture of the gamepad is made later");
+        return;
+    }
+    entity[ScreenOutOfDate] = 1;
+    const bool open = entity[ScreenIsOpen] != 0;
+    Tell(open ? "PC OPTIONS: the picture of the gamepad is made anew"
+              : "PC OPTIONS: the picture of the gamepad is made anew when it opens");
+    if (open) {
+        const struct {
+            u64 kind{};
+            u32 what{Open};
+            u32 pad{};
+        } event;
+        // The first of what it can do is to be told something, after what all of them have.
+        const u8* functions;
+        std::memcpy(&functions, entity, sizeof(functions));
+        void(BATTLEFRONT_ABI * tell_it)(u8*, const void*);
+        std::memcpy(&tell_it, functions + 0x20, sizeof(tell_it));
+        tell_it(entity, &event);
+    }
+}
+
 inline u64 BATTLEFRONT_ABI NoteOpen(u8* entity, const u8* event) {
     u32 which;
     std::memcpy(&which, event + 8, sizeof(which));
@@ -422,6 +484,9 @@ inline u64 BATTLEFRONT_ABI NoteOpen(u8* entity, const u8* event) {
     const auto known = std::ranges::find(ours_there, entity);
     const bool was_ours = known != ours_there.end();
     const bool ours = inside != 0;
+    if (page == Root) {
+        MakePictureAnew();
+    }
     if (ours && page != Root) {
         tab = static_cast<size_t>(page);
         if (gameplay != 0) {
@@ -442,9 +507,9 @@ inline u64 BATTLEFRONT_ABI NoteOpen(u8* entity, const u8* event) {
     }
     char text[96];
     std::snprintf(text, sizeof(text), "%s: page %d, %s%s", ours ? "PC OPTIONS" : "SETTINGS", page,
-                  there == 0         ? "new"
-                  : again ? "made again"
-                          : "kept",
+                  there == 0 ? "new"
+                  : again    ? "made again"
+                             : "kept",
                   gameplay != 0 ? "" : ", GAMEPLAY is not known");
     Tell(text, data);
     return 0;
@@ -454,8 +519,8 @@ inline u64 BATTLEFRONT_ABI NoteOpen(u8* entity, const u8* event) {
 constexpr u64 LinesAt = 0x18ccfb0;
 constexpr std::array<u8, 13> LinesCode = OpenCode;
 constexpr u64 ElementNumber = 0xe0;
-constexpr u64 ListLines = 0x100; // in the data of a list. How many there are is before the first
-constexpr u32 FirstList = 9335408;     // "Camera" of the title: one with Off and On, one to choose
+constexpr u64 ListLines = 0x100;   // in the data of a list. How many there are is before the first
+constexpr u32 FirstList = 9335408; // "Camera" of the title: one with Off and On, one to choose
 constexpr u32 SecondList = 1302803184; // "HUD": all with Off and On
 // A line
 constexpr u64 LineSize = 0x38;
@@ -579,7 +644,8 @@ inline u64 BATTLEFRONT_ABI NoteLines(const u8* entity) {
     list.count = count;
     Put(data + ListLines, ours);
     char text[64];
-    std::snprintf(text, sizeof(text), "PC OPTIONS: page %zu, block %zu: %u lines", tab, block, count);
+    std::snprintf(text, sizeof(text), "PC OPTIONS: page %zu, block %zu: %u lines", tab, block,
+                  count);
     Tell(text, data);
     return 0;
 }
@@ -735,6 +801,7 @@ inline u64 BATTLEFRONT_ABI NoteRead(const u8* reader) {
         std::scoped_lock lock{guard};
         Leave();
         ours_there.clear();
+        picture = nullptr;
     }
     const bool added = data != nullptr && AddButton({data, size});
     Tell(added ? "PC OPTIONS is in the pause menu" : "The pause menu is another than known",
@@ -742,8 +809,8 @@ inline u64 BATTLEFRONT_ABI NoteRead(const u8* reader) {
     return 0;
 }
 
-/// "room" is the same as for BattlefrontFlight::Install. To be called after ButtonPage::Write, which
-/// knows the title's words by how they begin, and before Install.
+/// "room" is the same as for BattlefrontFlight::Install. To be called after ButtonPage::Write,
+/// which knows the title's words by how they begin, and before Install.
 inline bool Install(u8* base, u8* room) {
     using namespace BattlefrontFlight;
     const auto is = [base](u64 at, const auto& code) {
@@ -782,10 +849,10 @@ inline bool Install(u8* base, u8* room) {
     // Before one of the title's functions begins. What is not 0 is the answer in its place.
     const auto before = [&](u64 at, size_t moved, auto function) {
         const u8* const stub = next();
-        code.Bytes(0x57, 0x56, 0x52, 0x51);       // push rdi, rsi, rdx, rcx
-        code.Bytes(0x41, 0x50, 0x41, 0x51);       // push r8, r9
-        code.Bytes(0x48, 0x83, 0xec, 0x08);       // sub rsp, 8
-        code.Bytes(0x48, 0xb8);                   // mov rax, function
+        code.Bytes(0x57, 0x56, 0x52, 0x51); // push rdi, rsi, rdx, rcx
+        code.Bytes(0x41, 0x50, 0x41, 0x51); // push r8, r9
+        code.Bytes(0x48, 0x83, 0xec, 0x08); // sub rsp, 8
+        code.Bytes(0x48, 0xb8);             // mov rax, function
         code.Address(reinterpret_cast<u64>(function));
         code.Bytes(0xff, 0xd0);                   // call rax
         code.Bytes(0x48, 0x83, 0xc4, 0x08);       // add rsp, 8

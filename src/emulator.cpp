@@ -391,6 +391,9 @@ static void ApplyTitleDefaults(const std::string& id) {
     if (ticked.roll_speed > 100) {
         set_default("SHADPS4_VR_ROLL_SPEED", std::to_string(ticked.roll_speed).c_str());
     }
+    if (ticked.aim_speed > 100) {
+        set_default("SHADPS4_VR_AIM_SPEED", std::to_string(ticked.aim_speed).c_str());
+    }
     if (ticked.no_head_movement) {
         set_default("SHADPS4_VR_HEAD_MOVES", "0");
         // The cockpit tips a little further instead when the ship goes up or down.
