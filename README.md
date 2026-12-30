@@ -271,6 +271,7 @@ You can also play without this launcher, from [shadPS4 QtLauncher](https://githu
 | No Recenter Message | The message that asks you to hold OPTIONS stays away |
 | Turn Speed 110, 125 | The X-wing turns and rolls up to 10 or 25 percent faster |
 | Control Delay 0.05, 0.03 | The ship answers sooner. The original has 0.1 seconds |
+| Debug Start at the Asteroids | For testing: starts right in the asteroids, past all menus |
 
 Tick **Start at the Mission Menu**, and one picture size, frame rate, turn speed and control delay only. To play as with this project's launcher, also tick **No Head Movement**, **No Recenter Message** and **Control Delay 0.05**. With nothing else ticked the mission plays as on the PS4: in a headset, 960x1080 for each eye, 60 frames a second, no rolling, and the gamepad's dead zone. What is ticked counts from the next start of the game.
 

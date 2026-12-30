@@ -358,4 +358,16 @@
             <Line Type="bytes" Address="0x01536335" Value="0000803f"/>
         </PatchList>
     </Metadata>
+    <Metadata Title="STAR WARS Battlefront"
+              Name="Rogue One VR X-Wing Mission Debug Start at the Asteroids"
+              Note="For testing: starts right in the asteroids, past all menus. Counts instead of Start at the Mission Menu. Needs shadPS4-Rogue_One_VR_Mission.exe, newer than version 1.3."
+              Author="Battlefront VR"
+              PatchVer="2.0"
+              AppVer="01.12"
+              AppElf="eboot.bin"
+              isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x01536335" Value="0000803f"/>
+        </PatchList>
+    </Metadata>
 </Patch>

@@ -28,6 +28,8 @@ struct Switches {
     int frame_rate{};
     /// At the mission's own menu, without a changed file
     bool start_at_mission{};
+    /// For testing: right in the asteroids, past all menus
+    bool start_at_asteroids{};
     bool roll{};
     bool no_dead_zone{};
     bool head_tilt{};
@@ -70,6 +72,9 @@ struct Switches {
             control_delay = control_delay == 0 ? late : std::min(control_delay, late);
         } else if (name == "Start at the Mission Menu") {
             start_at_mission = true;
+        } else if (name == "Debug Start at the Asteroids") {
+            start_at_mission = true;
+            start_at_asteroids = true;
         } else if (name == "Roll") {
             roll = true;
         } else if (name == "No Dead Zone") {
@@ -88,7 +93,7 @@ struct Switches {
         std::string text;
         const auto add = [&](const std::string& one) { text += (text.empty() ? "" : ", ") + one; };
         if (start_at_mission) {
-            add("start at the mission's menu");
+            add(start_at_asteroids ? "start at the asteroids" : "start at the mission's menu");
         }
         if (Desktop()) {
             add("desktop " + std::to_string(desktop_width) + "x" + std::to_string(desktop_height));

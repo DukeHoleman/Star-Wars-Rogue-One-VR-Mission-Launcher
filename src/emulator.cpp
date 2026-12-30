@@ -588,9 +588,11 @@ void Emulator::Run(std::filesystem::path file, std::vector<std::string> args,
                         start_replaced = true;
                     }
                 }
+                const bool asteroids = wanted.start_at_asteroids &&
+                                       Core::BattlefrontStart::AtAsteroids(*settings);
                 delay_replaced = wanted.control_delay != 0 &&
                                  Core::BattlefrontStart::ShowLate(*settings, wanted.control_delay);
-                if (start_replaced || delay_replaced) {
+                if (start_replaced || delay_replaced || asteroids) {
                     mnt->Replace("/app0" + file, *settings);
                     mnt->Replace("/hostapp" + file, *settings);
                 }
@@ -625,7 +627,7 @@ void Emulator::Run(std::filesystem::path file, std::vector<std::string> args,
                  Core::BattlefrontSwitches::ticked.Text());
         if (Core::BattlefrontSwitches::ticked.start_at_mission) {
             LOG_INFO(Loader, "Battlefront's settings {}",
-                     start_replaced ? "are changed in memory to start at the VR mission's menu"
+                     start_replaced ? "are changed in memory to start at the VR mission"
                                     : "are not the original ones of 01.12, and used as they are");
         }
         if (Core::BattlefrontSwitches::ticked.control_delay != 0) {

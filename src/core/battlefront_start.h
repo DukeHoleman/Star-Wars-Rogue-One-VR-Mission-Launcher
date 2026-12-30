@@ -73,6 +73,20 @@ inline std::optional<std::vector<u8>> AtMissionMenu(std::span<const u8> settings
     return done;
 }
 
+/// Settings that start at the mission's menu start in its asteroids instead. The name takes the
+/// same room, so nothing moves. False if they start elsewhere.
+inline bool AtAsteroids(std::vector<u8>& settings) {
+    constexpr std::string_view Menu = "Game.StartPoint FrontEndFlow\r\n"sv;
+    constexpr std::string_view Asteroids = "Game.StartPoint    Asteroids\r\n"sv;
+    static_assert(Menu.size() == Asteroids.size());
+    const auto found = std::search(settings.begin(), settings.end(), Menu.begin(), Menu.end());
+    if (found == settings.end()) {
+        return false;
+    }
+    std::ranges::copy(Asteroids, found);
+    return true;
+}
+
 /// The world is shown this many hundredths of a second late (10 as made): the line for it is
 /// changed, whatever else is in the file. A letter of the note above it makes room for the second
 /// digit, so nothing moves. False if the line is not there as made.
