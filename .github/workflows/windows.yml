@@ -26,7 +26,7 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force out | Out-Null
           Copy-Item build/shadps4.exe out/shadPS4-Rogue_One_VR_Mission.exe
-          Copy-Item LICENSE, README.md, tools/Install-Resolution-Patches.ps1, tools/Install-Resolution-Patches.cmd out
+          Copy-Item LICENSE, README.md, tools/Install-ShadPS4-QtLauncher-Patches.ps1, tools/Install-ShadPS4-QtLauncher-Patches.cmd out
           Copy-Item patches out -Recurse
       - uses: actions/upload-artifact@v7
         with:

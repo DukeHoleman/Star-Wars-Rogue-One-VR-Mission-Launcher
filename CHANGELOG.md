@@ -6,6 +6,7 @@
 - Fixed: from QtLauncher, **Frame Rate** 72, 80, 90 and 120 did nothing, and it stayed at 60.
 - From QtLauncher, only the boxes count for **Roll**, **No Dead Zone** and **Head Tilt**. A `flightstick.ini` copied there kept them on before.
 - `Patch-GameFile-to-Boot-to-VR-Mission` is gone: **Start at the Mission Menu** in the patch file does the same without changing a file of the game.
+- `Install-Resolution-Patches` is called `Install-ShadPS4-QtLauncher-Patches` now: it adds all the boxes, not only the picture sizes.
 - Fixed: in a headset, **TURN SPEED** did nothing with a gamepad or flight stick unless **ROLL** was on too.
 
 ## 1.3

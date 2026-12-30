@@ -255,7 +255,7 @@ Run these in an *x64 Native Tools Command Prompt*. The launcher is built with th
 You can also play without this launcher, from [shadPS4 QtLauncher](https://github.com/shadps4-emu/shadps4-qtlauncher). It still needs the emulator of this project: the official shadPS4 0.21 has neither a picture for a headset nor the desktop mode, and most of the boxes below are switches of this one.
 
 1. In QtLauncher, add `shadPS4-Rogue_One_VR_Mission.exe` as a version and choose it.
-2. While QtLauncher is open, run `Install-Resolution-Patches.cmd`.
+2. While QtLauncher is open, run `Install-ShadPS4-QtLauncher-Patches.cmd`.
 3. Right click Battlefront, choose **Cheats / Patches**, then **Patches**, pick the file, tick what you want and save.
 
 | Patch | |
