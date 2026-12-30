@@ -9,8 +9,8 @@
         <ID>CUSA00640</ID>
     </TitleID>
     <Metadata Title="STAR WARS Battlefront"
-              Name="Rogue One VR X-Wing Mission Start at the Mission Menu"
-              Note="Starts right at the VR mission's menu instead of Battlefront's own, and leaving the mission closes the game. No file of the game is changed. For an unchanged Patch/initfs_Gen4b of update 01.12. Needs shadPS4-Rogue_One_VR_Mission.exe, newer than version 1.2."
+              Name="Start at the Mission Menu"
+              Note="Starts right at the VR mission's menu instead of Battlefront's own, and leaving the mission closes the game. No file of the game is changed. For an unchanged Patch/initfs_Gen4b of update 01.12. Needs shadPS4-Rogue_One_VR_Mission.exe 1.3.1 or newer."
               Author="Battlefront VR"
               PatchVer="2.0"
               AppVer="01.12"
@@ -21,7 +21,7 @@
         </PatchList>
     </Metadata>
     <Metadata Title="STAR WARS Battlefront"
-              Name="Rogue One VR X-Wing Mission Resolution 1 (960x1080)"
+              Name="VR Resolution (960x1080)"
               Note="In a headset, for each eye. Tick one picture size only. As on the PS4."
               Author="Battlefront VR"
               PatchVer="2.0"
@@ -34,7 +34,7 @@
         </PatchList>
     </Metadata>
     <Metadata Title="STAR WARS Battlefront"
-              Name="Rogue One VR X-Wing Mission Resolution 2 (1152x1296)"
+              Name="VR Resolution (1152x1296)"
               Note="In a headset, for each eye. Tick one picture size only."
               Author="Battlefront VR"
               PatchVer="2.0"
@@ -47,7 +47,7 @@
         </PatchList>
     </Metadata>
     <Metadata Title="STAR WARS Battlefront"
-              Name="Rogue One VR X-Wing Mission Resolution 3 (1344x1512)"
+              Name="VR Resolution (1344x1512)"
               Note="In a headset, for each eye. Tick one picture size only. The most the game itself uses."
               Author="Battlefront VR"
               PatchVer="2.0"
@@ -60,7 +60,7 @@
         </PatchList>
     </Metadata>
     <Metadata Title="STAR WARS Battlefront"
-              Name="Rogue One VR X-Wing Mission Resolution 4 (1440x1620)"
+              Name="VR Resolution (1440x1620)"
               Note="In a headset, for each eye. Tick one picture size only. About a Samsung Odyssey+ panel."
               Author="Battlefront VR"
               PatchVer="2.0"
@@ -73,7 +73,7 @@
         </PatchList>
     </Metadata>
     <Metadata Title="STAR WARS Battlefront"
-              Name="Rogue One VR X-Wing Mission Resolution 5 (1632x1836)"
+              Name="VR Resolution (1632x1836)"
               Note="In a headset, for each eye. Tick one picture size only."
               Author="Battlefront VR"
               PatchVer="2.0"
@@ -86,8 +86,8 @@
         </PatchList>
     </Metadata>
     <Metadata Title="STAR WARS Battlefront"
-              Name="Rogue One VR X-Wing Mission Resolution 6 (1920x2160)"
-              Note="In a headset, for each eye. Tick one picture size only. Four times the work of 1."
+              Name="VR Resolution (1920x2160)"
+              Note="In a headset, for each eye. Tick one picture size only. Four times the work of 960x1080."
               Author="Battlefront VR"
               PatchVer="2.0"
               AppVer="01.12"
@@ -99,8 +99,8 @@
         </PatchList>
     </Metadata>
     <Metadata Title="STAR WARS Battlefront"
-              Name="Rogue One VR X-Wing Mission Resolution 7 (2400x2700)"
-              Note="In a headset, for each eye. Tick one picture size only. Six times the work of 1. Needs shadPS4-Rogue_One_VR_Mission.exe, for the memory it takes."
+              Name="VR Resolution (2400x2700)"
+              Note="In a headset, for each eye. Tick one picture size only. Six times the work of 960x1080. Needs shadPS4-Rogue_One_VR_Mission.exe, for the memory it takes."
               Author="Battlefront VR"
               PatchVer="2.0"
               AppVer="01.12"
@@ -112,8 +112,8 @@
         </PatchList>
     </Metadata>
     <Metadata Title="STAR WARS Battlefront"
-              Name="Rogue One VR X-Wing Mission Resolution 8 (2880x3240)"
-              Note="In a headset, for each eye. Tick one picture size only. Experimental. Nine times the work of 1. Needs shadPS4-Rogue_One_VR_Mission.exe, for the memory it takes."
+              Name="VR Resolution (2880x3240)"
+              Note="In a headset, for each eye. Tick one picture size only. Experimental. Nine times the work of 960x1080. Needs shadPS4-Rogue_One_VR_Mission.exe, for the memory it takes."
               Author="Battlefront VR"
               PatchVer="2.0"
               AppVer="01.12"
@@ -125,8 +125,8 @@
         </PatchList>
     </Metadata>
     <Metadata Title="STAR WARS Battlefront"
-              Name="Rogue One VR X-Wing Mission Desktop 1 (1280x720)"
-              Note="On the monitor, without a headset. Tick one picture size only. Needs shadPS4-Rogue_One_VR_Mission.exe, newer than version 1.2."
+              Name="Desktop Resolution (1280x720)"
+              Note="On the monitor, without a headset. Tick one picture size only. Needs shadPS4-Rogue_One_VR_Mission.exe 1.3.1 or newer."
               Author="Battlefront VR"
               PatchVer="2.0"
               AppVer="01.12"
@@ -138,8 +138,8 @@
         </PatchList>
     </Metadata>
     <Metadata Title="STAR WARS Battlefront"
-              Name="Rogue One VR X-Wing Mission Desktop 2 (1600x900)"
-              Note="On the monitor, without a headset. Tick one picture size only. Needs shadPS4-Rogue_One_VR_Mission.exe, newer than version 1.2."
+              Name="Desktop Resolution (1600x900)"
+              Note="On the monitor, without a headset. Tick one picture size only. Needs shadPS4-Rogue_One_VR_Mission.exe 1.3.1 or newer."
               Author="Battlefront VR"
               PatchVer="2.0"
               AppVer="01.12"
@@ -151,8 +151,8 @@
         </PatchList>
     </Metadata>
     <Metadata Title="STAR WARS Battlefront"
-              Name="Rogue One VR X-Wing Mission Desktop 3 (1920x1080)"
-              Note="On the monitor, without a headset. Tick one picture size only. Needs shadPS4-Rogue_One_VR_Mission.exe, newer than version 1.2."
+              Name="Desktop Resolution (1920x1080)"
+              Note="On the monitor, without a headset. Tick one picture size only. Needs shadPS4-Rogue_One_VR_Mission.exe 1.3.1 or newer."
               Author="Battlefront VR"
               PatchVer="2.0"
               AppVer="01.12"
@@ -164,8 +164,8 @@
         </PatchList>
     </Metadata>
     <Metadata Title="STAR WARS Battlefront"
-              Name="Rogue One VR X-Wing Mission Desktop 4 (2560x1440)"
-              Note="On the monitor, without a headset. Tick one picture size only. Needs shadPS4-Rogue_One_VR_Mission.exe, newer than version 1.2."
+              Name="Desktop Resolution (2560x1440)"
+              Note="On the monitor, without a headset. Tick one picture size only. Needs shadPS4-Rogue_One_VR_Mission.exe 1.3.1 or newer."
               Author="Battlefront VR"
               PatchVer="2.0"
               AppVer="01.12"
@@ -177,8 +177,8 @@
         </PatchList>
     </Metadata>
     <Metadata Title="STAR WARS Battlefront"
-              Name="Rogue One VR X-Wing Mission Desktop 5 (3200x1800)"
-              Note="On the monitor, without a headset. Tick one picture size only. Experimental. A lot of work for the graphics card. Needs shadPS4-Rogue_One_VR_Mission.exe, newer than version 1.2."
+              Name="Desktop Resolution (3200x1800)"
+              Note="On the monitor, without a headset. Tick one picture size only. Experimental. A lot of work for the graphics card. Needs shadPS4-Rogue_One_VR_Mission.exe 1.3.1 or newer."
               Author="Battlefront VR"
               PatchVer="2.0"
               AppVer="01.12"
@@ -190,8 +190,8 @@
         </PatchList>
     </Metadata>
     <Metadata Title="STAR WARS Battlefront"
-              Name="Rogue One VR X-Wing Mission Desktop 6 (3840x2160)"
-              Note="On the monitor, without a headset. Tick one picture size only. Experimental. Even more. Needs shadPS4-Rogue_One_VR_Mission.exe, newer than version 1.2."
+              Name="Desktop Resolution (3840x2160)"
+              Note="On the monitor, without a headset. Tick one picture size only. Experimental. Even more work for the graphics card than 3200x1800. Needs shadPS4-Rogue_One_VR_Mission.exe 1.3.1 or newer."
               Author="Battlefront VR"
               PatchVer="2.0"
               AppVer="01.12"
@@ -203,8 +203,8 @@
         </PatchList>
     </Metadata>
     <Metadata Title="STAR WARS Battlefront"
-              Name="Rogue One VR X-Wing Mission Frame Rate 72"
-              Note="For a headset set to 72 Hz. Tick one frame rate only. With none it is 60, as in the original. Needs shadPS4-Rogue_One_VR_Mission.exe, newer than version 1.2."
+              Name="Frame Rate 72"
+              Note="For a headset set to 72 Hz. Tick one frame rate only. With none it is 60, as in the original. Needs shadPS4-Rogue_One_VR_Mission.exe 1.3.1 or newer."
               Author="Battlefront VR"
               PatchVer="2.0"
               AppVer="01.12"
@@ -215,8 +215,8 @@
         </PatchList>
     </Metadata>
     <Metadata Title="STAR WARS Battlefront"
-              Name="Rogue One VR X-Wing Mission Frame Rate 80"
-              Note="For a headset set to 80 Hz. Tick one frame rate only. With none it is 60, as in the original. Needs shadPS4-Rogue_One_VR_Mission.exe, newer than version 1.2."
+              Name="Frame Rate 80"
+              Note="For a headset set to 80 Hz. Tick one frame rate only. With none it is 60, as in the original. Needs shadPS4-Rogue_One_VR_Mission.exe 1.3.1 or newer."
               Author="Battlefront VR"
               PatchVer="2.0"
               AppVer="01.12"
@@ -227,8 +227,8 @@
         </PatchList>
     </Metadata>
     <Metadata Title="STAR WARS Battlefront"
-              Name="Rogue One VR X-Wing Mission Frame Rate 90"
-              Note="For a headset set to 90 Hz, or the desktop. Takes a fast processor. Tick one frame rate only. With none it is 60, as in the original. Needs shadPS4-Rogue_One_VR_Mission.exe, newer than version 1.2."
+              Name="Frame Rate 90"
+              Note="For a headset set to 90 Hz, or the desktop. Takes a fast processor. Tick one frame rate only. With none it is 60, as in the original. Needs shadPS4-Rogue_One_VR_Mission.exe 1.3.1 or newer."
               Author="Battlefront VR"
               PatchVer="2.0"
               AppVer="01.12"
@@ -239,8 +239,8 @@
         </PatchList>
     </Metadata>
     <Metadata Title="STAR WARS Battlefront"
-              Name="Rogue One VR X-Wing Mission Frame Rate 120"
-              Note="For the desktop, with a monitor of at least 120 Hz. Takes a very fast processor. Tick one frame rate only. With none it is 60, as in the original. Needs shadPS4-Rogue_One_VR_Mission.exe, newer than version 1.2."
+              Name="Frame Rate 120"
+              Note="For the desktop, with a monitor of at least 120 Hz. Takes a very fast processor. Tick one frame rate only. With none it is 60, as in the original. Needs shadPS4-Rogue_One_VR_Mission.exe 1.3.1 or newer."
               Author="Battlefront VR"
               PatchVer="2.0"
               AppVer="01.12"
@@ -251,8 +251,8 @@
         </PatchList>
     </Metadata>
     <Metadata Title="STAR WARS Battlefront"
-              Name="Rogue One VR X-Wing Mission Roll"
-              Note="Roll the X-wing with the left stick sideways. The ship then no longer levels itself: hold R3 for one second to level it. Rolling in VR can make you feel sick. Needs shadPS4-Rogue_One_VR_Mission.exe, newer than version 1.2."
+              Name="Roll"
+              Note="Roll the X-wing with the left stick sideways. The ship then no longer levels itself: hold R3 for one second to level it. Rolling in VR can make you feel sick. Needs shadPS4-Rogue_One_VR_Mission.exe 1.3.1 or newer."
               Author="Battlefront VR"
               PatchVer="2.0"
               AppVer="01.12"
@@ -263,8 +263,8 @@
         </PatchList>
     </Metadata>
     <Metadata Title="STAR WARS Battlefront"
-              Name="Rogue One VR X-Wing Mission No Dead Zone"
-              Note="A gamepad's sticks work from the middle. The original ignores the first 22%. Untick it if the ship turns by itself. Needs shadPS4-Rogue_One_VR_Mission.exe, newer than version 1.2."
+              Name="Roll Speed 105"
+              Note="Rolls 5% faster. Aiming stays as it is. Tick Roll as well, and one roll speed only. In VR it can make you feel sick. Needs shadPS4-Rogue_One_VR_Mission.exe 1.3.1 or newer."
               Author="Battlefront VR"
               PatchVer="2.0"
               AppVer="01.12"
@@ -275,8 +275,8 @@
         </PatchList>
     </Metadata>
     <Metadata Title="STAR WARS Battlefront"
-              Name="Rogue One VR X-Wing Mission Head Tilt"
-              Note="For the desktop: your head turns and tips a little to where you steer. Needs shadPS4-Rogue_One_VR_Mission.exe, newer than version 1.2."
+              Name="Roll Speed 110"
+              Note="Rolls 10% faster. Aiming stays as it is. Tick Roll as well, and one roll speed only. In VR it can make you feel sick. Needs shadPS4-Rogue_One_VR_Mission.exe 1.3.1 or newer."
               Author="Battlefront VR"
               PatchVer="2.0"
               AppVer="01.12"
@@ -287,8 +287,8 @@
         </PatchList>
     </Metadata>
     <Metadata Title="STAR WARS Battlefront"
-              Name="Rogue One VR X-Wing Mission No Head Movement"
-              Note="For a headset: the ship no longer pushes your head around in the cockpit, or through its roof. The cockpit tips a little further around you instead when you pull up or push down. Recommended. Needs shadPS4-Rogue_One_VR_Mission.exe, newer than version 1.3."
+              Name="Roll Speed 115"
+              Note="Rolls 15% faster. Aiming stays as it is. Tick Roll as well, and one roll speed only. In VR it can make you feel sick. Needs shadPS4-Rogue_One_VR_Mission.exe 1.3.1 or newer."
               Author="Battlefront VR"
               PatchVer="2.0"
               AppVer="01.12"
@@ -299,8 +299,8 @@
         </PatchList>
     </Metadata>
     <Metadata Title="STAR WARS Battlefront"
-              Name="Rogue One VR X-Wing Mission No Recenter Message"
-              Note="The message that asks you to hold OPTIONS to recenter no longer comes up while you look around. Holding OPTIONS still works. Needs shadPS4-Rogue_One_VR_Mission.exe, newer than version 1.3."
+              Name="Roll Speed 120"
+              Note="Rolls 20% faster. Aiming stays as it is. Tick Roll as well, and one roll speed only. In VR it can make you feel sick. Needs shadPS4-Rogue_One_VR_Mission.exe 1.3.1 or newer."
               Author="Battlefront VR"
               PatchVer="2.0"
               AppVer="01.12"
@@ -311,8 +311,8 @@
         </PatchList>
     </Metadata>
     <Metadata Title="STAR WARS Battlefront"
-              Name="Rogue One VR X-Wing Mission Roll Speed 110"
-              Note="Rolls 10% faster. Aiming stays as it is. Tick Roll as well, and one roll speed only. In VR it can make you feel sick. Needs shadPS4-Rogue_One_VR_Mission.exe, newer than version 1.3."
+              Name="Roll Speed 125"
+              Note="Rolls 25% faster. Aiming stays as it is. Tick Roll as well, and one roll speed only. In VR it can make you feel sick. Needs shadPS4-Rogue_One_VR_Mission.exe 1.3.1 or newer."
               Author="Battlefront VR"
               PatchVer="2.0"
               AppVer="01.12"
@@ -323,8 +323,8 @@
         </PatchList>
     </Metadata>
     <Metadata Title="STAR WARS Battlefront"
-              Name="Rogue One VR X-Wing Mission Roll Speed 125"
-              Note="Rolls 25% faster. Aiming stays as it is. Tick Roll as well, and one roll speed only. In VR it can make you feel sick. Needs shadPS4-Rogue_One_VR_Mission.exe, newer than version 1.3."
+              Name="No Dead Zone"
+              Note="A gamepad's sticks work from the middle. The original ignores the first 22%. Untick it if the ship turns by itself. Needs shadPS4-Rogue_One_VR_Mission.exe 1.3.1 or newer."
               Author="Battlefront VR"
               PatchVer="2.0"
               AppVer="01.12"
@@ -335,8 +335,8 @@
         </PatchList>
     </Metadata>
     <Metadata Title="STAR WARS Battlefront"
-              Name="Rogue One VR X-Wing Mission Control Delay 0.05"
-              Note="The world is shown 0.05 seconds late instead of 0.1, so the ship answers sooner. Tick one control delay only. Recommended. Needs shadPS4-Rogue_One_VR_Mission.exe, newer than version 1.3."
+              Name="Head Tilt"
+              Note="For the desktop: your head turns and tips a little to where you steer. Needs shadPS4-Rogue_One_VR_Mission.exe 1.3.1 or newer."
               Author="Battlefront VR"
               PatchVer="2.0"
               AppVer="01.12"
@@ -347,8 +347,44 @@
         </PatchList>
     </Metadata>
     <Metadata Title="STAR WARS Battlefront"
-              Name="Rogue One VR X-Wing Mission Control Delay 0.03"
-              Note="The world is shown 0.03 seconds late instead of 0.1. Tick one control delay only. If ships jump or stutter, use 0.05. Needs shadPS4-Rogue_One_VR_Mission.exe, newer than version 1.3."
+              Name="No Head Movement"
+              Note="For a headset: the ship no longer pushes your head around in the cockpit, or through its roof. The cockpit tips a little further around you instead when you pull up or push down. Recommended. Needs shadPS4-Rogue_One_VR_Mission.exe 1.3.1 or newer."
+              Author="Battlefront VR"
+              PatchVer="2.0"
+              AppVer="01.12"
+              AppElf="eboot.bin"
+              isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x01536335" Value="0000803f"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="STAR WARS Battlefront"
+              Name="No Recenter Message"
+              Note="The message that asks you to hold OPTIONS to recenter no longer comes up while you look around. Holding OPTIONS still works. Needs shadPS4-Rogue_One_VR_Mission.exe 1.3.1 or newer."
+              Author="Battlefront VR"
+              PatchVer="2.0"
+              AppVer="01.12"
+              AppElf="eboot.bin"
+              isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x01536335" Value="0000803f"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="STAR WARS Battlefront"
+              Name="Control Delay 0.05"
+              Note="The world is shown 0.05 seconds late instead of 0.1, so the ship answers sooner. Tick one control delay only. Recommended. Needs shadPS4-Rogue_One_VR_Mission.exe 1.3.1 or newer."
+              Author="Battlefront VR"
+              PatchVer="2.0"
+              AppVer="01.12"
+              AppElf="eboot.bin"
+              isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x01536335" Value="0000803f"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="STAR WARS Battlefront"
+              Name="Control Delay 0.03"
+              Note="The world is shown 0.03 seconds late instead of 0.1. Tick one control delay only. If ships jump or stutter, use 0.05. Needs shadPS4-Rogue_One_VR_Mission.exe 1.3.1 or newer."
               Author="Battlefront VR"
               PatchVer="2.0"
               AppVer="01.12"

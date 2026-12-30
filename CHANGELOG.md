@@ -3,7 +3,8 @@
 ## 1.3.1
 
 - **ROLL SPEED** replaces **TURN SPEED**: a slider, from normal to 25 percent faster. It only makes the X-wing roll faster. How it turns when you aim is as in the original again.
-- For those who play from shadPS4 QtLauncher: the patch file has the options of 1.3 too. **No Head Movement**, **No Recenter Message**, **Roll Speed** 110 and 125, and **Control Delay** 0.05 and 0.03. It needs the emulator of this version.
+- For those who play from shadPS4 QtLauncher: the patch file has the options of 1.3 too. **No Head Movement**, **No Recenter Message**, **Roll Speed** 105 to 125, and **Control Delay** 0.05 and 0.03. It needs the emulator of this version.
+- The boxes have shorter names, such as **VR Resolution (1920x2160)** and **Desktop Resolution (1920x1080)**. A patch file of an older version still works.
 - Fixed: from QtLauncher, **Frame Rate** 72, 80, 90 and 120 did nothing, and it stayed at 60.
 - From QtLauncher, only the boxes count for **Roll**, **No Dead Zone** and **Head Tilt**. A `flightstick.ini` copied there kept them on before.
 - `Patch-GameFile-to-Boot-to-VR-Mission` is gone: **Start at the Mission Menu** in the patch file does the same without changing a file of the game.

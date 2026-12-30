@@ -14,7 +14,8 @@
 namespace Core::BattlefrontSwitches {
 
 inline constexpr std::string_view FileName = "Rogue One VR X-Wing Mission.xml";
-inline constexpr std::string_view NamesBegin = "Rogue One VR X-Wing Mission ";
+/// How each name in that file began up to version 1.3
+inline constexpr std::string_view NamesBegan = "Rogue One VR X-Wing Mission ";
 
 struct Switches {
     /// The file is there. Then what is not ticked is as in the original.
@@ -45,19 +46,22 @@ struct Switches {
         return desktop_width != 0;
     }
 
-    /// One that is ticked, by its name: "... Desktop 3 (1920x1080)". If there are several of a
+    /// One that is ticked, by its name: "Desktop Resolution (1920x1080)". If there are several of a
     /// kind, the largest counts.
     void Take(std::string_view full_name) {
-        if (!full_name.starts_with(NamesBegin)) {
-            return;
+        if (full_name.starts_with(NamesBegan)) {
+            full_name.remove_prefix(NamesBegan.size());
         }
-        const std::string name{full_name.substr(NamesBegin.size())};
+        const std::string name{full_name};
         unsigned number = 0;
         unsigned width = 0;
         unsigned height = 0;
-        if (std::sscanf(name.c_str(), "Resolution %u (%ux%u)", &number, &width, &height) == 3) {
+        // (With a number up to version 1.3: "Resolution 6 (1920x2160)", "Desktop 3 (1920x1080)".)
+        if (std::sscanf(name.c_str(), "VR Resolution (%ux%u)", &width, &height) == 2 ||
+            std::sscanf(name.c_str(), "Resolution %u (%ux%u)", &number, &width, &height) == 3) {
             eye_scale = std::max(eye_scale, width / 960.0);
-        } else if (std::sscanf(name.c_str(), "Desktop %u (%ux%u)", &number, &width, &height) == 3) {
+        } else if (std::sscanf(name.c_str(), "Desktop Resolution (%ux%u)", &width, &height) == 2 ||
+                   std::sscanf(name.c_str(), "Desktop %u (%ux%u)", &number, &width, &height) == 3) {
             if (width > desktop_width) {
                 desktop_width = width;
                 desktop_height = height;
