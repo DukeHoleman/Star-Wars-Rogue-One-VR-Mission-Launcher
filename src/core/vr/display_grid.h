@@ -103,12 +103,14 @@ inline bool own = false;
 inline Clock::time_point own_start{};
 /// How long after a refresh the title may present, so that its frame is there half way between two
 /// moments at which one is taken. How long it takes to get there is only known by looking.
-inline Ns own_present{PresentAfter()};
+/// (Set in KeepOwnTime, not here: the frame rate may only be asked for once the title is known.)
+inline Ns own_present{};
 
 inline void KeepOwnTime() {
     std::scoped_lock lock{mutex};
     own = true;
     own_start = Clock::now();
+    own_present = PresentAfter();
 }
 
 inline Ns PresentAt() {
