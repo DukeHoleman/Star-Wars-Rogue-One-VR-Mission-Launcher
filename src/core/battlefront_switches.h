@@ -31,6 +31,13 @@ struct Switches {
     bool roll{};
     bool no_dead_zone{};
     bool head_tilt{};
+    /// How fast the X-wing may turn, in percent of the original, or 0
+    int turn_speed{};
+    /// How late the world is shown, in hundredths of a second, or 0 for the original
+    int control_delay{};
+    /// In a headset: the ship does not push the head around in the cockpit
+    bool no_head_movement{};
+    bool no_recenter_message{};
 
     bool Desktop() const {
         return desktop_width != 0;
@@ -55,6 +62,12 @@ struct Switches {
             }
         } else if (std::sscanf(name.c_str(), "Frame Rate %u", &number) == 1) {
             frame_rate = std::max(frame_rate, static_cast<int>(number));
+        } else if (std::sscanf(name.c_str(), "Turn Speed %u", &number) == 1) {
+            turn_speed = std::max(turn_speed, static_cast<int>(std::clamp(number, 100u, 125u)));
+        } else if (std::sscanf(name.c_str(), "Control Delay 0.%2u", &number) == 1) {
+            // (The shortest counts.)
+            const int late = static_cast<int>(std::clamp(number, 1u, 10u));
+            control_delay = control_delay == 0 ? late : std::min(control_delay, late);
         } else if (name == "Start at the Mission Menu") {
             start_at_mission = true;
         } else if (name == "Roll") {
@@ -63,6 +76,10 @@ struct Switches {
             no_dead_zone = true;
         } else if (name == "Head Tilt") {
             head_tilt = true;
+        } else if (name == "No Head Movement") {
+            no_head_movement = true;
+        } else if (name == "No Recenter Message") {
+            no_recenter_message = true;
         }
     }
 
@@ -90,6 +107,18 @@ struct Switches {
         }
         if (head_tilt) {
             add("head tilt");
+        }
+        if (turn_speed != 0) {
+            add("turn speed " + std::to_string(turn_speed) + " %");
+        }
+        if (control_delay != 0) {
+            add("control delay of " + std::to_string(control_delay) + " hundredths of a second");
+        }
+        if (no_head_movement) {
+            add("no head movement");
+        }
+        if (no_recenter_message) {
+            add("no message to recenter");
         }
         return text.empty() ? "nothing" : text;
     }

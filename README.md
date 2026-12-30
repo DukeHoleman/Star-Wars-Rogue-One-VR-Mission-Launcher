@@ -267,8 +267,12 @@ You can also play without this launcher, from [shadPS4 QtLauncher](https://githu
 | Roll | See **ROLL** above |
 | No Dead Zone | For gamepads |
 | Head Tilt | On the desktop, your head turns a little to where you steer |
+| No Head Movement | In a headset, the ship no longer pushes your head around in the cockpit |
+| No Recenter Message | The message that asks you to hold OPTIONS stays away |
+| Turn Speed 110, 125 | The X-wing turns and rolls up to 10 or 25 percent faster |
+| Control Delay 0.05, 0.03 | The ship answers sooner. The original has 0.1 seconds |
 
-Tick **Start at the Mission Menu**, and one picture size only. With nothing else ticked the mission plays as on the PS4: in a headset, 960x1080 for each eye, 60 frames a second, no rolling, and the gamepad's dead zone. What is ticked counts from the next start of the game.
+Tick **Start at the Mission Menu**, and one picture size, frame rate, turn speed and control delay only. To play as with this project's launcher, also tick **No Head Movement**, **No Recenter Message** and **Control Delay 0.05**. With nothing else ticked the mission plays as on the PS4: in a headset, 960x1080 for each eye, 60 frames a second, no rolling, and the gamepad's dead zone. What is ticked counts from the next start of the game.
 
 On the desktop, keyboard and mouse take over when you click in the game. For QtLauncher's **Full Screen** button, press Esc first to free the mouse.
 

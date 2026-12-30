@@ -1650,7 +1650,7 @@ inline bool Install(u8* base, u8* room) {
     detour(energy, room, EnergyMoved);
     detour(dead_zone, second, DeadZoneMoved);
 
-    if (!hooks.roll && !hooks.watch) {
+    if (!hooks.roll && !hooks.watch && turn_faster <= 1.0f) {
         return true;
     }
     if (std::memcmp(base + LevelAt[0], LevelCode[0].data(), LevelCode[0].size()) != 0 ||

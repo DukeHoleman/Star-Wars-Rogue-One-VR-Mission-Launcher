@@ -388,6 +388,17 @@ static void ApplyTitleDefaults(const std::string& id) {
     if (ticked.frame_rate != 0) {
         set_default("SHADPS4_VR_FPS", std::to_string(ticked.frame_rate).c_str());
     }
+    if (ticked.turn_speed > 100) {
+        set_default("SHADPS4_VR_TURN", std::to_string(ticked.turn_speed).c_str());
+    }
+    if (ticked.no_head_movement) {
+        set_default("SHADPS4_VR_HEAD_MOVES", "0");
+        // The cockpit tips a little further instead when the ship goes up or down.
+        set_default("SHADPS4_VR_HEAD_TIPS", "125");
+    }
+    if (ticked.no_recenter_message) {
+        set_default("SHADPS4_VR_RECENTER_HINT", "0");
+    }
     // PSVR is always there: a real headset if OpenXR has one, a simulated one on the window if not.
     set_default("SHADPS4_VR", "1");
     set_default("SHADPS4_VR_DEMO", "0");
@@ -565,14 +576,23 @@ void Emulator::Run(std::filesystem::path file, std::vector<std::string> args,
     EmulatorSettings.Load(id);
     ApplyTitleDefaults(id);
     bool start_replaced = false;
+    bool delay_replaced = false;
     if (id == "CUSA00640") {
-        if (Core::BattlefrontSwitches::ticked.start_at_mission) {
+        const auto& wanted = Core::BattlefrontSwitches::ticked;
+        if (wanted.start_at_mission || wanted.control_delay != 0) {
             const std::string file{Core::BattlefrontStart::SettingsFile};
-            if (const auto settings = mnt->ReadFile("/app0" + file)) {
-                if (const auto changed = Core::BattlefrontStart::AtMissionMenu(*settings)) {
-                    mnt->Replace("/app0" + file, *changed);
-                    mnt->Replace("/hostapp" + file, *changed);
-                    start_replaced = true;
+            if (auto settings = mnt->ReadFile("/app0" + file)) {
+                if (wanted.start_at_mission) {
+                    if (auto changed = Core::BattlefrontStart::AtMissionMenu(*settings)) {
+                        settings = std::move(changed);
+                        start_replaced = true;
+                    }
+                }
+                delay_replaced = wanted.control_delay != 0 &&
+                                 Core::BattlefrontStart::ShowLate(*settings, wanted.control_delay);
+                if (start_replaced || delay_replaced) {
+                    mnt->Replace("/app0" + file, *settings);
+                    mnt->Replace("/hostapp" + file, *settings);
                 }
             }
         }
@@ -607,6 +627,10 @@ void Emulator::Run(std::filesystem::path file, std::vector<std::string> args,
             LOG_INFO(Loader, "Battlefront's settings {}",
                      start_replaced ? "are changed in memory to start at the VR mission's menu"
                                     : "are not the original ones of 01.12, and used as they are");
+        }
+        if (Core::BattlefrontSwitches::ticked.control_delay != 0) {
+            LOG_INFO(Loader, "Battlefront's delay {}",
+                     delay_replaced ? "is changed in memory" : "was not found, and stays as it is");
         }
     }
 

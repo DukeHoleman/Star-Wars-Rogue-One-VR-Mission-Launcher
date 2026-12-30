@@ -286,4 +286,76 @@
             <Line Type="bytes" Address="0x01536335" Value="0000803f"/>
         </PatchList>
     </Metadata>
+    <Metadata Title="STAR WARS Battlefront"
+              Name="Rogue One VR X-Wing Mission No Head Movement"
+              Note="For a headset: the ship no longer pushes your head around in the cockpit, or through its roof. The cockpit tips a little further around you instead when you pull up or push down. Recommended. Needs shadPS4-Rogue_One_VR_Mission.exe, newer than version 1.3."
+              Author="Battlefront VR"
+              PatchVer="2.0"
+              AppVer="01.12"
+              AppElf="eboot.bin"
+              isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x01536335" Value="0000803f"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="STAR WARS Battlefront"
+              Name="Rogue One VR X-Wing Mission No Recenter Message"
+              Note="The message that asks you to hold OPTIONS to recenter no longer comes up while you look around. Holding OPTIONS still works. Needs shadPS4-Rogue_One_VR_Mission.exe, newer than version 1.3."
+              Author="Battlefront VR"
+              PatchVer="2.0"
+              AppVer="01.12"
+              AppElf="eboot.bin"
+              isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x01536335" Value="0000803f"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="STAR WARS Battlefront"
+              Name="Rogue One VR X-Wing Mission Turn Speed 110"
+              Note="The X-wing can turn and roll 10% faster. Tick one turn speed only. With none it is as in the original. In VR it can make you feel sick. Needs shadPS4-Rogue_One_VR_Mission.exe, newer than version 1.3."
+              Author="Battlefront VR"
+              PatchVer="2.0"
+              AppVer="01.12"
+              AppElf="eboot.bin"
+              isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x01536335" Value="0000803f"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="STAR WARS Battlefront"
+              Name="Rogue One VR X-Wing Mission Turn Speed 125"
+              Note="The X-wing can turn and roll 25% faster. Tick one turn speed only. With none it is as in the original. In VR it can make you feel sick. Needs shadPS4-Rogue_One_VR_Mission.exe, newer than version 1.3."
+              Author="Battlefront VR"
+              PatchVer="2.0"
+              AppVer="01.12"
+              AppElf="eboot.bin"
+              isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x01536335" Value="0000803f"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="STAR WARS Battlefront"
+              Name="Rogue One VR X-Wing Mission Control Delay 0.05"
+              Note="The world is shown 0.05 seconds late instead of 0.1, so the ship answers sooner. Tick one control delay only. Recommended. Needs shadPS4-Rogue_One_VR_Mission.exe, newer than version 1.3."
+              Author="Battlefront VR"
+              PatchVer="2.0"
+              AppVer="01.12"
+              AppElf="eboot.bin"
+              isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x01536335" Value="0000803f"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="STAR WARS Battlefront"
+              Name="Rogue One VR X-Wing Mission Control Delay 0.03"
+              Note="The world is shown 0.03 seconds late instead of 0.1. Tick one control delay only. If ships jump or stutter, use 0.05. Needs shadPS4-Rogue_One_VR_Mission.exe, newer than version 1.3."
+              Author="Battlefront VR"
+              PatchVer="2.0"
+              AppVer="01.12"
+              AppElf="eboot.bin"
+              isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x01536335" Value="0000803f"/>
+        </PatchList>
+    </Metadata>
 </Patch>

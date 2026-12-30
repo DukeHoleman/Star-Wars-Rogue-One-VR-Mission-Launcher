@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <optional>
 #include <span>
@@ -70,6 +71,32 @@ inline std::optional<std::vector<u8>> AtMissionMenu(std::span<const u8> settings
         return std::nullopt;
     }
     return done;
+}
+
+/// The world is shown this many hundredths of a second late (10 as made): the line for it is
+/// changed, whatever else is in the file. A letter of the note above it makes room for the second
+/// digit, so nothing moves. False if the line is not there as made.
+inline bool ShowLate(std::vector<u8>& settings, int hundredths) {
+    constexpr std::string_view AsMade =
+        "# Interpolation Networking Fix\r\n\tNetwork.SinglePlayerTimeNudge 0.1\r\n"sv;
+    std::array<char, AsMade.size() + 1> line{};
+    if (hundredths < 0 || hundredths > 99) {
+        return false;
+    }
+    constexpr std::string_view Before =
+        "# Interpolation Networking Fi\r\n\tNetwork.SinglePlayerTimeNudge 0."sv;
+    static_assert(Before.size() + 4 == AsMade.size());
+    auto end = std::ranges::copy(Before, line.begin()).out;
+    *end++ = static_cast<char>('0' + hundredths / 10);
+    *end++ = static_cast<char>('0' + hundredths % 10);
+    *end++ = '\r';
+    *end++ = '\n';
+    const auto found = std::search(settings.begin(), settings.end(), AsMade.begin(), AsMade.end());
+    if (found == settings.end()) {
+        return false;
+    }
+    std::copy_n(line.begin(), AsMade.size(), found);
+    return true;
 }
 
 } // namespace Core::BattlefrontStart

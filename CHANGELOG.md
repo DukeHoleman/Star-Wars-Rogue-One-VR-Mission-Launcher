@@ -1,5 +1,10 @@
 # What is new
 
+## 1.3.1
+
+- For those who play from shadPS4 QtLauncher: the patch file has the options of 1.3 too. **No Head Movement**, **No Recenter Message**, **Turn Speed** 110 and 125, and **Control Delay** 0.05 and 0.03. It needs the emulator of this version.
+- Fixed: in a headset, **TURN SPEED** did nothing with a gamepad or flight stick unless **ROLL** was on too.
+
 ## 1.3
 
 ### New: three more options
