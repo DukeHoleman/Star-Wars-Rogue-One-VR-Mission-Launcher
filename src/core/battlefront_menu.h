@@ -174,7 +174,7 @@ constexpr std::array<size_t, MostLines> Following(size_t first, size_t count) {
     }
     return all;
 }
-enum : size_t { Controller, Gameplay, Video, Headset, Stick, Keyboard, Mouse, TabCount };
+enum : size_t { Controller, Gameplay, Video, Headset, Stick, Keyboard, Mouse, Passing, TabCount };
 inline constexpr std::array<Tab, TabCount> Tabs{{
     {"CONTROLS / CONTROLLER",
      {{{"STICKS", These(Options::PadAimX, Options::PadAimY, Options::PadEnergy, Options::PadRoll,
@@ -198,6 +198,7 @@ inline constexpr std::array<Tab, TabCount> Tabs{{
     {"CONTROLS / MOUSE AND MENU KEYS",
      {{{"MOUSE", These(Options::MouseSpeed, Options::MouseReversed)},
        {"MENU KEYS", Following(Options::KeyLine + 14, 5)}}}},
+    {"CONTROLS", {{{" ", These()}, {" ", These()}}}}, // only for a moment, see NoteOpen
 }};
 static_assert(Options::KeyLine + 19 == LineCount);
 /// Over a block that has nothing to choose from, because another launcher decides it at every start
@@ -241,8 +242,12 @@ constexpr size_t MostWords = 1023;
 /// 1 as long as the player came through "PC OPTIONS". (A byte that code in the title looks at too.)
 alignas(16) inline u8 inside = 0;
 inline size_t tab = Gameplay;
-/// Whether the player is past the plates for CONTROLS
+/// Whether the plates are those for CONTROLS, or the player is past them
 inline bool in_controls = false;
+/// He is on the way there.
+inline bool passing = false;
+/// And was sent on.
+inline bool sent_on = false;
 
 /// What was changed in the title's data meanwhile
 struct Changed {
@@ -388,7 +393,7 @@ inline void Leave() {
     Options::StopBinding();
     waiting = None;
     to_show.fill({-1, -1});
-    in_controls = false;
+    in_controls = passing = false;
     for (const Changed& one : changed) {
         // (Only where it is still ours: another scene may have come.)
         if (u64 now; Read(one.at, now) && now == one.is) {
@@ -424,7 +429,7 @@ inline void Enter() {
         values[i].number = known_values[i] = static_cast<s64>(Options::IsNow(i));
     }
     to_show.fill({-1, -1});
-    in_controls = false;
+    in_controls = passing = false;
     inside = 1;
     Watch();
     Tell("PC OPTIONS: opened");
@@ -463,38 +468,15 @@ constexpr std::array<u8, 16> ScreensId{0x76, 0xf2, 0x3e, 0xd1, 0x24, 0x48, 0x36,
                                        0x93, 0xd3, 0x3b, 0x99, 0xea, 0x15, 0x07, 0x0b};
 constexpr u32 ScreensSize = 6112;
 constexpr u32 Scale = 0x3a83126f;
-/// The title's pages for controls, gameplay, video and sound, the one with their plates, and one
-/// for the keys of a keyboard, which it never shows here.
-constexpr std::array<u32, 6> ScaleOf{2180, 1604, 1796, 1412, 1988, 2372};
+/// The title's pages for controls, gameplay, video and sound, and the one with their plates
+constexpr std::array<u32, 5> ScaleOf{2180, 1604, 1796, 1412, 1988};
 constexpr int Root = 4;
-/// In place of the page for the controls ours has plates again, which open the others from there.
-/// That takes four entries in the list of what happens after what. All were for the page with the
-/// keys, and nothing here opens that.
-struct Link {
-    u32 at;
-    std::array<u32, 4> was; // from, to, which, which there
-    std::array<u32, 4> becomes;
-};
-constexpr u32 OpenPage = 3199947617;
-constexpr std::array<Link, 4> Links{{
-    {5232, {13, 2, 2612212499, OpenPage}, {13, 2, 327109994, OpenPage}},
-    {5132, {2, 21, 2876050367, 4222101422}, {13, 5, 548794932, OpenPage}},
-    {5152, {2, 7, 2876050366, 2741559673}, {13, 6, 3742108143, OpenPage}},
-    {5172, {2, 16, 2876050366, 668205626}, {13, 4, 3771043816, OpenPage}},
-}};
 
 inline bool MarkScreens(std::span<u8> data) {
-    if (data.size() != ScreensSize ||
-        std::ranges::any_of(
-            ScaleOf,
-            [&](u32 at) { return std::memcmp(data.data() + at, &Scale, sizeof(Scale)) != 0; }) ||
-        std::ranges::any_of(Links, [&](const Link& link) {
-            return std::memcmp(data.data() + link.at, &link.was, sizeof(link.was)) != 0;
+    if (data.size() != ScreensSize || std::ranges::any_of(ScaleOf, [&](u32 at) {
+            return std::memcmp(data.data() + at, &Scale, sizeof(Scale)) != 0;
         })) {
         return false;
-    }
-    for (const Link& link : Links) {
-        std::memcpy(data.data() + link.at, &link.becomes, sizeof(link.becomes));
     }
     for (size_t i = 0; i < ScaleOf.size(); ++i) {
         const u32 marked = Scale + 1 + static_cast<u32>(i);
@@ -504,9 +486,9 @@ inline bool MarkScreens(std::span<u8> data) {
 }
 
 /// Which of our tabs a page shows, from the plates for all and from those for CONTROLS
-constexpr std::array<std::array<size_t, 6>, 2> TabOf{{
-    {Controller, Gameplay, Video, Headset, Gameplay, Controller},
-    {Controller, Stick, Keyboard, Mouse, Gameplay, Controller},
+constexpr std::array<std::array<size_t, 4>, 2> TabOf{{
+    {Passing, Gameplay, Video, Headset},
+    {Controller, Stick, Keyboard, Mouse},
 }};
 
 /// Which page it shows, by its data: as in ScaleOf, or -1
@@ -532,24 +514,8 @@ inline u64 OwnBlueprint(u64 data) {
                                                      : 0;
 }
 
-/// The title's page for GAMEPLAY, and the one with the plates
+/// The title's page for GAMEPLAY
 inline u64 gameplay = 0;
-inline u64 plates = 0;
-/// The plates are on a wider screen than the other pages.
-constexpr u64 ScreenSurface = 0xa0;
-inline u64 plates_surface = 0;
-inline u64 page_surface = 0;
-inline void Learn(u64 data, int page) {
-    u64 surface{};
-    Read(data + ScreenSurface, surface);
-    if (page == 1) {
-        gameplay = OwnBlueprint(data);
-        page_surface = surface;
-    } else if (page == Root) {
-        plates = OwnBlueprint(data);
-        plates_surface = surface;
-    }
-}
 /// What shows a page that was made as ours. The title keeps a page for the next time.
 inline std::vector<const u8*> ours_there;
 
@@ -560,13 +526,9 @@ constexpr std::array<u8, 11> ReadyCode{0x55, 0x48, 0x89, 0xe5, 0x41, 0x57,
 inline u64 BATTLEFRONT_ABI NoteReady(const u8* entity) {
     std::scoped_lock lock{guard};
     u64 data;
-    if (Read(reinterpret_cast<u64>(entity) + EntityData, data)) {
-        if (const int page = PageOf(data); page == 1 || page == Root) {
-            Learn(data, page);
-            Tell(page == 1 ? "PC OPTIONS: the title's page for GAMEPLAY"
-                           : "PC OPTIONS: the title's page with the plates",
-                 page == 1 ? gameplay : plates);
-        }
+    if (Read(reinterpret_cast<u64>(entity) + EntityData, data) && PageOf(data) == 1) {
+        gameplay = OwnBlueprint(data);
+        Tell("PC OPTIONS: the title's page for GAMEPLAY", gameplay);
     }
     return 0;
 }
@@ -578,16 +540,34 @@ constexpr u64 OpenAt = 0xc79aa0;
 constexpr std::array<u8, 13> OpenCode{0x55, 0x48, 0x89, 0xe5, 0x41, 0x57, 0x41,
                                       0x56, 0x41, 0x55, 0x41, 0x54, 0x53};
 constexpr u32 Open = 0x8ba423e4;
+/// It is all there to be seen now.
+constexpr u32 Opened = 1643278012;
+/// What the page tells when the player goes back
+constexpr u32 GoesBack = 2088806350;
+constexpr u64 TellOthersAt = 0xaacf90; // tell(entity, all, data, what)
+constexpr std::array<u8, 9> TellOthersCode{0x55, 0x48, 0x89, 0xe5, 0x53, 0x48, 0x83, 0xec, 0x18};
+inline void(BATTLEFRONT_ABI* tell_others)(u8* entity, void* all, u64 data, u32 what){};
 constexpr u64 ScreenThere = 0x68;
 constexpr u64 ScreenOutOfDate = 0x72;
 inline u64 BATTLEFRONT_ABI NoteOpen(u8* entity, const u8* event) {
     u32 which;
     std::memcpy(&which, event + 8, sizeof(which));
+    u64 data;
+    if (which == Opened && inside != 0 && passing && !sent_on &&
+        Read(reinterpret_cast<u64>(entity) + EntityData, data) && PageOf(data) == 0) {
+        // Only the title's own plates are on a screen that is wide enough. So CONTROLS leads to an
+        // empty page and right back to them, and there they are those for CONTROLS.
+        sent_on = true;
+        void* all;
+        std::memcpy(&all, entity + 0x20, sizeof(all));
+        Tell("PC OPTIONS: to the plates for CONTROLS");
+        tell_others(entity, all, data, GoesBack);
+        return 1;
+    }
     if (which != Open) {
         return 0;
     }
     std::scoped_lock lock{guard};
-    u64 data;
     u64 there;
     if (!Read(reinterpret_cast<u64>(entity) + EntityData, data) ||
         !Read(reinterpret_cast<u64>(entity) + ScreenThere, there)) {
@@ -597,30 +577,29 @@ inline u64 BATTLEFRONT_ABI NoteOpen(u8* entity, const u8* event) {
     if (page < 0) {
         return 0;
     }
-    Learn(data, page);
+    if (page == 1) {
+        gameplay = OwnBlueprint(data);
+    }
     const auto known = std::ranges::find(ours_there, entity);
     const bool was_ours = known != ours_there.end();
     const bool ours = inside != 0;
-    const bool nested = page == 0 && plates != 0 && plates_surface != 0 && page_surface != 0;
+    bool other_plates = false;
     if (ours) {
         StopWaiting();
-        in_controls = page == 5 || (page == Root ? false : nested || in_controls);
-        if (nested) {
-            Put(data + ScreenBlueprint, plates);
-        } else if (page != Root) {
+        if (page == Root) {
+            other_plates = passing;
+            in_controls = in_controls || std::exchange(passing, false);
+        } else {
             tab = TabOf[in_controls ? 1 : 0][static_cast<size_t>(page)];
+            passing = tab == Passing;
+            sent_on = false;
             if (gameplay != 0) {
                 Put(data + ScreenBlueprint, gameplay);
             }
         }
     }
-    if (nested) {
-        // (Not through Put: when it closes, the title still asks for what it was opened with.)
-        const u64 surface = ours ? plates_surface : page_surface;
-        std::memcpy(reinterpret_cast<void*>(data + ScreenSurface), &surface, sizeof(surface));
-    }
     // (Ours are all made of the same page, so none of them is kept.)
-    const bool again = ours != was_ours || (ours && page != Root);
+    const bool again = ours != was_ours || (ours && page != Root) || other_plates;
     if (again && there != 0) {
         entity[ScreenOutOfDate] = 1;
     }
@@ -1019,7 +998,7 @@ inline u64 BATTLEFRONT_ABI OwnWords(const char* id, char* to) {
         text = Tabs[tab].title;
     } else if (asked == "ID_PC_HEADING_1" || asked == "ID_PC_HEADING_2") {
         const Block& block = Tabs[tab].blocks[asked.back() - '1'];
-        text = !Empty(block)  ? block.heading
+        text = !Empty(block) || tab == Passing ? block.heading
                : tab == Stick ? (asked.back() == '1' ? NoStick : std::string_view{" "})
                               : Elsewhere;
         if (tab == Stick && !Empty(block) && asked.back() == '1' && !Input::FlightStick::present) {
@@ -1091,8 +1070,9 @@ inline bool Install(u8* base, u8* room) {
     if (hooks.copy == nullptr || !is(ReadAt, ReadCode) || !is(RememberAt, RememberCode) ||
         !is(ReadyAt, ReadyCode) || !is(OpenAt, OpenCode) || !is(LinesAt, LinesCode) ||
         !is(FindAt, FindCode) || !is(ResetAt, ResetCode) || !is(ShowsAt, ShowsCode) ||
-        !is(EndsAt, EndsCode) || !is(LooksAt, LooksCode) || !is(ToldAt, ToldCode) ||
-        !is(TurnedAt, TurnedCode) || !is(ButtonPage::WordsAt, ButtonPage::WordsCode)) {
+        !is(EndsAt, EndsCode) || !is(LooksAt, LooksCode) || !is(TellOthersAt, TellOthersCode) ||
+        !is(ToldAt, ToldCode) || !is(TurnedAt, TurnedCode) ||
+        !is(ButtonPage::WordsAt, ButtonPage::WordsCode)) {
         return false;
     }
     const auto detour = [](u8* from, const u8* to, size_t moved) {
@@ -1141,6 +1121,7 @@ inline bool Install(u8* base, u8* room) {
         }
         detour(base + at, stub, moved);
     };
+    tell_others = reinterpret_cast<decltype(tell_others)>(base + TellOthersAt);
     told = reinterpret_cast<Call>(base + ToldAt);
     turned = reinterpret_cast<Call>(base + TurnedAt);
     before(ShowsAt, ShowsCode.size(), &NoteShows);
