@@ -299,7 +299,9 @@ inline u64 BATTLEFRONT_ABI NoteChoice(const u8* entity, const u8* event) {
 // ---- The pages --------------------------------------------------------------------------------
 
 constexpr u64 EntityData = 0x28;
-constexpr u64 ScreenBlueprint = 0xa0; // in the data of what shows a screen
+// In the data of what shows a screen: the page that is made, and where else the marks may be
+constexpr u64 ScreenBlueprint = 0x10;
+constexpr u64 ScreenMarks = 0xa8;
 
 /// The file that has what shows the pages (XP_VR/UI/InGame/PF_OptionsScreens_VR). Each is told apart
 /// by a mark: the scale of all is 0.001, and the last bits of it are changed there, before anything
@@ -328,7 +330,7 @@ inline bool MarkScreens(std::span<u8> data) {
 /// Which page it shows, by its data: as in ScaleOf, or -1
 inline int PageOf(u64 data) {
     std::array<u32, 0x30> there;
-    if (!Read(data + ScreenBlueprint + 8, there)) {
+    if (!Read(data + ScreenMarks, there)) {
         return -1;
     }
     for (const u32 one : there) {
