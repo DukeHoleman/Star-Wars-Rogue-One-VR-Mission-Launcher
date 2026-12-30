@@ -11,6 +11,7 @@
 #include "common/string_util.h"
 #include "core/aerolib/aerolib.h"
 #include "core/battlefront_flight.h"
+#include "core/battlefront_menu.h"
 #include "core/cpu_patches.h"
 #include "core/libraries/error_codes.h"
 #include "core/loader/dwarf.h"
@@ -413,6 +414,8 @@ void Module::LoadModuleToMemory(u32& max_tls_index) {
             LOG_INFO(Core, "Battlefront's page of the gamepad's buttons {}",
                      BattlefrontFlight::ButtonPage::Write(base, room) ? "is longer"
                                                                       : "was not found");
+            LOG_INFO(Core, "A button of our own in Battlefront's pause menu: {}",
+                     BattlefrontMenu::Install(base, room) ? "ready" : "not in this version");
             if (const char* hint = std::getenv("SHADPS4_VR_RECENTER_HINT"); hint && hint[0] == '0') {
                 LOG_INFO(Core, "Battlefront's hint to recenter {}",
                          BattlefrontFlight::HideRecenterHint(base) ? "is off" : "was not found");
