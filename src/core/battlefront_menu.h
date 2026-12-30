@@ -6,12 +6,15 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <chrono>
 #include <cstdio>
 #include <cstring>
 #include <mutex>
 #include <span>
 #include <string>
 #include <string_view>
+#include <thread>
+#include <utility>
 #include <vector>
 
 #include "common/types.h"
@@ -268,12 +271,31 @@ inline void Leave() {
     Tell("PC OPTIONS: left");
 }
 
+/// The title writes what is chosen right into "values", and tells nobody. So somebody looks, on a
+/// thread that has nothing to do with the title: it may save a file and ask for another window.
+inline void Watch() {
+    static bool begun = false;
+    if (std::exchange(begun, true)) {
+        return;
+    }
+    std::thread{[] {
+        for (;;) {
+            std::this_thread::sleep_for(std::chrono::milliseconds{30});
+            if (inside != 0) {
+                std::scoped_lock lock{guard};
+                Take();
+            }
+        }
+    }}.detach();
+}
+
 inline void Enter() {
     std::scoped_lock lock{guard};
     for (size_t i = 0; i < LineCount; ++i) {
         values[i].number = known_values[i] = static_cast<s64>(Options::Now(i));
     }
     inside = 1;
+    Watch();
     Tell("PC OPTIONS: opened");
 }
 
@@ -393,9 +415,6 @@ inline u64 BATTLEFRONT_ABI NoteOpen(u8* entity, const u8* event) {
     }
     const int page = PageOf(data);
     if (page < 0) {
-        if (inside != 0) {
-            Tell("PC OPTIONS: a page that is not known", data);
-        }
         return 0;
     }
     if (page == 1) {
@@ -577,8 +596,6 @@ inline u64 BATTLEFRONT_ABI Find(void* settings, const char* name) {
     if (name[3] < 'a' || which >= LineCount || name[4] != 0) {
         return 0;
     }
-    std::scoped_lock lock{guard};
-    Take();
     return reinterpret_cast<u64>(&values[which]);
 }
 

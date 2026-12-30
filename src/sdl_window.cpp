@@ -493,11 +493,10 @@ void WindowSDL::WaitEvent() {
         Overlay::ToggleQuitWindow();
         break;
     case SDL_EVENT_TOGGLE_FULLSCREEN: {
-        if (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) {
-            SDL_SetWindowFullscreen(window, 0);
-        } else {
-            SDL_SetWindowFullscreen(window, SDL_WINDOW_FULLSCREEN);
-        }
+        const bool fills = (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) != 0;
+        const bool done = SDL_SetWindowFullscreen(window, !fills);
+        LOG_INFO(Frontend, "The window is to be {}: {}", fills ? "a window" : "fullscreen",
+                 done ? "done" : SDL_GetError());
         break;
     }
     case SDL_EVENT_TOGGLE_PAUSE:
