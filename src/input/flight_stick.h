@@ -26,7 +26,6 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
-#include <bit>
 #include <chrono>
 #include <cmath>
 #include <istream>
@@ -197,33 +196,16 @@ struct Source {
 };
 
 enum class Pad : u8 {
-    LeftX,
-    LeftY,
-    RightX,
-    RightY, // the axes come first
-    L2,
-    R2,
-    L1,
-    R1,
-    L3,
-    R3,
-    Cross,
-    Circle,
-    Square,
-    Triangle,
-    Up,
-    Right,
-    Down,
-    Left,
-    Options,
+    LeftX, LeftY, RightX, RightY, // the axes come first
+    L2, R2, L1, R1, L3, R3, Cross, Circle, Square, Triangle, Up, Right, Down, Left, Options,
     TouchPad,
     Count
 };
 constexpr size_t PadCount = static_cast<size_t>(Pad::Count);
 constexpr size_t PadAxes = 4;
 constexpr std::array<std::string_view, PadCount> PadNames{
-    "left_x", "left_y", "right_x", "right_y", "l2",      "r2",      "l1",
-    "r1",     "l3",     "r3",      "cross",   "circle",  "square",  "triangle",
+    "left_x", "left_y", "right_x", "right_y", "l2",    "r2",     "l1",
+    "r1",     "l3",     "r3",      "cross",   "circle", "square", "triangle",
     "up",     "right",  "down",    "left",    "options", "touchpad"};
 
 struct Settings {
@@ -368,7 +350,8 @@ inline Settings ParseSettings(std::istream& in) {
         } else {
             const auto name = std::ranges::find(PadNames, key);
             if (name != PadNames.end()) {
-                settings.sources[static_cast<size_t>(name - PadNames.begin())] = ParseSource(value);
+                settings.sources[static_cast<size_t>(name - PadNames.begin())] =
+                    ParseSource(value);
             }
         }
     }
@@ -487,8 +470,8 @@ inline PadState Play(const Settings& settings, const Reading& reading,
     for (size_t i = 0; i < PadAxes; ++i) {
         // (A button can play a stick as well, and has set it already.)
         if (sticks[i] != 0.0f) {
-            state[i] =
-                std::clamp(static_cast<int>(std::lround(127.5f + sticks[i] * 127.5f)), 0, 255);
+            state[i] = std::clamp(static_cast<int>(std::lround(127.5f + sticks[i] * 127.5f)), 0,
+                                  255);
         }
     }
     return state;
@@ -547,187 +530,11 @@ public:
         return stick;
     }
 
-    /// Other controls do the same things now, see Bound.
-    void Rebind(const std::array<Source, PadCount>& sources, const Reading& reading) {
-        plain.sources = sources;
-        Begin(reading);
-        latest = counted;
-    }
-
 private:
     Settings plain;
     PadState counted = AtRest();
     PadState latest = AtRest();
     bool stick;
 };
-
-// ---- Choosing other controls while the title runs, see BattlefrontMenu -------------------------
-
-/// As it is in the file, see ParseSource
-inline std::string TextOf(const Source& source) {
-    switch (source.kind) {
-    case Source::Kind::Axis:
-        return {"XYZRUV"[source.number], source.reversed ? '-' : '+'};
-    case Source::Kind::Button:
-        return "B" + std::to_string(source.number + 1);
-    case Source::Kind::Hat:
-        return {'H', "URDL"[source.number]};
-    default:
-        return "";
-    }
-}
-
-/// And for the player
-inline std::string WordsOf(const Source& source) {
-    switch (source.kind) {
-    case Source::Kind::Axis:
-        return std::string{"XYZRUV"[source.number]} + (source.reversed ? " Axis (-)" : " Axis (+)");
-    case Source::Kind::Button:
-        return "Button " + std::to_string(source.number + 1);
-    case Source::Kind::Hat:
-        return std::array{"Hat Up", "Hat Right", "Hat Down", "Hat Left"}[source.number];
-    default:
-        return "Nothing";
-    }
-}
-
-/// What of the flight stick does what now. The thread that reads it takes over what is changed
-/// here.
-class Bound {
-public:
-    std::array<Source, PadCount> All() {
-        std::scoped_lock lock{mutex};
-        return sources;
-    }
-    void Set(const std::array<Source, PadCount>& wanted) {
-        std::scoped_lock lock{mutex};
-        sources = wanted;
-        ++changes;
-    }
-    /// How often it was changed
-    std::atomic<u32> changes{0};
-    /// Whether the player has chosen a flight stick at all
-    std::atomic_bool chosen{false};
-
-private:
-    std::mutex mutex;
-    std::array<Source, PadCount> sources{};
-};
-inline Bound bound;
-
-/// Waits for the player to move or press what he wants to use. Meanwhile the title gets nothing of
-/// the flight stick.
-class Catcher {
-public:
-    /// Nothing may have moved for so many seconds before it counts: the player has just chosen the
-    /// line, maybe with this same stick.
-    static constexpr double Still = 0.35;
-    /// So far an axis has to go
-    static constexpr float Far = 0.7f;
-    /// Until what was pressed is let go of, at most
-    static constexpr double LetGo = 2.0;
-
-    /// `up`: the axis is moved to where the controller's stick is at its lowest.
-    void Begin(bool axis_, bool up_) {
-        std::scoped_lock lock{mutex};
-        axis = axis_;
-        up = up_;
-        state = State::Settling;
-        since = -1.0;
-        found = {};
-    }
-
-    void Stop() {
-        std::scoped_lock lock{mutex};
-        state = State::Idle;
-        found = {};
-    }
-
-    /// Whoever reads the flight stick calls this each time. True if nothing is for the title.
-    bool Feed(const Reading& reading, double now) {
-        std::scoped_lock lock{mutex};
-        switch (state) {
-        case State::Idle:
-            return false;
-        case State::Settling:
-            if (since < 0.0 || !Same(reading)) {
-                base = reading;
-                since = now;
-            } else if (now - since >= Still) {
-                state = State::Waiting;
-            }
-            return true;
-        case State::Waiting:
-            found = axis ? Moved(reading) : Pressed(reading);
-            if (found.kind != Source::Kind::None) {
-                state = State::Releasing;
-                since = now;
-            }
-            return true;
-        default:
-            if (((reading.buttons & ~base.buttons) == 0 && reading.hat == base.hat) ||
-                now - since > LetGo) {
-                state = State::Idle;
-                return false;
-            }
-            return true;
-        }
-    }
-
-    /// What it was, once
-    Source Take() {
-        std::scoped_lock lock{mutex};
-        return std::exchange(found, {});
-    }
-
-private:
-    enum class State : u8 { Idle, Settling, Waiting, Releasing };
-
-    bool Same(const Reading& reading) const {
-        if (reading.buttons != base.buttons || reading.hat != base.hat) {
-            return false;
-        }
-        for (size_t i = 0; i < AxisCount; ++i) {
-            if (std::abs(reading.axes[i] - base.axes[i]) > 0.05f) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    /// The axis that was moved most
-    Source Moved(const Reading& reading) const {
-        size_t best = 0;
-        const auto moved = [&](size_t i) { return reading.axes[i] - base.axes[i]; };
-        for (size_t i = 1; i < AxisCount; ++i) {
-            if (std::abs(moved(i)) > std::abs(moved(best))) {
-                best = i;
-            }
-        }
-        if (std::abs(moved(best)) < Far) {
-            return {};
-        }
-        return {Source::Kind::Axis, static_cast<int>(best), (moved(best) > 0.0f) == up};
-    }
-
-    Source Pressed(const Reading& reading) const {
-        if (const u32 fresh = reading.buttons & ~base.buttons; fresh != 0) {
-            return {Source::Kind::Button, std::countr_zero(fresh), false};
-        }
-        if (base.hat < 0 && reading.hat >= 0 && reading.hat % 9000 == 0) {
-            return {Source::Kind::Hat, reading.hat / 9000 % 4, false};
-        }
-        return {};
-    }
-
-    std::mutex mutex;
-    State state{};
-    bool axis{};
-    bool up{};
-    double since{};
-    Reading base;
-    Source found;
-};
-inline Catcher catcher;
 
 } // namespace Input::FlightStick

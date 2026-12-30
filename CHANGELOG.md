@@ -4,7 +4,6 @@
 
 - 144 and 165 frames a second on the desktop, in the launcher and in the patch file for QtLauncher. That takes a very fast processor and graphics card: if it does not keep up, a steady 120 looks better.
 - **PC OPTIONS** in the pause menu: the launcher's options in the game itself, on pages of their own for controls, gameplay, video and VR. Almost everything changes at once, also the frame rate and the size of the window on the desktop. The resolution in a headset and the control delay change the next time you start the game. What you choose there is kept for the launcher too.
-- **CONTROLS** in PC OPTIONS has four pages of its own: the controller, the **flight stick**, the **keybinds**, and the mouse with the keys for menus. You can choose axes, buttons and keys right in the game: press right on a line, then press what you want. What had it before changes places with it.
 - In a headset the frame rate can be **AUTO**: as many frames as your headset shows. New installs start with it.
 
 ## 1.3.1

@@ -151,34 +151,16 @@ inline Bindings ParseKeys(std::istream& in) {
             }
         }
     }
-    // These are not in the launcher: what the player chose for something else goes before.
-    for (const Do spare : {Do::Touchpad, Do::Square}) {
-        Key& one = bindings[static_cast<size_t>(spare)];
-        if (std::ranges::count(bindings, one) > 1) {
-            one = 0;
-        }
-    }
     return bindings;
 }
 
-/// (To be used through Bind, Bound and WhatDoes: the player may change it while the title runs.)
-inline std::mutex bindings_mutex;
+/// (Set before there is a window.)
 inline Bindings bindings = [] {
     std::istringstream nothing;
     return ParseKeys(nothing);
 }();
 
-inline void Bind(const Bindings& wanted) {
-    std::scoped_lock lock{bindings_mutex};
-    bindings = wanted;
-}
-inline Bindings Bound() {
-    std::scoped_lock lock{bindings_mutex};
-    return bindings;
-}
-
 inline std::optional<Do> WhatDoes(Key key) {
-    std::scoped_lock lock{bindings_mutex};
     for (size_t i = 0; key != 0 && i < DoCount; ++i) {
         if (bindings[i] == key) {
             return static_cast<Do>(i);
@@ -186,97 +168,6 @@ inline std::optional<Do> WhatDoes(Key key) {
     }
     return std::nullopt;
 }
-
-// ---- Choosing other keys while the title runs, see BattlefrontMenu -----------------------------
-
-/// What is printed on it, where that depends on the keyboard. (Windows knows.)
-inline std::string (*layout_words)(Key key){};
-
-/// For the player. Nothing if he may not use it: some belong to the emulator. (The same ones as in
-/// launcher/Stick.cs.)
-inline std::string WordsOf(Key key) {
-    constexpr std::array<std::string_view, 0x54> plain{
-        "",      "",         "1",          "2",         "3",
-        "4",     "5",        "6",          "7",         "8",
-        "9",     "0",        "-",          "=",         "Backspace",
-        "Tab",   "Q",        "W",          "E",         "R",
-        "T",     "Y",        "U",          "I",         "O",
-        "P",     "[",        "]",          "Enter",     "Left Ctrl",
-        "A",     "S",        "D",          "F",         "G",
-        "H",     "J",        "K",          "L",         ";",
-        "'",     "`",        "Left Shift", "\\",        "Z",
-        "X",     "C",        "V",          "B",         "N",
-        "M",     ",",        ".",          "/",         "Right Shift",
-        "Num *", "Left Alt", "Space",      "Caps Lock", "",
-        "",      "",         "",           "",          "",
-        "",      "",         "",           "",          "",
-        "",      "Num 7",    "Num 8",      "Num 9",     "Num -",
-        "Num 4", "Num 5",    "Num 6",      "Num +",     "Num 1",
-        "Num 2", "Num 3",    "Num 0",      "Num ."};
-    static_assert(plain[0x1c] == "Enter" && plain[0x2a] == "Left Shift" && plain[0x39] == "Space" &&
-                  plain[0x47] == "Num 7" && plain[0x53] == "Num .");
-    constexpr std::array<std::pair<Key, std::string_view>, 17> others{{{0x56, "< >"},
-                                                                       {0xe01c, "Num Enter"},
-                                                                       {0xe01d, "Right Ctrl"},
-                                                                       {0xe035, "Num /"},
-                                                                       {0xe038, "Right Alt"},
-                                                                       {0xe048, "Arrow Up"},
-                                                                       {0xe049, "Page Up"},
-                                                                       {0xe04b, "Arrow Left"},
-                                                                       {0xe04d, "Arrow Right"},
-                                                                       {0xe050, "Arrow Down"},
-                                                                       {0xe051, "Page Down"},
-                                                                       {0xe053, "Delete"},
-                                                                       {0xf001, "Left Mouse"},
-                                                                       {0xf002, "Right Mouse"},
-                                                                       {0xf003, "Middle Mouse"},
-                                                                       {0xf004, "Mouse 4"},
-                                                                       {0xf005, "Mouse 5"}}};
-    if (key < plain.size()) {
-        const std::string_view usual = plain[key];
-        if (usual.size() == 1 && layout_words != nullptr) {
-            if (std::string own = layout_words(key); !own.empty()) {
-                return own;
-            }
-        }
-        return std::string{usual};
-    }
-    const auto other = std::ranges::find(others, key, &std::pair<Key, std::string_view>::first);
-    return other != others.end() ? std::string{other->second} : std::string{};
-}
-
-/// Waits for the player to press the key that he wants. Meanwhile the title gets none.
-class Catcher {
-public:
-    static constexpr Key Escape = 0x01;
-
-    void Begin() {
-        found = 0;
-        waits = true;
-    }
-    void Stop() {
-        waits = false;
-        found = 0;
-    }
-    /// The window tells of each key and button that is pressed. True if it is for nobody else.
-    bool Pressed(Key key) {
-        if (!waits || (key != Escape && WordsOf(key).empty())) {
-            return false;
-        }
-        found = key;
-        waits = false;
-        return true;
-    }
-    /// What it was, once. Escape: he wants none.
-    Key Take() {
-        return found.exchange(0);
-    }
-
-private:
-    std::atomic_bool waits{false};
-    std::atomic<Key> found{0};
-};
-inline Catcher catcher;
 
 struct Settings {
     float speed{1.0f};
