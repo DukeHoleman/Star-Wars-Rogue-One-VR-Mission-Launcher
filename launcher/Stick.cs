@@ -195,7 +195,7 @@ namespace RogueOneVr
     class StickSettings
     {
         public const string Hotas = "Default (T.Flight Hotas 4)", Standard = "Standard";
-        public bool On, Keyboard, GamepadNoDeadZone, Roll, MouseReversed, HeadTilt = true;
+        public bool On, Keyboard, GamepadNoDeadZone, Roll, RollInvert, MouseReversed, HeadTilt = true;
         public int MouseSpeed = 100;   // percent
         public string Device = "", Profile = Standard;
         public readonly PadSettings Pad = new PadSettings();
@@ -252,6 +252,7 @@ namespace RogueOneVr
                 else if (k == "mouse_speed") { int n; if (int.TryParse(v, out n) && n >= 10 && n <= 500) MouseSpeed = n; }
                 else if (k == "mouse_reverse") MouseReversed = v == "1";
                 else if (k == "roll") Roll = v == "1";
+                else if (k == "roll_invert") RollInvert = v == "1";
                 else if (k == "head_tilt") HeadTilt = v != "0";
                 else if (k == "gamepad_no_dead_zone") GamepadNoDeadZone = v == "1";
                 else if (Map.ContainsKey(k)) Map[k] = v;
@@ -264,7 +265,7 @@ namespace RogueOneVr
             s.Profile = "";
             try { if (Exists) s.Take(PathOf); } catch (IOException) { }
             if (!PadSettings.Profiles().Contains(s.Pad.Profile)) s.Pad.Profile = PadSettings.Default;
-            s.Pad.NameIt();   // the game may have changed it too
+            s.Pad.NameIt();
             if (!Profiles().Contains(s.Profile)) s.Profile = BuiltIn(s.Device);
             return s;
         }
@@ -279,7 +280,7 @@ namespace RogueOneVr
         public void Save()
         {
             Directory.CreateDirectory(Places.User);
-            File.WriteAllText(PathOf, "on=" + (On ? "1" : "0") + "\r\nkeyboard=" + (Keyboard && !On ? "1" : "0") + "\r\nmouse_speed=" + MouseSpeed + "\r\nmouse_reverse=" + (MouseReversed ? "1" : "0") + "\r\n" + Keys.Controls() + "device=" + Device + "\r\nprofile=" + Profile + "\r\ngamepad_no_dead_zone=" + (GamepadNoDeadZone ? "1" : "0") + "\r\nroll=" + (Roll ? "1" : "0") + "\r\nhead_tilt=" + (HeadTilt ? "1" : "0") + "\r\npad_profile=" + Pad.Profile + "\r\n" + Pad.Controls() + Controls(), new UTF8Encoding(false));
+            File.WriteAllText(PathOf, "on=" + (On ? "1" : "0") + "\r\nkeyboard=" + (Keyboard && !On ? "1" : "0") + "\r\nmouse_speed=" + MouseSpeed + "\r\nmouse_reverse=" + (MouseReversed ? "1" : "0") + "\r\n" + Keys.Controls() + "device=" + Device + "\r\nprofile=" + Profile + "\r\ngamepad_no_dead_zone=" + (GamepadNoDeadZone ? "1" : "0") + "\r\nroll=" + (Roll ? "1" : "0") + "\r\nroll_invert=" + (RollInvert ? "1" : "0") + "\r\nhead_tilt=" + (HeadTilt ? "1" : "0") + "\r\npad_profile=" + Pad.Profile + "\r\n" + Pad.Controls() + Controls(), new UTF8Encoding(false));
         }
 
         /// <summary>Another device than before: its own profile, unless the player chose one he made.</summary>
@@ -436,13 +437,7 @@ namespace RogueOneVr
             Map[key] = axis + Map[key][2];
         }
 
-        /// <summary>And if that makes it one of the two that come with the launcher, it is called so.</summary>
-        public void RollWith(string axis)
-        {
-            Choose("pad_left_x", axis);
-            NameIt();
-        }
-
+        /// <summary>In the game the sticks may have changed places. If that makes it the other one of the two that come with the launcher, it is called so.</summary>
         public void NameIt()
         {
             string was = Profile;
@@ -634,7 +629,7 @@ namespace RogueOneVr
     {
         readonly Card card = new Card();
         readonly Either roll = new Either("Roll", "OFF", "ON"), middle = new Either("No dead zone", "OFF", "ON"), tilt = new Either("Head tilt", "OFF", "ON"),
-            delay = new Either("Control delay", "ORIGINAL", "SHORT", "SHORTEST"), head = new Either("Head movement", "ORIGINAL", "OFF"), stick = new Either("Roll stick", "LEFT", "RIGHT");
+            delay = new Either("Control delay", "ORIGINAL", "SHORT", "SHORTEST"), head = new Either("Head movement", "ORIGINAL", "OFF");
         /// <summary>How much faster it rolls and turns, in steps of 5 percent.</summary>
         readonly Slide faster = new Slide("Roll speed", 5, More), aim = new Slide("Aim speed", 5, More);
         static string More(int n) { return n == 0 ? "NORMAL" : "+" + n * 5 + "%"; }
@@ -655,23 +650,21 @@ namespace RogueOneVr
             big.SetBounds(38, 20, 400, 40);
             Label under = Look.Label("For the headset and the desktop alike.", 10f, FontStyle.Regular, Look.Dim);
             under.SetBounds(41, 60, 640, 22);
-            card.SetBounds(40, 92, 920, 430);
+            card.SetBounds(40, 90, 920, 436);
             Push controls = new Push("CONTROLS", Kind.Normal);
             controls.Click += delegate { Controls2(); };
             Row(0, "Controls", "Controller, flight stick, or keyboard and mouse: change what each button does, and save profiles.", controls, 150);
             Row(1, "Roll", "With a thumbstick, by twisting a flight stick, or with A and D. In VR it can make you feel sick.", roll, 150);
-            Row(2, "Roll stick", "The controller's thumbstick that rolls, left and right. The other one aims left and right.", stick, 219);
-            Row(3, "Roll speed", "Rolls up to 25% faster, when Roll is on. How you aim stays the same.", faster, 330);
-            Row(4, "Aim speed", "Turns up to 25% faster to where you aim. In VR it can make you feel sick.", aim, 330);
-            Row(5, "Control delay", "The original shows the world 0.1 seconds late. If ships jump or stutter, go back a step.", delay, 330);
-            Row(6, "No dead zone", "A gamepad's sticks work from the middle. Switch it off if the ship turns by itself.", middle, 150);
-            Row(7, "Head movement", "In a headset, the original pushes your head around as the ship turns. Off, it stays where it is.", head, 219);
-            Row(8, "Head tilt", "On the desktop, your head turns and tips a little to where you steer.", tilt, 150);
+            Row(2, "Roll speed", "Rolls up to 25% faster, when Roll is on. How you aim stays the same.", faster, 330);
+            Row(3, "Aim speed", "Turns up to 25% faster to where you aim. In VR it can make you feel sick.", aim, 330);
+            Row(4, "Control delay", "The original shows the world 0.1 seconds late. If ships jump or stutter, go back a step.", delay, 330);
+            Row(5, "No dead zone", "A gamepad's sticks work from the middle. Switch it off if the ship turns by itself.", middle, 150);
+            Row(6, "Head movement", "In a headset, the original pushes your head around as the ship turns. Off, it stays where it is.", head, 219);
+            Row(7, "Head tilt", "On the desktop, your head turns and tips a little to where you steer.", tilt, 150);
             roll.Changed = middle.Changed = tilt.Changed = Keep;
             roll.Changed += delegate { faster.Enabled = roll.Index == 1; };
             faster.Changed = delegate { if (!opening) { Keep2("roll_speed", (100 + faster.At * 5).ToString()); Tell(Usual, false); } };
             aim.Changed = delegate { if (!opening) { Keep2("aim_speed", (100 + aim.At * 5).ToString()); Tell(Usual, false); } };
-            stick.Changed = delegate { if (!opening) Keep(delegate(StickSettings set) { set.Pad.RollWith(stick.Index == 1 ? "RX" : "LX"); }); };
             head.Changed = delegate { if (!opening) { Keep2("head", Heads[head.Index]); Tell(Usual, false); } };
             delay.Changed = delegate { if (!opening) { Keep2("delay", Delays[delay.Index]); Tell(Usual, false); } };
             Push original = new Push("ORIGINAL", Kind.Normal);
@@ -681,8 +674,8 @@ namespace RogueOneVr
                 opening = true;
                 roll.Index = middle.Index = tilt.Index = 0;
                 opening = false;
-                faster.At = aim.At = delay.Index = head.Index = stick.Index = 0;
-                Keep();
+                faster.At = aim.At = delay.Index = head.Index = 0;
+                Keep(delegate(StickSettings set) { Take(set); set.RollInvert = false; });
                 if (tell.Text == Usual) Tell("Now it plays as on the PS4: no rolling, the original aim speed, delay and head\nmovement, the dead zone, and no head tilt. The ship comes back to level by itself.", true);
             };
             tell = Look.Label(Usual, 9.5f, FontStyle.Regular, Look.Dim);
@@ -699,12 +692,12 @@ namespace RogueOneVr
 
         public void Row(int i, string title, string words, Control what, int wide)
         {
-            int y = 5 + i * 47;
-            Label name = Look.Label(title, 12f, FontStyle.Bold, Look.Text), about = Look.Label(words, 9.5f, FontStyle.Regular, Look.Dim);
-            name.SetBounds(18, y, 400, 26);
-            about.SetBounds(18, y + 23, 870 - wide, 22);
+            int y = 3 + i * 43;
+            Label name = Look.Label(title, 11f, FontStyle.Bold, Look.Text), about = Look.Label(words, 9.5f, FontStyle.Regular, Look.Dim);
+            name.SetBounds(18, y, 400, 22);
+            about.SetBounds(18, y + 22, 870 - wide, 21);
             what.Font = Look.Make(9.5f, FontStyle.Bold);
-            what.SetBounds(902 - wide, y + 5, wide, 36);
+            what.SetBounds(902 - wide, y + 4, wide, 35);
             card.Controls.AddRange(new Control[] { name, about, what });
         }
 
@@ -719,7 +712,6 @@ namespace RogueOneVr
             faster.At = int.TryParse(Value("roll_speed"), out fast) ? (fast - 100) / 5 : 0;
             faster.Enabled = roll.Index == 1;
             aim.At = int.TryParse(Value("aim_speed"), out fast) ? (fast - 100) / 5 : 0;
-            stick.Index = set.Pad.Map["pad_left_x"].StartsWith("RX") ? 1 : 0;
             delay.Index = Nearest(Delays, Value("delay"), UsualDelay);
             head.Index = Nearest(Heads, Value("head"), UsualHead);
             opening = false;
@@ -736,12 +728,14 @@ namespace RogueOneVr
 
         void Keep()
         {
-            Keep(delegate(StickSettings set)
-            {
-                set.Roll = roll.Index == 1;
-                set.GamepadNoDeadZone = middle.Index == 1;
-                set.HeadTilt = tilt.Index == 1;
-            });
+            Keep(Take);
+        }
+
+        void Take(StickSettings set)
+        {
+            set.Roll = roll.Index == 1;
+            set.GamepadNoDeadZone = middle.Index == 1;
+            set.HeadTilt = tilt.Index == 1;
         }
 
         void Keep(Action<StickSettings> change)
@@ -1170,9 +1164,10 @@ namespace RogueOneVr
 
         void Name2()
         {
-            under.Text = set.Keyboard ? "For the desktop and the headset. There you look with your own head." : !set.On ? "The gamepad connected to this PC plays." :
+            under.Text = set.Keyboard ? "For the desktop and the headset." + (set.RollInvert ? "" : " There you look with your own head.") : !set.On ? "The gamepad connected to this PC plays." :
                 device == null ? "No flight stick is connected. Plug it in, with its switch on PC." :
                 device.Name;
+            if (set.RollInvert) under.Text += "   (Roll is inverted.)";
         }
 
         void ShowAll()

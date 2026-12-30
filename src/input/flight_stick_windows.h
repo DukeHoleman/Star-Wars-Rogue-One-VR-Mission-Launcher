@@ -264,6 +264,7 @@ inline void Start(std::string_view title) {
             settings.roll,
             settings.gamepad_no_dead_zone || settings.roll ||
                 (stick && (settings.no_dead_zone || settings.direct_throttle))};
+        Core::BattlefrontFlight::roll_inverted = settings.roll_inverted;
         ChooseGamepadExact(settings.gamepad_no_dead_zone);
     }
     keyboard_begins = keyboard_chosen = settings.keyboard && !settings.on;

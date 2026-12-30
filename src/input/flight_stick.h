@@ -13,6 +13,7 @@
 //   pad_target=up            and for the targeting computer. The flight stick's is up
 //   pad_level=r3             the gamepad's button for AutoLevel. The flight stick's is r3
 //   roll=1                   Battlefront's X-wing rolls with the left stick sideways, for both
+//   roll_invert=1            and the other way around
 //   head_tilt=0              on the desktop, the head stays still while the player steers
 //   keyboard=1, mouse_speed=100, mouse_reverse=0   see keyboard_mouse.h
 //   no_dead_zone=1            begin where the title begins to listen
@@ -215,6 +216,7 @@ struct Settings {
     bool no_dead_zone{};
     bool gamepad_no_dead_zone{};
     bool roll{};
+    bool roll_inverted{};
     bool head_tilt{true};
     u8 gamepad_level{8};
     u8 gamepad_targeting{11};
@@ -301,6 +303,8 @@ inline Settings ParseSettings(std::istream& in) {
             settings.gamepad_no_dead_zone = value == "1";
         } else if (key == "roll") {
             settings.roll = value == "1";
+        } else if (key == "roll_invert") {
+            settings.roll_inverted = value == "1";
         } else if (key == "head_tilt") {
             settings.head_tilt = value != "0";
         } else if (key == "keyboard") {

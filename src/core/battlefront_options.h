@@ -65,6 +65,7 @@ enum : size_t {
     MouseReversed,
     Roll,
     RollStick,
+    RollInvert,
     RollSpeed,
     AimSpeed,
     ControlDelay,
@@ -117,6 +118,10 @@ inline constexpr std::array<Option, Count> All{{
      0,
      true,
      false},
+    {"Invert Roll",
+     "Rolls the other way around, with a controller, a flight stick or the keyboard. If you also "
+     "reversed Roll in the launcher's controls, the two cancel each other out.",
+     File::Controls, "roll_invert", OffOn, 0, true, false},
     {"Roll Speed",
      "How fast the X-wing rolls when Roll is on. How you aim stays the same.",
      File::Launcher,
@@ -416,6 +421,8 @@ inline size_t Now(size_t which) {
         return hooks.roll ? 1 : 0;
     case RollStick:
         return AxisFor(LeftX) == RightX ? 1 : 0;
+    case RollInvert:
+        return roll_inverted ? 1 : 0;
     case RollSpeed:
         return Nearest(which, roll_faster * 100.0f);
     case AimSpeed:
@@ -472,6 +479,9 @@ inline void Apply(size_t which, size_t index) {
         axes[to] = rolls;
         break;
     }
+    case RollInvert:
+        roll_inverted = index != 0;
+        break;
     case RollSpeed:
         roll_faster = number / 100.0f;
         break;

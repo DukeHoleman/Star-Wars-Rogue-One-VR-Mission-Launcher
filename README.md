@@ -155,7 +155,7 @@ All of these are also in the game: pause and choose **PC OPTIONS**. What you cha
 
 **ROLL SPEED** (under **OPTIONS**) lets the X-wing roll up to 25 percent faster, while **ROLL** is on. How it turns when you aim stays as in the original. In a headset, rolling faster can make you feel sick.
 
-**ROLL STICK** (under **OPTIONS**) is the thumbstick of a controller that rolls. **LEFT** is the usual. With **RIGHT**, the left stick aims left and right instead, and the right one still aims up and down. The picture of the controller in the pause menu shows it the way you set it.
+**Roll Stick** (in the game, under **PC OPTIONS**, **GAMEPLAY**) is the thumbstick of a controller that rolls. **Left** is the usual. With **Right**, the left stick aims left and right instead, and the right one still aims up and down. The picture of the controller in the pause menu shows it the way you set it. **Invert Roll**, below it, makes the X-wing roll the other way around, whatever you play with. In the launcher, **CONTROLS** has both for each way to play.
 
 **AIM SPEED** (under **OPTIONS**) lets the X-wing turn up to 25 percent faster to where you aim. How fast it rolls stays the same. In a headset, turning faster can make you feel sick.
 

@@ -219,6 +219,8 @@ Adjust(u8* entity) {
 
 /// SHADPS4_VR_ROLL_SPEED=<100 to 300>: how fast the X-wing rolls at most, in percent of RollSpeed.
 inline float roll_faster = 1.0f;
+/// The player wants it to roll the other way, whatever he plays with.
+inline bool roll_inverted = false;
 /// SHADPS4_VR_AIM_SPEED=<100 to 300>: and how fast it turns to where the player aims
 alignas(16) inline float aim_faster = 1.0f;
 
@@ -269,7 +271,7 @@ inline float RollAsked(const u8* entity, const u8* input) {
     u32 action;
     std::memcpy(&action, data + 0x154, sizeof(action));
     const float roll = RollOf(input_value(input, action));
-    return std::isfinite(roll) ? roll : 0.0f;
+    return !std::isfinite(roll) ? 0.0f : roll_inverted ? -roll : roll;
 }
 
 /// The most the title lets the ship turn, about all axes together. While the player rolls it is
