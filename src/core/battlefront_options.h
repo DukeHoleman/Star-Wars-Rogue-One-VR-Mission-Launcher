@@ -5,7 +5,6 @@
 
 #include <algorithm>
 #include <array>
-#include <atomic>
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
@@ -68,8 +67,8 @@ enum : size_t {
     RollSpeed,
     ControlDelay,
     HeadTilt,
-    ScreenSize,
     ScreenRate,
+    WindowSize,
     Fullscreen,
     HeadMoves,
     EyeSize,
@@ -132,20 +131,6 @@ inline constexpr std::array<Option, Count> All{{
      "On the desktop, your head turns and tips a little to where you steer. Does nothing in a "
      "headset.",
      File::Controls, "head_tilt", OffOn, 0, true, true},
-    {"Resolution",
-     "The size of the picture when you play on the desktop. The largest need a very fast graphics "
-     "card.",
-     File::Launcher,
-     "resolution_monitor",
-     {{{"1280x720", "1280x720"},
-       {"1600x900", "1600x900"},
-       {"1920x1080", "1920x1080"},
-       {"2560x1440", "2560x1440"},
-       {"3200x1800", "3200x1800"},
-       {"3840x2160", "3840x2160"}}},
-     2,
-     true,
-     true},
     {"Frame Rate",
      "When you play on the desktop. Your monitor has to refresh at least that often. If the game "
      "does not keep up, a lower one looks better.",
@@ -155,6 +140,20 @@ inline constexpr std::array<Option, Count> All{{
      0,
      true,
      true},
+    {"Window Size",
+     "How large the window is when you play on the desktop without fullscreen. One that is too large "
+     "for your monitor is made to fit. The resolution of the game itself is set in the launcher.",
+     File::Launcher,
+     "window_size",
+     {{{"1280x720", "1280x720"},
+       {"1600x900", "1600x900"},
+       {"1920x1080", "1920x1080"},
+       {"2560x1440", "2560x1440"},
+       {"3200x1800", "3200x1800"},
+       {"3840x2160", "3840x2160"}}},
+     0,
+     true,
+     false},
     {"Fullscreen",
      "When you play on the desktop. The same as F11.",
      File::Launcher,
@@ -220,21 +219,10 @@ inline const std::filesystem::path& PathOf(File file) {
 /// The title is shown on the monitor alone, without a headset.
 inline bool desktop{};
 
-/// On the monitor: how large the title's picture is, and how many pixels it may have in the memory
-/// that was set aside when it started. A larger one has to wait for the next start.
-inline std::atomic<u64> screen_size{}; // width << 32 | height, 0: not known
-inline u64 most_pixels{2 * 2 * 960 * 1080};
-inline bool size_waits{};
-inline u64 SizeOf(std::string_view text) {
-    unsigned width = 0;
-    unsigned height = 0;
-    return Vr::ParseSize(text.data(), width, height) ? u64{width} << 32 | height : 0;
-}
-
 /// Whether it does something now: some are for the headset, or for the monitor.
 inline bool Live(size_t which) {
     return which == HeadMoves || which == BothEyes || which == HeadsetWindow ? !desktop
-           : which == Fullscreen || which == ScreenSize || which == ScreenRate ? desktop
+           : which == Fullscreen || which == WindowSize || which == ScreenRate ? desktop
                                                                              : All[which].now;
 }
 
@@ -368,13 +356,9 @@ inline size_t Now(size_t which) {
         return DesktopSim01::lean_wanted ? 1 : 0;
     case HeadMoves:
         return head_moves > 0.5f ? 1 : 0;
-    case ScreenSize:
-        for (size_t i = 0; i < All[which].Count() && !size_waits; ++i) {
-            if (SizeOf(All[which].choices[i].saved) == screen_size) {
-                return i;
-            }
-        }
-        return Kept(which);
+    case WindowSize:
+        // (The player may have dragged it to any size.)
+        return Nearest(which, static_cast<float>(MonitorView::window_width));
     case ScreenRate:
         return Nearest(which, static_cast<float>(DisplayGrid::FrameRate()));
     case BothEyes:
@@ -420,14 +404,13 @@ inline void Apply(size_t which, size_t index) {
         head_moves = number / 100.0f;
         HeadTips(index != 0 ? 1.0f : TipsInstead);
         break;
-    case ScreenSize: {
-        const u64 size = SizeOf(All[which].choices[index].saved);
-        size_waits = screen_size == 0 || (size >> 32) * (size & 0xffffffff) > most_pixels;
-        if (!size_waits) {
-            screen_size = size;
+    case WindowSize:
+        if (unsigned width = 0, height = 0;
+            Vr::ParseSize(All[which].choices[index].saved.data(), width, height) &&
+            MonitorView::choose_window_size != nullptr) {
+            MonitorView::choose_window_size(static_cast<int>(width), static_cast<int>(height));
         }
         break;
-    }
     case ScreenRate:
         DisplayGrid::ChooseFrameRate(number == 0.0f ? 60 : static_cast<int>(number));
         break;
@@ -452,8 +435,12 @@ inline bool Choose(size_t which, size_t index) {
     return !Keeps(which) || Save(PathOf(option.file), option.key, option.choices[index].saved);
 }
 
-/// The launcher knows nothing of these two.
+/// The launcher knows nothing of these.
 inline void Begin() {
+    if (desktop && !launcher_file.empty() &&
+        FindKey(ReadAll(launcher_file), All[WindowSize].key).first != std::string_view::npos) {
+        Apply(WindowSize, Kept(WindowSize));
+    }
     if (!desktop && !launcher_file.empty()) {
         Apply(BothEyes, Kept(BothEyes));
         Apply(HeadsetWindow, Kept(HeadsetWindow));

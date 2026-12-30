@@ -147,7 +147,7 @@ Rolling only works with **ROLL** switched on, see below. The sticks change place
 
 **NO DEAD ZONE** (under **OPTIONS**) is for the gamepad only: a flight stick never has one. The game ignores the first 22% of its sticks. Switched on, they work from the middle. If the X-wing then turns by itself, your gamepad's stick is worn: switch it off again.
 
-All of these are also in the game: pause and choose **PC OPTIONS**. What you change there counts for the launcher too. The resolution in a headset and the control delay change the next time you start the game, everything else at once, also the resolution and the frame rate on the desktop. **VR OPTIONS** in there also has what the window on your desktop shows while you play in the headset.
+All of these are also in the game: pause and choose **PC OPTIONS**. What you change there counts for the launcher too. The resolution in a headset and the control delay change the next time you start the game, everything else at once, also the frame rate on the desktop and how large the window is. The resolution on the desktop is only set in the launcher. **VR OPTIONS** in there also has what the window on your desktop shows while you play in the headset.
 
 **ROLL** (also under **OPTIONS**) lets you roll the X-wing with the left stick sideways, or by twisting a flight stick. The original mission has the input for it but never uses it. The further you go, the faster it rolls, and when you let go it stays as it is. The original always pulls the ship back to level: switched off, it does so again. It is off at first: rolling in VR can make you feel sick.
 

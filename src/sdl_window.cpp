@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2024-2026 shadPS4 Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <optional>
@@ -127,6 +128,9 @@ bool Steering() {
     return ShownFlat() ? DesktopSim01::steering()
                        : DesktopSim01::flying && !Core::BattlefrontFlight::paused;
 }
+
+/// Another size for the window, see MonitorView. (input_handler.h has the other events of ours.)
+constexpr Uint32 WindowSizeEvent = SDL_EVENT_USER + 40;
 
 /// The place of a key, whatever is printed on it, as KeyboardMouse has it
 Km::Key KeyOf(SDL_Scancode key) {
@@ -360,6 +364,13 @@ WindowSDL::WindowSDL(s32 width_, s32 height_, Input::GameControllers* controller
         }
     };
 
+    Vulkan::MonitorView::choose_window_size = [](int wanted_width, int wanted_height) {
+        SDL_Event event{};
+        event.type = WindowSizeEvent;
+        event.user.code = wanted_width << 16 | wanted_height;
+        SDL_PushEvent(&event);
+    };
+
     SDL_InitSubSystem(SDL_INIT_GAMEPAD);
 
 #if defined(SDL_PLATFORM_WIN32)
@@ -492,6 +503,32 @@ void WindowSDL::WaitEvent() {
     case SDL_EVENT_QUIT_DIALOG:
         Overlay::ToggleQuitWindow();
         break;
+    case WindowSizeEvent: {
+        // As large as wanted, or as fits on the monitor with the bar on top. If it fills the monitor
+        // now, this is for when it no longer does.
+        const float wanted_width = static_cast<float>(event.user.code >> 16);
+        const float wanted_height = static_cast<float>(event.user.code & 0xffff);
+        const SDL_DisplayID display = SDL_GetDisplayForWindow(window);
+        SDL_Rect room{};
+        int top = 0, left = 0, bottom = 0, right = 0;
+        SDL_GetWindowBordersSize(window, &top, &left, &bottom, &right);
+        float share = 1.0f;
+        if (SDL_GetDisplayUsableBounds(display, &room) && room.w > 640 && room.h > 360) {
+            share = std::min({1.0f, static_cast<float>(room.w - left - right) / wanted_width,
+                              static_cast<float>(room.h - top - bottom) / wanted_height});
+        }
+        const int new_width = static_cast<int>(wanted_width * share);
+        const int new_height = static_cast<int>(wanted_height * share);
+        if ((SDL_GetWindowFlags(window) & SDL_WINDOW_MAXIMIZED) != 0) {
+            SDL_RestoreWindow(window);
+        }
+        const bool done = SDL_SetWindowSize(window, new_width, new_height);
+        const int middle = static_cast<int>(SDL_WINDOWPOS_CENTERED_DISPLAY(display));
+        SDL_SetWindowPosition(window, middle, middle);
+        LOG_INFO(Frontend, "The window is to be {}x{}: {}", new_width, new_height,
+                 done ? "done" : SDL_GetError());
+        break;
+    }
     case SDL_EVENT_TOGGLE_FULLSCREEN: {
         const bool fills = (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) != 0;
         const bool done = SDL_SetWindowFullscreen(window, !fills);
@@ -686,6 +723,11 @@ void WindowSDL::ReleaseKeyboard() {
 
 void WindowSDL::OnResize() {
     Vulkan::MonitorView::fullscreen = (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) != 0;
+    if (int window_width = 0; !Vulkan::MonitorView::fullscreen &&
+                              SDL_GetWindowSize(window, &window_width, nullptr) &&
+                              window_width > 0) {
+        Vulkan::MonitorView::window_width = window_width;
+    }
     SDL_GetWindowSizeInPixels(window, &width, &height);
     ImGui::Core::OnResize();
 }

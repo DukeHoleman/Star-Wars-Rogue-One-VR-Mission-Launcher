@@ -4,7 +4,6 @@
 #pragma once
 
 #include <algorithm>
-#include <atomic>
 #include <cctype>
 #include <cmath>
 #include <cstdio>
@@ -40,11 +39,6 @@ struct FlatView {
         return TanVertical() * Aspect;
     }
 };
-
-/// What the title is told of the display, if that is more than what the player chose: the picture can
-/// be made larger while he plays then, up to this. 0: what he chose
-inline std::atomic<unsigned> flat_most_width{0};
-inline std::atomic<unsigned> flat_most_height{0};
 
 inline constexpr const char* FlatViewText =
     "# How the mission is shown on the monitor when no headset is used.\n"
