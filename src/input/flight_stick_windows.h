@@ -230,10 +230,10 @@ inline void Start(std::string_view title) {
     Settings settings = file ? ParseSettings(file) : Settings{};
     if (const auto& ticked = Core::BattlefrontSwitches::ticked;
         title == "CUSA00640" && ticked.found) {
-        // From another launcher, which has no such file: only what is ticked there.
-        settings.roll |= ticked.roll;
-        settings.gamepad_no_dead_zone |= ticked.no_dead_zone;
-        settings.head_tilt = ticked.head_tilt || (file.is_open() && settings.head_tilt);
+        // From another launcher: these are as they are ticked there, also if there is a file.
+        settings.roll = ticked.roll;
+        settings.gamepad_no_dead_zone = ticked.no_dead_zone;
+        settings.head_tilt = ticked.head_tilt;
     }
     for (size_t i = 0; i < gamepad_axes.size(); ++i) {
         gamepad_axes[i] = settings.gamepad_axes[i];

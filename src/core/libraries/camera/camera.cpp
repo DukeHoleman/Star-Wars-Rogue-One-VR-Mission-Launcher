@@ -43,7 +43,10 @@ OrbisCameraConfigExtention output_config0, output_config1;
 // start head tracking without one. It never touches a host webcam: tracking comes from the host
 // headset, so all the guest ever sees are blank frames arriving at the sensor's frame rate.
 // (The title waits for every one, so it is as fast as the title may be.)
-static const u64 VirtualFramePeriodUs = 1000000 / static_cast<u64>(DisplayGrid::FrameRate());
+// (Asked for when it is needed: what is ticked in another launcher is not known before.)
+static u64 VirtualFramePeriodUs() {
+    return 1000000 / static_cast<u64>(DisplayGrid::FrameRate());
+}
 static std::vector<u8> g_virtual_frame;
 static bool g_virtual_started = false;
 static u64 g_virtual_frame_count = 0;
@@ -90,7 +93,7 @@ static s32 GetVirtualFrameData(OrbisCameraFrameData* frame_data) {
         g_virtual_frame_time = Libraries::Kernel::sceKernelGetProcessTime();
         // Keep the sensor's beat when the title is a little late, without saving up frames.
         g_virtual_next_frame_time =
-            std::max(g_virtual_next_frame_time + VirtualFramePeriodUs -
+            std::max(g_virtual_next_frame_time + VirtualFramePeriodUs() -
                          // The headset sets the pace: a second clock must not hold the title up.
                          (DisplayGrid::Get() ? 400 : 0),
                      g_virtual_frame_time);
@@ -100,7 +103,7 @@ static s32 GetVirtualFrameData(OrbisCameraFrameData* frame_data) {
         const u64 now = Libraries::Kernel::sceKernelGetProcessTime();
         if (now >= g_virtual_next_frame_time) {
             g_virtual_frame_time = now;
-            g_virtual_next_frame_time = now + VirtualFramePeriodUs;
+            g_virtual_next_frame_time = now + VirtualFramePeriodUs();
             ++g_virtual_frame_count;
         }
     }

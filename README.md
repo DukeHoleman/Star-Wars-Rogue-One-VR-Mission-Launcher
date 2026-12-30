@@ -276,7 +276,7 @@ Tick **Start at the Mission Menu**, and one picture size, frame rate, turn speed
 
 On the desktop, keyboard and mouse take over when you click in the game. For QtLauncher's **Full Screen** button, press Esc first to free the mouse.
 
-Flight sticks, other keys and other buttons are set in this project's own launcher, under **CONTROLS**. To use them here too, copy `flightstick.ini` from its `user` folder into the one of QtLauncher (**File**, **Open shadPS4 Folder**). What is on for **ROLL**, **NO DEAD ZONE** and **HEAD TILT** in that file stays on, whatever is ticked.
+Flight sticks, other keys and other buttons are set in this project's own launcher, under **CONTROLS**. To use them here too, copy `flightstick.ini` from its `user` folder into the one of QtLauncher (**File**, **Open shadPS4 Folder**). For **Roll**, **No Dead Zone** and **Head Tilt** only the boxes count, not that file.
 
 `Patch-GameFile-to-Boot-to-VR-Mission.cmd` is no longer needed. If you ran it before, the game starts at the mission's menu with or without the box; with `-Undo` it puts the original file back.
 
