@@ -605,35 +605,40 @@ constexpr std::array<u8, 5> ResetCode{0xe8, 0xad, 0x89, 0x1e, 0xff};
 constexpr u64 UsualOf = 0xc53270;
 
 // How large the picture is, on the monitor. The title was told of a headset's display when it opened
-// it, and works out from that what it draws, for each frame anew: views(renderer)
+// it. For each frame it works out from that what it draws: views(renderer) for all of them, and in
+// there view(..., scale, largest scale) for each. On the console it could draw smaller pictures when
+// there was much to do, into the same memory, and make them as large as ever at the end. That is
+// what is done here: the memory stays as it is, whatever the player chooses.
 constexpr u64 ViewsAt = 0x176d080;
 constexpr std::array<u8, 13> ViewsCode = OpenCode;
+constexpr u64 ViewAt = 0x176c430;
+constexpr std::array<u8, 13> ViewCode = OpenCode;
 constexpr u64 RendererHeadset = 0x18;
 constexpr u64 HeadsetPanel = 0x38; // width of both eyes, height
+/// How much of the largest is drawn, 0 for all of it. Only changes between two frames.
+alignas(16) inline float share = 0.0f;
 inline u64 BATTLEFRONT_ABI NoteViews(const u8* renderer) {
     const u64 size = Options::desktop ? Options::screen_size.load() : 0;
-    if (size == 0) {
-        return 0;
-    }
-    // (As the title has it: the width comes first.)
-    const u64 wanted = (size & 0xffffffff) << 32 | (size >> 32) * 2;
     u64 headset;
-    u64 there;
-    if (!Read(reinterpret_cast<u64>(renderer) + RendererHeadset, headset) ||
-        !Read(headset + HeadsetPanel, there) || there == wanted) {
+    std::array<u32, 2> most;
+    if (size == 0 || !Read(reinterpret_cast<u64>(renderer) + RendererHeadset, headset) ||
+        !Read(headset + HeadsetPanel, most)) {
         return 0;
     }
     // Two pictures side by side of 16:9: anything else is not what is meant.
-    const u64 width = there & 0xffffffff;
-    const u64 height = there >> 32;
-    if (height < 360 || height > 2160 || width * 9 != height * 32) {
+    const auto height = static_cast<u32>(size);
+    if (most[1] < 360 || most[1] > 2160 || most[0] * 9 != most[1] * 32) {
         return 0;
     }
-    std::memcpy(reinterpret_cast<void*>(headset + HeadsetPanel), &wanted, sizeof(wanted));
-    Tell(("The title draws " + std::to_string(size >> 32) + "x" +
-          std::to_string(size & 0xffffffff) + " now")
-             .c_str(),
-         headset);
+    const float wanted = height >= most[1] ? 0.0f
+                                           : static_cast<float>(height) / static_cast<float>(most[1]);
+    if (wanted != share) {
+        share = wanted;
+        char text[80];
+        std::snprintf(text, sizeof(text), "The title draws %ux%u of %ux%u now",
+                      static_cast<u32>(size >> 32), height, most[0] / 2, most[1]);
+        Tell(text, headset);
+    }
     return 0;
 }
 
@@ -784,7 +789,7 @@ inline bool Install(u8* base, u8* room) {
     };
     if (hooks.copy == nullptr || !is(ReadAt, ReadCode) || !is(RememberAt, RememberCode) ||
         !is(ReadyAt, ReadyCode) || !is(OpenAt, OpenCode) || !is(LinesAt, LinesCode) ||
-        !is(FindAt, FindCode) || !is(ResetAt, ResetCode) || !is(ViewsAt, ViewsCode) ||
+        !is(FindAt, FindCode) || !is(ResetAt, ResetCode) || !is(ViewsAt, ViewsCode) || !is(ViewAt, ViewCode) ||
         !is(ButtonPage::WordsAt, ButtonPage::WordsCode)) {
         return false;
     }
@@ -836,6 +841,18 @@ inline bool Install(u8* base, u8* room) {
     before(LinesAt, LinesCode.size(), &NoteLines);
     before(FindAt, FindCode.size(), &Find);
     before(ViewsAt, ViewsCode.size(), &NoteViews);
+
+    // The scale is in xmm0, and in xmm1 the largest one, or less than 0 if it is always the same.
+    const u8* const view = next();
+    code.Bytes(0x50, 0x48, 0xb8); // push rax; mov rax, &share
+    code.Address(reinterpret_cast<u64>(&share));
+    code.Bytes(0x83, 0x38, 0x00, 0x74, 0x08); // cmp dword [rax], 0; je +8
+    code.Bytes(0xc5, 0xf8, 0x28, 0xc8);       // vmovaps xmm1, xmm0
+    code.Bytes(0xc5, 0xfa, 0x59, 0x00);       // vmulss xmm0, xmm0, [rax]
+    code.Bytes(0x58);                         // pop rax
+    code.Copy(base + ViewAt, ViewCode.size());
+    code.Jump(base + ViewAt + ViewCode.size());
+    detour(base + ViewAt, view, ViewCode.size());
     before(ButtonPage::WordsAt, ButtonPage::WordsCode.size(), &OwnWords);
 
     const u8* const reset = next();

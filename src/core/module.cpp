@@ -20,7 +20,11 @@
 #include "core/memory.h"
 #include "core/module.h"
 #include "core/tls.h"
+#include "core/vr/flat_view.h"
 #include "core/vr/vr_runtime.h"
+#include "video_core/renderer_vulkan/vk_presenter.h"
+
+extern std::unique_ptr<Vulkan::Presenter> presenter;
 
 namespace Core {
 
@@ -424,6 +428,26 @@ void Module::LoadModuleToMemory(u32& max_tls_index) {
                 const auto& vr_config = Vr::Runtime::Instance().GetConfig();
                 BattlefrontOptions::screen_size =
                     static_cast<u64>(vr_config.flat_width) << 32 | vr_config.flat_height;
+                // The title keeps room for the largest picture that the player may choose later. On
+                // a small graphics card that is the one he starts with.
+                auto& most = BattlefrontOptions::most_pixels;
+                if (flat && vr_config.flat_width != 0) {
+                    const u32 height = vr_config.flat_height;
+                    const u64 video_memory = presenter ? presenter->VideoMemory() : 0;
+                    const u32 fits = video_memory < u64{5} << 30   ? height
+                                     : most < u64{3840} * 2160     ? 1440
+                                                                   : 2160;
+                    const u32 largest = vr_config.flat_width * 9 == height * 16
+                                            ? std::max(height, fits)
+                                            : height;
+                    if (largest != height) {
+                        Vr::flat_most_width = largest / 9 * 16;
+                        Vr::flat_most_height = largest;
+                    }
+                    most = u64{largest} * 16 / 9 * largest;
+                    LOG_INFO(Core, "The picture can be made as large as {} lines, {} MB of video memory",
+                             largest, video_memory >> 20);
+                }
                 const auto user = std::filesystem::absolute(
                     Common::FS::GetUserPath(Common::FS::PathType::UserDir));
                 BattlefrontOptions::controls_file = user / "flightstick.ini";

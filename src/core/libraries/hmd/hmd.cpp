@@ -9,6 +9,7 @@
 #include "core/libraries/kernel/process.h"
 #include "core/libraries/libs.h"
 #include "core/user_settings.h"
+#include "core/vr/flat_view.h"
 #include "core/vr/vr_runtime.h"
 
 namespace Libraries::Hmd {
@@ -47,6 +48,9 @@ static void FillDeviceInformation(OrbisHmdDeviceInformation* info) {
     info->device_info.panel_resolution = {PanelWidth, PanelHeight};
     if (config.flat && config.flat_width != 0) {
         info->device_info.panel_resolution = {config.flat_width * 2, config.flat_height};
+        if (const u32 most = Core::Vr::flat_most_width; most != 0) {
+            info->device_info.panel_resolution = {most * 2, Core::Vr::flat_most_height};
+        }
     }
     info->device_info.flip_to_display_latency = {FlipToDisplayLatency90Hz,
                                                  FlipToDisplayLatency120Hz};

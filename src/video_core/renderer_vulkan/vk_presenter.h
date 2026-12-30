@@ -84,6 +84,11 @@ public:
         return fsr_settings;
     }
 
+    /// Bytes that the graphics card has for us
+    u64 VideoMemory() const {
+        return instance.GetTotalMemoryBudget();
+    }
+
     Frontend::WindowSDL& GetWindow() const {
         return window;
     }
