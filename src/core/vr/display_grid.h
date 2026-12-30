@@ -3,6 +3,7 @@
 // are handed over at a fixed point before each refresh. Three clocks of "about 60 Hz" each drift
 // past one another instead, and for many seconds at a time frames come just too late to be shown.
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
@@ -21,14 +22,24 @@ constexpr Ns HandOverLead{3'500'000};
 
 /// SHADPS4_VR_FPS=<60 to 165>: frames that the title may make in a second. On the console it was
 /// 60. (Battlefront's game goes by a clock of its own, 30 times a second, whatever is drawn.) A real
-/// headset has to refresh as often.
+/// headset has to refresh as often. "auto" is as often as the headset does.
+inline bool FrameRateFits(int rate) {
+    return rate >= 60 && rate <= 165;
+}
+inline std::atomic_int chosen_rate{0}; ///< while the title runs, see ChooseFrameRate
 inline int FrameRate() {
     static const int rate = [] {
         const char* value = std::getenv("SHADPS4_VR_FPS");
         const int wanted = value != nullptr ? std::atoi(value) : 60;
-        return wanted >= 60 && wanted <= 165 ? wanted : 60;
+        return FrameRateFits(wanted) ? wanted : 60;
     }();
-    return rate;
+    const int chosen = chosen_rate;
+    return chosen != 0 ? chosen : rate;
+}
+/// How often the emulated headset refreshes: twice for each frame. "configured" is what was said
+/// when it started.
+inline u32 Refreshes(u32 configured) {
+    return chosen_rate != 0 ? static_cast<u32>(FrameRate()) * 2 : configured;
 }
 inline Ns FramePeriod() {
     return Ns{(1'000'000'000 + FrameRate() / 2) / FrameRate()};
@@ -61,9 +72,31 @@ inline Clock::time_point last_note{};
 inline double period_ns = 0.0;
 inline u32 steady = 0;
 
+/// With "auto": the headset's rate is taken once it has said the same for a while.
+inline void FollowHeadset(float rate) {
+    static const bool automatic = [] {
+        const char* value = std::getenv("SHADPS4_VR_FPS");
+        return value != nullptr && value[0] == 'a';
+    }();
+    static int last = 0;
+    static int same = 0;
+    if (!automatic) {
+        return;
+    }
+    const int now = static_cast<int>(std::lround(rate));
+    same = now == last ? same + 1 : 0;
+    last = now;
+    // (A runtime that makes up every other picture itself says half of it for that time.)
+    if (same == 45 && FrameRateFits(now) && now != FrameRate()) {
+        chosen_rate = now;
+        LOG_INFO(Core_Vr, "The title may make {} frames a second now, as the headset shows", now);
+    }
+}
+
 /// The headset's runtime asked for a picture at `woke`, and says it refreshes `rate` times a second.
 inline void Note(float rate, Clock::time_point woke) {
     std::scoped_lock lock{mutex};
+    FollowHeadset(rate);
     const auto start_over = [&] {
         phase = woke;
         steady = 0;
@@ -111,6 +144,18 @@ inline void KeepOwnTime() {
     own = true;
     own_start = Clock::now();
     own_present = PresentAfter();
+}
+
+/// Another rate while the title runs, on the monitor
+inline void ChooseFrameRate(int rate) {
+    std::scoped_lock lock{mutex};
+    if (!own || !FrameRateFits(rate) || rate == FrameRate()) {
+        return;
+    }
+    chosen_rate = rate;
+    own_start = Clock::now();
+    own_present = PresentAfter();
+    LOG_INFO(Core_Vr, "The title may make {} frames a second now", rate);
 }
 
 inline Ns PresentAt() {

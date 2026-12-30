@@ -962,7 +962,7 @@ float Runtime::HeadsetRefreshRate() const {
         std::chrono::steady_clock::now() - display_refresh.time < std::chrono::milliseconds{500}) {
         return display_refresh.rate;
     }
-    return static_cast<float>(config.refresh_rate);
+    return static_cast<float>(DisplayGrid::Refreshes(config.refresh_rate));
 }
 
 DeviceState Runtime::DemoHead() const {

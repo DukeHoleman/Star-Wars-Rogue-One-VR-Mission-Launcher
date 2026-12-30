@@ -111,7 +111,7 @@ If you use SteamVR, start it before you press PLAY.
 
 This is the size the game really draws, not a picture scaled up afterwards. If the game does not keep up, go down a step or two. If that changes nothing, your processor is the limit: choose a lower frame rate.
 
-**Frame rate:** 60, 72, 80 or 90 in a headset. Set the headset to the same number of Hz. The original runs at 60, and 90 takes a fast processor. The mission itself runs at the same speed whatever you choose.
+**Frame rate:** **AUTO** makes as many frames as your headset shows. Or choose 60, 72, 80 or 90, and set the headset to the same number of Hz. The original runs at 60, and 90 takes a fast processor. The mission itself runs at the same speed whatever you choose.
 
 While you play in the headset, the monitor shows one ordinary 16:9 picture of what you see. It is cut out of the left eye's picture, so it takes nothing away from the headset. F8 shows both eyes instead.
 
@@ -147,7 +147,7 @@ Rolling only works with **ROLL** switched on, see below. The sticks change place
 
 **NO DEAD ZONE** (under **OPTIONS**) is for the gamepad only: a flight stick never has one. The game ignores the first 22% of its sticks. Switched on, they work from the middle. If the X-wing then turns by itself, your gamepad's stick is worn: switch it off again.
 
-All of these are also in the game: pause and choose **PC OPTIONS**. What you change there counts for the launcher too. Resolution, frame rate, control delay and where the game is shown change the next time you start it, everything else at once. **VR OPTIONS** in there also has what the window on your desktop shows while you play in the headset.
+All of these are also in the game: pause and choose **PC OPTIONS**. What you change there counts for the launcher too. The resolution in a headset and the control delay change the next time you start the game, everything else at once, also the resolution and the frame rate on the desktop. **VR OPTIONS** in there also has what the window on your desktop shows while you play in the headset.
 
 **ROLL** (also under **OPTIONS**) lets you roll the X-wing with the left stick sideways, or by twisting a flight stick. The original mission has the input for it but never uses it. The further you go, the faster it rolls, and when you let go it stays as it is. The original always pulls the ship back to level: switched off, it does so again. It is off at first: rolling in VR can make you feel sick.
 

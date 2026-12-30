@@ -421,6 +421,9 @@ void Module::LoadModuleToMemory(u32& max_tls_index) {
                      own_options ? "ready" : "not in this version");
             if (own_options) {
                 BattlefrontOptions::desktop = flat;
+                const auto& vr_config = Vr::Runtime::Instance().GetConfig();
+                BattlefrontOptions::screen_size =
+                    static_cast<u64>(vr_config.flat_width) << 32 | vr_config.flat_height;
                 const auto user = std::filesystem::absolute(
                     Common::FS::GetUserPath(Common::FS::PathType::UserDir));
                 BattlefrontOptions::controls_file = user / "flightstick.ini";

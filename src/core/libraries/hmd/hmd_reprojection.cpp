@@ -94,6 +94,7 @@ EarlyStart& Early() {
                                            ? EarlyStart::Mode::Never
                                            : EarlyStart::Mode::AsNeeded;
                             }()};
+    early.SetPeriod(DisplayGrid::FramePeriod());
     return early;
 }
 

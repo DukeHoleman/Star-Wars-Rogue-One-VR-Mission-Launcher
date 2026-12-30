@@ -22,6 +22,7 @@
 #include "common/string_util.h"
 #include "common/thread.h"
 #include "core/battlefront_start.h"
+#include "core/battlefront_options.h"
 #include "core/battlefront_switches.h"
 #include "core/emulator_settings.h"
 #include "core/vr/flat_view.h"
@@ -616,6 +617,24 @@ void Emulator::Run(std::filesystem::path file, std::vector<std::string> args,
         }
         const auto& ticked = Core::BattlefrontSwitches::ticked;
         ApplyBattlefrontMemory(ticked.Desktop() ? BattlefrontFlatScale() : ticked.eye_scale);
+        // On the monitor the player may choose another size while he plays. Room for the largest is
+        // set aside now, if the computer has it.
+        if (const double flat = BattlefrontFlatScale(); flat != 1.0) {
+            const auto pixels = [](double scale) {
+                return static_cast<u64>(scale * scale * 960.0 * 1080.0 + 0.5);
+            };
+            constexpr double Largest = 2.8284271247461903; // 3840x2160
+            double most = std::max(2.0, flat);
+#ifdef _WIN32
+            MEMORYSTATUSEX memory{};
+            memory.dwLength = sizeof(memory);
+            if (GlobalMemoryStatusEx(&memory) && memory.ullAvailPageFile > (u64{16} << 30)) {
+                most = Largest;
+            }
+#endif
+            ApplyBattlefrontMemory(most);
+            Core::BattlefrontOptions::most_pixels = pixels(most);
+        }
     }
     // Switch to configured log
     Common::Log::Switch((!id.empty() && EmulatorSettings.IsLogSeparate()) ? id + ".log"

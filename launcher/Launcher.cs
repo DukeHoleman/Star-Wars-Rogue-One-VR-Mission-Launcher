@@ -36,7 +36,7 @@ namespace RogueOneVr
         };
 
         // How many pictures a second. The game's own clock does not depend on it.
-        static readonly Item[] Rates = { new Item("", "60 FPS", ""), new Item("72", "72 FPS", ""), new Item("80", "80 FPS", ""), new Item("90", "90 FPS", "") };
+        static readonly Item[] Rates = { new Item("auto", "AUTO", ""), new Item("", "60 FPS", ""), new Item("72", "72 FPS", ""), new Item("80", "80 FPS", ""), new Item("90", "90 FPS", "") };
         static readonly Item[] ScreenRates = { new Item("", "60 FPS", ""), new Item("90", "90 FPS", ""), new Item("120", "120 FPS", ""), new Item("144", "144 FPS", ""), new Item("165", "165 FPS", "") };
 
         // The launcher's own window, by how much larger it is than 1000 x 600. Those that fit are shown.
@@ -469,7 +469,8 @@ namespace RogueOneVr
             size.Value = Value("resolution");
             full.On = Value("fullscreen") == "on";
             wide.Value = Value("resolution_monitor");
-            rate.Value = Value("fps");
+            // As the headset refreshes, until something else is chosen.
+            rate.Value = saved.ContainsKey("fps") ? Value("fps") : "auto";
             screenRate.Value = Value("fps_monitor");
             screen.Index = Value("play_on") == "monitor" ? 1 : 0;
         }
@@ -541,7 +542,7 @@ namespace RogueOneVr
         void ShowVr()
         {
             string hertz = rate.Value == "" ? "60" : rate.Value;
-            string help = "Set it to " + hertz + " Hz" + (rate.Value == "" ? " if it can do that" : ", or choose another frame rate") + ".\nHold OPTIONS or press Home to reset the view.";
+            string help = (rate.Value == "auto" ? "The game runs at your headset's own rate" : "Set it to " + hertz + " Hz" + (rate.Value == "" ? " if it can do that" : ", or choose another frame rate")) + ".\nHold OPTIONS or press Home to reset the view.";
             const string itself = "\nPLAY can be pressed as soon as it is found.";
             string say = "";
             Color color = Look.Bad;
@@ -554,7 +555,7 @@ namespace RogueOneVr
                 case Seen.NoSteamVr: say = "SteamVR Is Not Running"; help = "Start SteamVR with your headset connected." + itself; break;
                 case Seen.NoSoftware: say = "No VR Software Found"; help = "Install your headset's software and make it the\nOpenXR runtime of Windows in its settings."; break;
                 case Seen.NoVulkan: say = "This VR Software Cannot Be Used"; help = "It does not support Vulkan through OpenXR. Choose\nanother OpenXR runtime, such as SteamVR."; break;
-                default: say = "VR headset could not be checked"; color = Look.Dim; can = true; help = "Start your headset's software first, at " + hertz + " Hz if it can.\nHold OPTIONS or press Home to reset the view."; break;
+                default: say = "VR headset could not be checked"; color = Look.Dim; can = true; help = "Start your headset's software first" + (rate.Value == "auto" ? "" : ", at " + hertz + " Hz if it can") + ".\nHold OPTIONS or press Home to reset the view."; break;
             }
             if (!InVr)
             {

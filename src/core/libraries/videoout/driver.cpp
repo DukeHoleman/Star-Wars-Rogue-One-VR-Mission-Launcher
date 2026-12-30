@@ -398,7 +398,8 @@ void VideoOutDriver::SubmitHmdFrameInternal(VideoOutPort* port, const HmdFrame& 
     std::scoped_lock lock{mutex};
     DisplayGrid::NoteArrival(DisplayGrid::Clock::now(),
                              DisplayGrid::Ns{1000000000 /
-                                             Core::Vr::Runtime::Instance().GetConfig().refresh_rate});
+                                             DisplayGrid::Refreshes(
+                                                 Core::Vr::Runtime::Instance().GetConfig().refresh_rate)});
     requests.push({
         .frame = frames.shown,
         .port = port,
@@ -424,9 +425,12 @@ void VideoOutDriver::SubmitHmdFrameInternal(VideoOutPort* port, const HmdFrame& 
 
 void VideoOutDriver::PresentThread(std::stop_token token) {
     const auto& vr = Core::Vr::Runtime::Instance();
-    const u32 vblank_frequency = vr.IsHeadsetConnected() ? vr.GetConfig().refresh_rate
-                                                        : EmulatorSettings.GetVblankFrequency();
-    const std::chrono::nanoseconds vblank_period(1000000000 / vblank_frequency);
+    const auto refreshes = [&vr] {
+        return vr.IsHeadsetConnected() ? DisplayGrid::Refreshes(vr.GetConfig().refresh_rate)
+                                       : EmulatorSettings.GetVblankFrequency();
+    };
+    u32 vblank_frequency = refreshes();
+    std::chrono::nanoseconds vblank_period(1000000000 / vblank_frequency);
     u32 social_vblank_accumulator = 0;
 
     Common::SetCurrentThreadName("shadPS4:PresentThread");
@@ -446,6 +450,13 @@ void VideoOutDriver::PresentThread(std::stop_token token) {
 
     auto last_tick = DisplayGrid::Clock::now();
     while (!token.stop_requested()) {
+        // (The player may choose another frame rate, see BattlefrontOptions.)
+        if (const u32 now = refreshes(); now != vblank_frequency) {
+            vblank_frequency = now;
+            vblank_period = std::chrono::nanoseconds(1000000000 / vblank_frequency);
+            timer = Common::AccurateTimer{vblank_period};
+            social_vblank_accumulator = 0;
+        }
         const auto grid = vr.IsHeadsetConnected() ? DisplayGrid::Get() : std::nullopt;
         if (grid) {
             // Keep the emulated refreshes at a fixed distance from those of the headset.

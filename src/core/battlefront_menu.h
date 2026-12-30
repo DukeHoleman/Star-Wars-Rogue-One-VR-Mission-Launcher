@@ -159,9 +159,8 @@ inline constexpr std::array<Tab, 4> Tabs{{
      {{{"FLYING", {Options::Roll, Options::RollSpeed, Options::ControlDelay, None, None}},
        {"DESKTOP", {Options::HeadTilt, None, None, None, None}}}}},
     {"PC OPTIONS / VIDEO",
-     {{{"START THE GAME", {Options::PlayOn, Options::EyeRate, None, None, None}},
-       {"DESKTOP",
-        {Options::ScreenSize, Options::ScreenRate, Options::Fullscreen, None, None}}}}},
+     {{{"PICTURE", {Options::ScreenSize, Options::ScreenRate, None, None, None}},
+       {"WINDOW", {Options::Fullscreen, None, None, None, None}}}}},
     {"VR OPTIONS",
      {{{"HEADSET", {Options::HeadMoves, Options::EyeSize, None, None, None}},
        {"DESKTOP WINDOW", {Options::BothEyes, Options::HeadsetWindow, None, None, None}}}}},
@@ -605,6 +604,39 @@ constexpr u64 ResetAt = 0x1a6a8be;
 constexpr std::array<u8, 5> ResetCode{0xe8, 0xad, 0x89, 0x1e, 0xff};
 constexpr u64 UsualOf = 0xc53270;
 
+// How large the picture is, on the monitor. The title was told of a headset's display when it opened
+// it, and works out from that what it draws, for each frame anew: views(renderer)
+constexpr u64 ViewsAt = 0x176d080;
+constexpr std::array<u8, 13> ViewsCode = OpenCode;
+constexpr u64 RendererHeadset = 0x18;
+constexpr u64 HeadsetPanel = 0x38; // width of both eyes, height
+inline u64 BATTLEFRONT_ABI NoteViews(const u8* renderer) {
+    const u64 size = Options::desktop ? Options::screen_size.load() : 0;
+    if (size == 0) {
+        return 0;
+    }
+    // (As the title has it: the width comes first.)
+    const u64 wanted = (size & 0xffffffff) << 32 | (size >> 32) * 2;
+    u64 headset;
+    u64 there;
+    if (!Read(reinterpret_cast<u64>(renderer) + RendererHeadset, headset) ||
+        !Read(headset + HeadsetPanel, there) || there == wanted) {
+        return 0;
+    }
+    // Two pictures side by side of 16:9: anything else is not what is meant.
+    const u64 width = there & 0xffffffff;
+    const u64 height = there >> 32;
+    if (height < 360 || height > 2160 || width * 9 != height * 32) {
+        return 0;
+    }
+    std::memcpy(reinterpret_cast<void*>(headset + HeadsetPanel), &wanted, sizeof(wanted));
+    Tell(("The title draws " + std::to_string(size >> 32) + "x" +
+          std::to_string(size & 0xffffffff) + " now")
+             .c_str(),
+         headset);
+    return 0;
+}
+
 // ---- Words and pictures -----------------------------------------------------------------------
 
 constexpr u32 RootTitle = 330958334;
@@ -752,7 +784,7 @@ inline bool Install(u8* base, u8* room) {
     };
     if (hooks.copy == nullptr || !is(ReadAt, ReadCode) || !is(RememberAt, RememberCode) ||
         !is(ReadyAt, ReadyCode) || !is(OpenAt, OpenCode) || !is(LinesAt, LinesCode) ||
-        !is(FindAt, FindCode) || !is(ResetAt, ResetCode) ||
+        !is(FindAt, FindCode) || !is(ResetAt, ResetCode) || !is(ViewsAt, ViewsCode) ||
         !is(ButtonPage::WordsAt, ButtonPage::WordsCode)) {
         return false;
     }
@@ -803,6 +835,7 @@ inline bool Install(u8* base, u8* room) {
     before(OpenAt, OpenCode.size(), &NoteOpen);
     before(LinesAt, LinesCode.size(), &NoteLines);
     before(FindAt, FindCode.size(), &Find);
+    before(ViewsAt, ViewsCode.size(), &NoteViews);
     before(ButtonPage::WordsAt, ButtonPage::WordsCode.size(), &OwnWords);
 
     const u8* const reset = next();

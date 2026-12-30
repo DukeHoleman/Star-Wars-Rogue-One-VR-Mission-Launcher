@@ -5,6 +5,8 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
+#include <cmath>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -17,6 +19,8 @@
 #include "core/battlefront_flight.h"
 #include "core/battlefront_switches.h"
 #include "core/vr/desktop_sim.h"
+#include "core/vr/display_grid.h"
+#include "core/vr/flat_view.h"
 #include "input/flight_stick.h"
 #include "input/keyboard_mouse.h"
 #include "video_core/renderer_vulkan/monitor_view.h"
@@ -64,11 +68,9 @@ enum : size_t {
     RollSpeed,
     ControlDelay,
     HeadTilt,
-    PlayOn,
     ScreenSize,
     ScreenRate,
     Fullscreen,
-    EyeRate,
     HeadMoves,
     EyeSize,
     BothEyes,
@@ -130,17 +132,9 @@ inline constexpr std::array<Option, Count> All{{
      "On the desktop, your head turns and tips a little to where you steer. Does nothing in a "
      "headset.",
      File::Controls, "head_tilt", OffOn, 0, true, true},
-    {"Play On",
-     "Where the game is shown. Used the next time you start the game.",
-     File::Launcher,
-     "play_on",
-     {{{"VR Headset", "headset"}, {"Desktop", "monitor"}}},
-     0,
-     false,
-     true},
     {"Resolution",
-     "The size of the picture on the desktop. The largest need a very fast graphics card. Used the "
-     "next time you start the game.",
+     "The size of the picture when you play on the desktop. The largest need a very fast graphics "
+     "card.",
      File::Launcher,
      "resolution_monitor",
      {{{"1280x720", "1280x720"},
@@ -150,16 +144,16 @@ inline constexpr std::array<Option, Count> All{{
        {"3200x1800", "3200x1800"},
        {"3840x2160", "3840x2160"}}},
      2,
-     false,
+     true,
      true},
     {"Frame Rate",
-     "On the desktop. Your monitor has to refresh at least that often. Used the next time you start "
-     "the game.",
+     "When you play on the desktop. Your monitor has to refresh at least that often. If the game "
+     "does not keep up, a lower one looks better.",
      File::Launcher,
      "fps_monitor",
      {{{"60 FPS", ""}, {"90 FPS", "90"}, {"120 FPS", "120"}, {"144 FPS", "144"}, {"165 FPS", "165"}}},
      0,
-     false,
+     true,
      true},
     {"Fullscreen",
      "When you play on the desktop. The same as F11.",
@@ -169,14 +163,6 @@ inline constexpr std::array<Option, Count> All{{
      0,
      true,
      false},
-    {"VR Frame Rate",
-     "In the headset. Choose what your headset is set to. Used the next time you start the game.",
-     File::Launcher,
-     "fps",
-     {{{"60 FPS", ""}, {"72 FPS", "72"}, {"80 FPS", "80"}, {"90 FPS", "90"}}},
-     0,
-     false,
-     true},
     {"Head Movement",
      "The original pushes your head around in the cockpit as the ship turns. Turn this off and your "
      "head stays where it is.",
@@ -234,10 +220,21 @@ inline const std::filesystem::path& PathOf(File file) {
 /// The title is shown on the monitor alone, without a headset.
 inline bool desktop{};
 
+/// On the monitor: how large the title's picture is, and how many pixels it may have in the memory
+/// that was set aside when it started. A larger one has to wait for the next start.
+inline std::atomic<u64> screen_size{}; // width << 32 | height, 0: not known
+inline u64 most_pixels{2 * 2 * 960 * 1080};
+inline bool size_waits{};
+inline u64 SizeOf(std::string_view text) {
+    unsigned width = 0;
+    unsigned height = 0;
+    return Vr::ParseSize(text.data(), width, height) ? u64{width} << 32 | height : 0;
+}
+
 /// Whether it does something now: some are for the headset, or for the monitor.
 inline bool Live(size_t which) {
     return which == HeadMoves || which == BothEyes || which == HeadsetWindow ? !desktop
-           : which == Fullscreen                                             ? desktop
+           : which == Fullscreen || which == ScreenSize || which == ScreenRate ? desktop
                                                                              : All[which].now;
 }
 
@@ -328,7 +325,9 @@ inline size_t Nearest(size_t which, float value) {
     size_t best = 0;
     float least = 1.0e9f;
     for (size_t i = 0; i < option.Count(); ++i) {
-        const float off = std::abs(static_cast<float>(std::atoi(option.choices[i].saved.data())) - value);
+        const std::string_view saved = option.choices[i].saved;
+        const int number = saved.empty() ? 60 : std::atoi(saved.data()); // (only for frame rates)
+        const float off = std::abs(static_cast<float>(number) - value);
         if (off < least) {
             least = off;
             best = i;
@@ -369,6 +368,15 @@ inline size_t Now(size_t which) {
         return DesktopSim01::lean_wanted ? 1 : 0;
     case HeadMoves:
         return head_moves > 0.5f ? 1 : 0;
+    case ScreenSize:
+        for (size_t i = 0; i < All[which].Count() && !size_waits; ++i) {
+            if (SizeOf(All[which].choices[i].saved) == screen_size) {
+                return i;
+            }
+        }
+        return Kept(which);
+    case ScreenRate:
+        return Nearest(which, static_cast<float>(DisplayGrid::FrameRate()));
     case BothEyes:
         return MonitorView::both_eyes ? 1 : 0;
     case HeadsetWindow:
@@ -411,6 +419,17 @@ inline void Apply(size_t which, size_t index) {
     case HeadMoves:
         head_moves = number / 100.0f;
         HeadTips(index != 0 ? 1.0f : TipsInstead);
+        break;
+    case ScreenSize: {
+        const u64 size = SizeOf(All[which].choices[index].saved);
+        size_waits = screen_size == 0 || (size >> 32) * (size & 0xffffffff) > most_pixels;
+        if (!size_waits) {
+            screen_size = size;
+        }
+        break;
+    }
+    case ScreenRate:
+        DisplayGrid::ChooseFrameRate(number == 0.0f ? 60 : static_cast<int>(number));
         break;
     case BothEyes:
         MonitorView::both_eyes = index != 0;

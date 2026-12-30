@@ -18,6 +18,11 @@ public:
 
     explicit EarlyStart(Ms period_, Mode mode_ = Mode::AsNeeded) : period{period_}, mode{mode_} {}
 
+    /// The headset may turn out to refresh more often than was thought.
+    void SetPeriod(Ms wanted) {
+        period = wanted;
+    }
+
     /// The title comes with a finished frame.
     void Arrived(Clock::time_point now) {
         if (began == Clock::time_point{}) {
