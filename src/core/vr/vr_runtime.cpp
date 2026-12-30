@@ -348,10 +348,7 @@ void Runtime::TurnView(int steps) {
     static const float step = [] {
         float degrees = 30.0f;
         if (const char* value = std::getenv("SHADPS4_VR_TURN"); value != nullptr && *value != '\0') {
-            // (From 100 on it is how fast Battlefront's X-wing turns, in percent: not for this.)
-            if (const float wanted = static_cast<float>(std::atof(value)); wanted < 100.0f) {
-                degrees = std::clamp(wanted, 0.0f, 90.0f);
-            }
+            degrees = std::clamp(static_cast<float>(std::atof(value)), 0.0f, 90.0f);
         }
         return degrees / 57.29578f;
     }();

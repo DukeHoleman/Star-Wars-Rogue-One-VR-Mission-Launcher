@@ -388,8 +388,8 @@ static void ApplyTitleDefaults(const std::string& id) {
     if (ticked.frame_rate != 0) {
         set_default("SHADPS4_VR_FPS", std::to_string(ticked.frame_rate).c_str());
     }
-    if (ticked.turn_speed > 100) {
-        set_default("SHADPS4_VR_TURN", std::to_string(ticked.turn_speed).c_str());
+    if (ticked.roll_speed > 100) {
+        set_default("SHADPS4_VR_ROLL_SPEED", std::to_string(ticked.roll_speed).c_str());
     }
     if (ticked.no_head_movement) {
         set_default("SHADPS4_VR_HEAD_MOVES", "0");

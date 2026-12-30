@@ -431,13 +431,12 @@ void Module::LoadModuleToMemory(u32& max_tls_index) {
                 LOG_INFO(Core, "Battlefront's view tips {:.2f} times as far up and down: {}", times,
                          BattlefrontFlight::TipHead(base, room) ? "ready" : "not found");
             }
-            if (const char* turn = std::getenv("SHADPS4_VR_TURN"); turn != nullptr) {
-                BattlefrontFlight::turn_faster =
-                    std::clamp(static_cast<float>(std::atoi(turn)), 100.0f, 300.0f) / 100.0f;
+            if (const char* roll = std::getenv("SHADPS4_VR_ROLL_SPEED"); roll != nullptr) {
+                BattlefrontFlight::roll_faster =
+                    std::clamp(static_cast<float>(std::atoi(roll)), 100.0f, 300.0f) / 100.0f;
             }
             if (BattlefrontFlight::hooks.copy != nullptr) {
-                if (BattlefrontFlight::hooks.flight || flat || keyboard ||
-                    BattlefrontFlight::turn_faster > 1.0f) {
+                if (BattlefrontFlight::hooks.flight || flat || keyboard) {
                     const bool done = BattlefrontFlight::Install(base, room);
                     LOG_INFO(Core, "Battlefront's flight controls {}",
                              done ? "are ready" : "are of an unknown version");

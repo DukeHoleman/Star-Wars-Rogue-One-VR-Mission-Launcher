@@ -678,8 +678,8 @@ namespace RogueOneVr
                 // The cockpit tips a little further instead when the ship goes up or down.
                 if (InVr && head < 100) how.EnvironmentVariables["SHADPS4_VR_HEAD_TIPS"] = "125";
                 how.EnvironmentVariables["SHADPS4_VR_RECENTER_HINT"] = "0";
-                int turn;   // in percent
-                if (int.TryParse(Value("turn"), out turn) && turn > 100) how.EnvironmentVariables["SHADPS4_VR_TURN"] = Math.Min(turn, 125).ToString();
+                int fast;   // in percent
+                if (int.TryParse(Value("roll_speed"), out fast) && fast > 100) how.EnvironmentVariables["SHADPS4_VR_ROLL_SPEED"] = Math.Min(fast, 125).ToString();
                 p = Process.Start(how);
             }
             catch (Exception e)

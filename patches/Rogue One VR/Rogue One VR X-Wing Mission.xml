@@ -311,8 +311,8 @@
         </PatchList>
     </Metadata>
     <Metadata Title="STAR WARS Battlefront"
-              Name="Rogue One VR X-Wing Mission Turn Speed 110"
-              Note="The X-wing can turn and roll 10% faster. Tick one turn speed only. With none it is as in the original. In VR it can make you feel sick. Needs shadPS4-Rogue_One_VR_Mission.exe, newer than version 1.3."
+              Name="Rogue One VR X-Wing Mission Roll Speed 110"
+              Note="Rolls 10% faster. Aiming stays as it is. Tick Roll as well, and one roll speed only. In VR it can make you feel sick. Needs shadPS4-Rogue_One_VR_Mission.exe, newer than version 1.3."
               Author="Battlefront VR"
               PatchVer="2.0"
               AppVer="01.12"
@@ -323,8 +323,8 @@
         </PatchList>
     </Metadata>
     <Metadata Title="STAR WARS Battlefront"
-              Name="Rogue One VR X-Wing Mission Turn Speed 125"
-              Note="The X-wing can turn and roll 25% faster. Tick one turn speed only. With none it is as in the original. In VR it can make you feel sick. Needs shadPS4-Rogue_One_VR_Mission.exe, newer than version 1.3."
+              Name="Rogue One VR X-Wing Mission Roll Speed 125"
+              Note="Rolls 25% faster. Aiming stays as it is. Tick Roll as well, and one roll speed only. In VR it can make you feel sick. Needs shadPS4-Rogue_One_VR_Mission.exe, newer than version 1.3."
               Author="Battlefront VR"
               PatchVer="2.0"
               AppVer="01.12"

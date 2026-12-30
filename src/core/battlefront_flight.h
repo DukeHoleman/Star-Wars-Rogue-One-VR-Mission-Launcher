@@ -60,12 +60,6 @@ constexpr std::array<std::array<u8, 5>, 2> LevelCode{
     {{0xe8, 0x06, 0x01, 0xa9, 0x00}, {0xe8, 0x82, 0xff, 0xa8, 0x00}}};
 constexpr u64 ApplyTorqueAt = 0x1007fd0;
 
-// Before that, where the two forces of the stick are applied, up and down and to the sides. What
-// slows the turning grows with its speed, so a force that is larger turns it faster by as much.
-constexpr std::array<u64, 2> SteerAt{0x577cc0, 0x577d4f};
-constexpr std::array<std::array<u8, 5>, 2> SteerCode{
-    {{0xe8, 0x0b, 0x03, 0xa9, 0x00}, {0xe8, 0x7c, 0x02, 0xa9, 0x00}}};
-
 // float valueOf(input, action)
 constexpr u64 InputValueAt = 0x514cd0;
 constexpr std::array<u8, 12> InputValueCode{0x48, 0x8d, 0x05, 0xd1, 0xe4, 0x35,
@@ -215,9 +209,9 @@ Adjust(u8* entity) {
 #define BATTLEFRONT_ABI
 #endif
 
-/// SHADPS4_VR_TURN=<100 to 300>: how fast the X-wing turns and rolls at most, in percent of what
-/// the title lets it
-alignas(16) inline float turn_faster = 1.0f;
+/// SHADPS4_VR_ROLL_SPEED=<100 to 300>: how fast the X-wing rolls at most, in percent of RollSpeed.
+/// Where the player aims it turns as ever.
+inline float roll_faster = 1.0f;
 
 using InputValue = float BATTLEFRONT_ABI (*)(const void* input, u32 action);
 inline InputValue input_value;
@@ -274,7 +268,7 @@ inline float RollAsked(const u8* entity, const u8* input) {
 inline const float* BATTLEFRONT_ABI Limit(const float* degrees, const u8* entity, const u8* input) {
     static constexpr float Away = 1000.0f;
     static thread_local float most;
-    most = *degrees * turn_faster;
+    most = *degrees;
     return RollAsked(entity, input) == 0.0f ? &most : &Away;
 }
 
@@ -382,7 +376,7 @@ inline void BATTLEFRONT_ABI Roll(const u8* entity, const u8* input, float* torqu
     std::memcpy(&data, entity + 0x28, sizeof(data));
     float most;
     std::memcpy(&most, data + 0x170, sizeof(most));
-    most *= turn_faster * std::numbers::pi_v<float> / 180.0f;
+    most *= std::numbers::pi_v<float> / 180.0f;
     const float now_rolling = speed[0] * forward[0] + speed[1] * forward[1] + speed[2] * forward[2];
     float others = 0.0f;
     for (int i = 0; i < 3; ++i) {
@@ -391,7 +385,7 @@ inline void BATTLEFRONT_ABI Roll(const u8* entity, const u8* input, float* torqu
     }
     others = std::sqrt(others);
     // (To the right is the other way around the axis that points forward.)
-    const float wanted = -roll * most * RollSpeed;
+    const float wanted = -roll * most * RollSpeed * roll_faster;
     const float next =
         now_rolling +
         (wanted - now_rolling) * (1.0f - std::exp(-std::clamp(seconds, 0.0f, 0.1f) / RollDelay));
@@ -1650,7 +1644,7 @@ inline bool Install(u8* base, u8* room) {
     detour(energy, room, EnergyMoved);
     detour(dead_zone, second, DeadZoneMoved);
 
-    if (!hooks.roll && !hooks.watch && turn_faster <= 1.0f) {
+    if (!hooks.roll && !hooks.watch) {
         return true;
     }
     if (std::memcmp(base + LevelAt[0], LevelCode[0].data(), LevelCode[0].size()) != 0 ||
@@ -1729,24 +1723,6 @@ inline bool Install(u8* base, u8* room) {
     code.Bytes(0x48, 0x83, 0xc4, 0x08, 0xc3); // add rsp, 8; ret
     for (const u64 from : LimitAt) {
         call_instead(from, limit);
-    }
-
-    if (turn_faster > 1.0f &&
-        std::memcmp(base + SteerAt[0], SteerCode[0].data(), SteerCode[0].size()) == 0 &&
-        std::memcmp(base + SteerAt[1], SteerCode[1].data(), SteerCode[1].size()) == 0) {
-        u8* const steer = room + 0x480;
-        code.at = steer;
-        code.Bytes(0x50, 0x48, 0xb8); // push rax; mov rax, turn_faster
-        code.Address(reinterpret_cast<u64>(&turn_faster));
-        code.Bytes(0xc4, 0xe2, 0x79, 0x18, 0x08); // vbroadcastss xmm1, [rax]
-        code.Bytes(0xc5, 0xf0, 0x59, 0x0a);       // vmulps xmm1, xmm1, [rdx]
-        code.Bytes(0xc5, 0xf8, 0x11, 0x0a);       // vmovups [rdx], xmm1
-        code.Bytes(0x58);                         // pop rax
-        code.Jump(base + ApplyTorqueAt);
-        for (const u64 from : SteerAt) {
-            call_instead(from, steer);
-        }
-        hooks.tell("The X-wing turns faster", SteerAt[0]);
     }
     return true;
 }

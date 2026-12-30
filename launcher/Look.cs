@@ -535,6 +535,71 @@ namespace RogueOneVr
         }
     }
 
+    /// <summary>From nothing more to the most, in steps.</summary>
+    class Slide : Drawn
+    {
+        readonly int steps;
+        readonly Func<int, string> words;
+        int at;
+        public Action Changed = delegate { };
+
+        public Slide(string name, int steps, Func<int, string> words)
+        {
+            this.steps = steps;
+            this.words = words;
+            AccessibleName = name;
+            AccessibleRole = AccessibleRole.Slider;
+            Font = Look.Make(9.5f, FontStyle.Bold);
+        }
+
+        public int At
+        {
+            get { return at; }
+            set
+            {
+                int now = Math.Max(0, Math.Min(steps, value));
+                AccessibleDescription = words(now);
+                if (now == at) return;
+                at = now;
+                Invalidate();
+                Changed();
+            }
+        }
+
+        int Knob { get { return Height * 5 / 9; } }
+        /// <summary>The words stand to the right of the line.</summary>
+        int Line { get { return Width * 7 / 10; } }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            int thin = Math.Max(4, Height / 6), top = (Height - thin) / 2, x = (Line - Knob) * at / steps;
+            Look.Box(e.Graphics, new Rectangle(0, top, Line, thin), Look.Box1, Enabled ? Look.GoldDim : Look.Line, 1f);
+            if (at > 0 && Enabled) Look.Box(e.Graphics, new Rectangle(0, top, x + Knob / 2, thin), Look.Gold, Color.Transparent, 0);
+            Look.Box(e.Graphics, new Rectangle(x, (Height - Knob) / 2, Knob, Knob), Enabled ? Look.White : Look.Line, Chosen ? Look.Gold : Color.Transparent, Chosen ? Thick : 0);
+            Look.Words(e.Graphics, words(at), Font, new Rectangle(Line, 0, Width - Line, Height), Enabled ? Look.Text : Look.Dim, TextFormatFlags.Right);
+        }
+
+        void Follow(MouseEventArgs e)
+        {
+            int room = Math.Max(1, Line - Knob), old = at;
+            At = (Math.Max(0, Math.Min(room, e.X - Knob / 2)) * steps * 2 + room) / (room * 2);
+            if (at != old) RogueOneVr.Click.Play();
+        }
+
+        protected override void OnMouseDown(MouseEventArgs e) { base.OnMouseDown(e); if (Down) Follow(e); }
+        protected override void OnMouseMove(MouseEventArgs e) { if (Down) Follow(e); base.OnMouseMove(e); }
+        protected override bool IsInputKey(Keys k) { return k == Keys.Left || k == Keys.Right || base.IsInputKey(k); }
+
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            int old = at;
+            if (e.KeyCode == Keys.Left) At--;
+            if (e.KeyCode == Keys.Right) At++;
+            if (at != old) RogueOneVr.Click.Play();
+            base.OnKeyDown(e);
+        }
+    }
+
     /// <summary>A line to write on.</summary>
     class Entry : Control
     {
