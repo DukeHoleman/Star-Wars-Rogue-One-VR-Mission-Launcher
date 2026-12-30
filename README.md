@@ -155,7 +155,7 @@ All of these are also in the game: pause and choose **PC OPTIONS**. What you cha
 
 **ROLL SPEED** (under **OPTIONS**) lets the X-wing roll up to 25 percent faster, while **ROLL** is on. How it turns when you aim stays as in the original. In a headset, rolling faster can make you feel sick.
 
-**Roll Stick** (in the game, under **PC OPTIONS**, **GAMEPLAY**) is the thumbstick of a controller that rolls. **Left** is the usual. With **Right**, the left stick aims left and right instead, and the right one still aims up and down. The picture of the controller in the pause menu shows it the way you set it. **Invert Roll**, below it, makes the X-wing roll the other way around, whatever you play with. In the launcher, **CONTROLS** has both for each way to play.
+**Roll Stick** (in the game, under **PC OPTIONS**, **GAMEPLAY**) is the thumbstick of a controller that rolls. **Left** is the usual. With **Right**, the left stick aims left and right instead, and the right one still aims up and down. The picture of the controller in the pause menu shows it the way you set it. **Invert Roll**, below it, makes the X-wing roll the other way around, whatever you play with. If you also reversed Roll under **CONTROLS** in the launcher, the two cancel each other out.
 
 **AIM SPEED** (under **OPTIONS**) lets the X-wing turn up to 25 percent faster to where you aim. How fast it rolls stays the same. In a headset, turning faster can make you feel sick.
 
@@ -163,7 +163,7 @@ All of these are also in the game: pause and choose **PC OPTIONS**. What you cha
 
 **HEAD MOVEMENT** (under **OPTIONS**) is for a headset. When the ship speeds up, brakes or turns, the game pushes your head up, down, back or to the side in the cockpit, up to 15 centimeters. Pulling up can lift it through the roof. **OFF**, the usual here, keeps your head where it is, and **ORIGINAL** is as on the PS4. With **OFF**, the cockpit tips a little further around you when you pull up or push down. You can always move it yourself.
 
-**ORIGINAL** (at the bottom of **OPTIONS**) sets the controls back to how the mission plays on the PS4, in one press: **ROLL**, **NO DEAD ZONE** and **HEAD TILT** are switched off, the roll speed is the normal one, the delay and the head movement are the original ones, and the ship comes back to level by itself. Your buttons, frame rate and picture size stay as you chose them.
+**ORIGINAL** (at the bottom of **OPTIONS**) sets the controls back to how the mission plays on the PS4, in one press: **ROLL**, **NO DEAD ZONE** and **HEAD TILT** are switched off, the roll speed and the aim speed are the normal ones, **Invert Roll** is off, the delay and the head movement are the original ones, and the ship comes back to level by itself. Your buttons, frame rate and picture size stay as you chose them.
 
 ### Keyboard and mouse
 
