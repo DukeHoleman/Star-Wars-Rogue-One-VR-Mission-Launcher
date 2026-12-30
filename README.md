@@ -278,7 +278,7 @@ On the desktop, keyboard and mouse take over when you click in the game. For QtL
 
 Flight sticks, other keys and other buttons are set in this project's own launcher, under **CONTROLS**. To use them here too, copy `flightstick.ini` from its `user` folder into the one of QtLauncher (**File**, **Open shadPS4 Folder**). For **Roll**, **No Dead Zone** and **Head Tilt** only the boxes count, not that file.
 
-`Patch-GameFile-to-Boot-to-VR-Mission.cmd` is no longer needed. If you ran it before, the game starts at the mission's menu with or without the box; with `-Undo` it puts the original file back.
+`Patch-GameFile-to-Boot-to-VR-Mission.cmd` of older versions is gone: **Start at the Mission Menu** does the same without changing a file. If you ran it before, the game starts at the mission's menu with or without the box. To undo that, delete `initfs_Gen4b` in the game's `Patch` folder and rename `initfs_Gen4b.original` beside it to `initfs_Gen4b`.
 
 ## What was changed
 

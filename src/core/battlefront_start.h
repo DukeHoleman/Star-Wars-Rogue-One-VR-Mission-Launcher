@@ -13,8 +13,8 @@
 #include "common/types.h"
 
 /// Star Wars Battlefront (CUSA00640, 01.12) starts at the menu of its X-wing VR mission if a few of
-/// its settings say so. The same edits are in launcher/Builder.cs and in
-/// tools/Patch-GameFile-to-Boot-to-VR-Mission.ps1, which make them in a copy of the file.
+/// its settings say so. Here they are changed in memory. The same edits are in launcher/Builder.cs,
+/// which makes them in a copy of the file.
 namespace Core::BattlefrontStart {
 
 inline constexpr std::string_view SettingsFile = "/Patch/initfs_Gen4b";
