@@ -149,6 +149,8 @@ Rolling only works with **ROLL** switched on, see below. The sticks change place
 
 All of these are also in the game: pause and choose **PC OPTIONS**. What you change there counts for the launcher too. The resolution in a headset and the control delay change the next time you start the game, everything else at once, also the frame rate on the desktop and how large the window is. The resolution on the desktop is only set in the launcher. **VR OPTIONS** in there also has what the window on your desktop shows while you play in the headset.
 
+**CONTROLS** in there leads to four more pages: **CONTROLLER**, **FLIGHT STICK**, **KEYBINDS** and **MOUSE**. To choose another key, button or axis, press right on its line, let go, and press or move the one you want. What had it before gets the one this had. ESC leaves a key as it is, and after 12 seconds nothing changes. The flight stick itself is chosen in the launcher, and so are its D-pad, touchpad, Square and L3.
+
 **ROLL** (also under **OPTIONS**) lets you roll the X-wing with the left stick sideways, or by twisting a flight stick. The original mission has the input for it but never uses it. The further you go, the faster it rolls, and when you let go it stays as it is. The original always pulls the ship back to level: switched off, it does so again. It is off at first: rolling in VR can make you feel sick.
 
 **Auto Level** works while **ROLL** is on. Hold its button for one second and the X-wing comes back to level and stays there. Press it once, or roll further than 45 degrees, and it is off again. The button is R3, or button 10 on the T.Flight Hotas 4, and can be changed under **OPTIONS**, **CONTROLS**.

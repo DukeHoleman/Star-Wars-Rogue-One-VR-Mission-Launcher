@@ -137,6 +137,7 @@ inline void Run(Settings settings) {
         }
     };
     int failures = 0;
+    u32 changes = bound.changes;
     for (;;) {
         auto* const controller = (*Common::Singleton<GameControllers>::Instance())[0];
         if (!device) {
@@ -178,14 +179,34 @@ inline void Run(Settings settings) {
             std::this_thread::sleep_for(100ms); // nobody plays yet
             continue;
         }
+        const auto seconds = [] {
+            return std::chrono::duration<double>(
+                       std::chrono::steady_clock::now().time_since_epoch())
+                .count();
+        };
+        if (const u32 latest = bound.changes; latest != changes) {
+            changes = latest;
+            settings.sources = bound.All();
+            std::scoped_lock lock{mutex};
+            turn.Rebind(settings.sources, reading);
+        }
+        if (catcher.Feed(reading, seconds())) {
+            // The player chooses something for BattlefrontMenu.
+            std::scoped_lock lock{mutex};
+            turn.Begin(reading);
+            if (turn.StickPlays()) {
+                Send(*controller, AtRest(), sent, false);
+                sent = AtRest();
+            }
+            std::this_thread::sleep_for(8ms);
+            continue;
+        }
         bool all = false;
         const PadState state = Play(settings, reading, dead_zone[0]);
         {
             std::scoped_lock lock{mutex};
             const bool played = turn.StickPlays();
-            const double now = std::chrono::duration<double>(
-                                   std::chrono::steady_clock::now().time_since_epoch())
-                                   .count();
+            const double now = seconds();
             if (turn.Update(reading)) {
                 if (FirstPadSource().GamepadUsed(now)) {
                     controller->SetHeadsetPlays(false);
@@ -225,8 +246,7 @@ inline void Start(std::string_view title) {
         return;
     }
     started = true;
-    std::ifstream file{Common::FS::GetUserPath(Common::FS::PathType::UserDir) /
-                       "flightstick.ini"};
+    std::ifstream file{Common::FS::GetUserPath(Common::FS::PathType::UserDir) / "flightstick.ini"};
     Settings settings = file ? ParseSettings(file) : Settings{};
     if (const auto& ticked = Core::BattlefrontSwitches::ticked;
         title == "CUSA00640" && ticked.found) {
@@ -244,10 +264,23 @@ inline void Start(std::string_view title) {
     if (file.is_open()) {
         file.clear(); // it was read to its end
         file.seekg(0);
-        KeyboardMouse::bindings = KeyboardMouse::ParseKeys(file);
+        KeyboardMouse::Bind(KeyboardMouse::ParseKeys(file));
     }
     // (Also while the gamepad is chosen: whichever is used plays.)
     const bool stick = settings.vendor != 0;
+    bound.Set(settings.sources);
+    bound.chosen = stick;
+    KeyboardMouse::layout_words = [](KeyboardMouse::Key key) -> std::string {
+        std::array<wchar_t, 40> wide{};
+        std::array<char, 120> text{};
+        const int size = GetKeyNameTextW(static_cast<LONG>(key) << 16, wide.data(),
+                                         static_cast<int>(wide.size()));
+        CharUpperBuffW(wide.data(), static_cast<DWORD>(std::max(size, 0)));
+        const int length =
+            WideCharToMultiByte(CP_UTF8, 0, wide.data(), std::max(size, 0), text.data(),
+                                static_cast<int>(text.size()) - 1, nullptr, nullptr);
+        return {text.data(), static_cast<size_t>(std::max(length, 0))};
+    };
     if (stick) {
         device_id = static_cast<u32>(settings.vendor) << 16 | settings.product;
     }

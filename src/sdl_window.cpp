@@ -203,6 +203,12 @@ std::optional<Km::Do> KeyDoes(SDL_Scancode key) {
     return Km::WhatDoes(KeyOf(key));
 }
 
+Km::Key KeyOfButton(u8 button) {
+    // (SDL counts the middle one before the right one.)
+    const int number = button == SDL_BUTTON_MIDDLE ? 3 : button == SDL_BUTTON_RIGHT ? 2 : button;
+    return static_cast<Km::Key>(Km::MouseKey | number);
+}
+
 std::optional<Km::Do> ButtonDoes(u8 button) {
     // In a menu, whatever they do in flight, one selects and the other goes back.
     if (!Steering()) {
@@ -213,9 +219,7 @@ std::optional<Km::Do> ButtonDoes(u8 button) {
             return Km::Do::Back;
         }
     }
-    // (SDL counts the middle one before the right one.)
-    const int number = button == SDL_BUTTON_MIDDLE ? 3 : button == SDL_BUTTON_RIGHT ? 2 : button;
-    return Km::WhatDoes(static_cast<Km::Key>(Km::MouseKey | number));
+    return Km::WhatDoes(KeyOfButton(button));
 }
 
 /// What is let go of is what was pressed, even if it means something else by now.
@@ -440,6 +444,15 @@ void WindowSDL::WaitEvent() {
          event.gtouchpad.touchpad == 0 && controllers[0]->m_sdl_gamepad &&
          SDL_GetGamepadFromID(event.gtouchpad.which) == controllers[0]->m_sdl_gamepad)) {
         DesktopSim01::stopSwipe();
+    }
+    // The player chooses a key in the title's menu, see BattlefrontMenu.
+    if (((event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) &&
+         Km::catcher.Pressed(event.key.scancode == SDL_SCANCODE_ESCAPE
+                                 ? Km::Catcher::Escape
+                                 : KeyOf(event.key.scancode))) ||
+        (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
+         Km::catcher.Pressed(KeyOfButton(event.button.button)))) {
+        return;
     }
     if (OnKeyboardMousePlay(event)) {
         return;
