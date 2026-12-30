@@ -414,7 +414,7 @@ void Module::LoadModuleToMemory(u32& max_tls_index) {
             LOG_INFO(Core, "Battlefront's page of the gamepad's buttons {}",
                      BattlefrontFlight::ButtonPage::Write(base, room) ? "is longer"
                                                                       : "was not found");
-            LOG_INFO(Core, "A button of our own in Battlefront's pause menu: {}",
+            LOG_INFO(Core, "Options of our own in Battlefront's pause menu: {}",
                      BattlefrontMenu::Install(base, room) ? "ready" : "not in this version");
             if (const char* hint = std::getenv("SHADPS4_VR_RECENTER_HINT"); hint && hint[0] == '0') {
                 LOG_INFO(Core, "Battlefront's hint to recenter {}",
@@ -439,7 +439,8 @@ void Module::LoadModuleToMemory(u32& max_tls_index) {
                     std::clamp(static_cast<float>(std::atoi(roll)), 100.0f, 300.0f) / 100.0f;
             }
             if (BattlefrontFlight::hooks.copy != nullptr) {
-                if (BattlefrontFlight::hooks.flight || flat || keyboard) {
+                if (BattlefrontFlight::hooks.flight || flat || keyboard ||
+                    BattlefrontFlight::hooks.may_roll) {
                     const bool done = BattlefrontFlight::Install(base, room);
                     LOG_INFO(Core, "Battlefront's flight controls {}",
                              done ? "are ready" : "are of an unknown version");

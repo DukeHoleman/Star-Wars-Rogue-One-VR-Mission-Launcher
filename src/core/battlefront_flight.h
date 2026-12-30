@@ -106,6 +106,8 @@ struct Hooks {
     bool flight{true};
     /// Tell DesktopSim01 when the ship flies.
     bool watch{};
+    /// "roll" may change while the title runs, see BattlefrontMenu.
+    bool may_roll{};
 };
 inline Hooks hooks;
 
@@ -333,6 +335,7 @@ inline void BATTLEFRONT_ABI Roll(const u8* entity, const u8* input, float* torqu
         NoteFlight(entity, forward);
     }
     if (!hooks.roll) {
+        rolling = nullptr;
         return;
     }
     const float roll = RollAsked(entity, input);
@@ -720,11 +723,16 @@ constexpr std::array<u8, 12> PauseCode{0x4c, 0x89, 0xf6,       // mov rsi, r14  
                                        0xff}; // jmp pause(game, entity, whether)
 constexpr u64 PauseOf = 0x18a14e0;
 inline void(BATTLEFRONT_ABI* pause)(void* game, void* entity, u32 whether){};
+/// Is told as well, see BattlefrontMenu.
+inline void (*pause_changes)(bool there){};
 
 inline void BATTLEFRONT_ABI NotePause(void* game, void* entity, u32 whether) {
     pause(game, entity, whether);
     looked_at = nullptr;
     paused = (whether & 0xff) != 0;
+    if (pause_changes != nullptr) {
+        pause_changes(paused);
+    }
     DesktopSim01::wheelTurns(false);
     DesktopSim01::pauseMenu((whether & 0xff) != 0);
     static std::atomic<u32> told{0};
@@ -1354,12 +1362,22 @@ inline std::string StickDoes(bool right_stick, const char* text) {
     return all;
 }
 
+/// What BattlefrontMenu wants of an element, by its number: the address of a "yes" or "no", and the
+/// ID of its text. Nothing if it is none of its.
+inline const u8* (*own_shows)(u32 number){};
+inline const char* (*own_text)(u32 number){};
+
 /// Before the title looks whether an element is to be seen. One of those for the D-pad is, at its
 /// new place: then this gives the address of a "yes".
 inline const u8* BATTLEFRONT_ABI Shows(u8* data) {
     static constexpr u8 Yes = 1;
     u32 number;
     std::memcpy(&number, data + Number, sizeof(number));
+    if (own_shows != nullptr) {
+        if (const u8* own = own_shows(number); own != nullptr) {
+            return own;
+        }
+    }
     const auto put = [data](u64 at, auto... values) {
         const std::array all{values...};
         std::memcpy(data + at, all.data(), sizeof(all));
@@ -1424,6 +1442,11 @@ inline const u8* BATTLEFRONT_ABI Shows(u8* data) {
 inline const char* BATTLEFRONT_ABI Text(const u8* data, const char* text) {
     u32 number;
     std::memcpy(&number, data + Number, sizeof(number));
+    if (own_text != nullptr) {
+        if (const char* own = own_text(number); own != nullptr) {
+            return own;
+        }
+    }
     if (number == PadText && TargetingArm() >= 0) {
         return "Targeting Computer";
     }
@@ -1644,7 +1667,7 @@ inline bool Install(u8* base, u8* room) {
     detour(energy, room, EnergyMoved);
     detour(dead_zone, second, DeadZoneMoved);
 
-    if (!hooks.roll && !hooks.watch) {
+    if (!hooks.roll && !hooks.watch && !hooks.may_roll) {
         return true;
     }
     if (std::memcmp(base + LevelAt[0], LevelCode[0].data(), LevelCode[0].size()) != 0 ||
